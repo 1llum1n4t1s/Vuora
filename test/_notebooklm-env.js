@@ -106,7 +106,7 @@ const createElementFactory = (doc) => {
     }
     addEventListener(type, fn) { this.listeners.push({ type, fn }); }
     click(extra = {}) {
-      const event = { type: "click", target: this, preventDefault() {}, stopPropagation() {}, ...extra };
+      const event = { type: "click", target: this, isTrusted: true, preventDefault() {}, stopPropagation() {}, ...extra };
       for (const l of [...this.listeners]) if (l.type === "click") l.fn(event);
     }
     getClientRects() { return this.rects; }

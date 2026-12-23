@@ -95,6 +95,23 @@ describe("VideoRotate.fitScale", () => {
   it("枠の寸法が数値でなければ縮尺なし", () => { assert.equal(fit("abc", 720, 1920, 1080, 90), 1); });
 });
 
+describe("VideoRotate.cropTransform", () => {
+  const crop = (clipPath) => G.VideoRotate.cropTransform({ boxW: 800, boxH: 450, cropScale: "2", clipPath, frameW: 800, frameH: 450, angle: 90 });
+
+  // Chrome は同じ余白を省略した形で返す（上下左右の中央の範囲などで 1〜3 値になる）。
+  for (const [short, full] of [
+    ["inset(100px 200px 150px)", "inset(100px 200px 150px 200px)"],
+    ["inset(112.5px 200px)", "inset(112.5px 200px 112.5px 200px)"],
+    ["inset(50px)", "inset(50px 50px 50px 50px)"],
+  ]) {
+    it(`省略形 ${short} は 4 値と同じ結果`, () => {
+      assert.notEqual(crop(full), null);
+      assert.equal(crop(short), crop(full));
+    });
+  }
+  it("inset でない値は null", () => { assert.equal(crop("none"), null); });
+});
+
 describe("VideoRotate.normalizeOp", () => {
   it("3 つの操作だけを受け付ける", () => {
     assert.deepStrictEqual(["left", "right", "reset", "up", undefined].map((op) => G.VideoRotate.normalizeOp(op)), ["left", "right", "reset", "", ""]);

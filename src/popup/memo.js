@@ -29,6 +29,18 @@
   // edit の送信ごとに増やす連番と、最後に採用した state の baseId（background が古い版への上書きを見分ける）。
   let seq = 0;
   let baseId;
+  // 最初の正常な state を受け取るまでは編集させない（読む前の空欄への入力で、保存済みの本文を上書きしないため）。
+  let loaded = false;
+  let loading = false;
+  // 自動の再取得は間隔を空けて数回だけ。以降は欄の操作でやり直す。
+  const RETRY_DELAYS = [1000, 4000, 16000];
+  let retries = 0;
+  text.readOnly = true;
+  text.setAttribute("aria-busy", "true");
+  function markLoaded() {
+    loaded = true;
+    text.removeAttribute("aria-busy");
+  }
 
   function showUsage(bytes) {
     usage.textContent = t("memoUsage", [String(bytes), String(limit)]);
@@ -84,6 +96,7 @@
   function applyState(state) {
     if (Number.isFinite(state.limit)) limit = state.limit;
     const incoming = typeof state.text === "string" ? state.text : "";
+    markLoaded();
     if (state.unreadable === true) {
       // 復号できない保管庫は空として扱わず、編集を止める（上書きで失われるのを防ぐ）。
       text.value = "";
@@ -176,11 +189,28 @@
   conflictAppend.addEventListener("click", () => { resolveConflict("append"); });
   conflictDiscard.addEventListener("click", () => { resolveConflict("discard"); });
 
+  async function load() {
+    if (loaded || loading) return;
+    loading = true;
+    text.setAttribute("aria-busy", "true");
+    const response = await request({ type: "status" });
+    loading = false;
+    if (response?.ok && typeof response.text === "string") {
+      applyState(response);
+      return;
+    }
+    // 待つ間に state イベントで読み込めていれば、失敗は表示しない。
+    if (loaded) return;
+    text.removeAttribute("aria-busy");
+    saveState.textContent = t("memoLoadError");
+    saveState.classList.add("is-error");
+    if (retries < RETRY_DELAYS.length) setTimeout(load, RETRY_DELAYS[retries++]);
+  }
+  for (const type of ["focus", "click"]) text.addEventListener(type, () => { load(); });
+
   // popup.js が先に言語の読み込みを済ませるが、単独で読み込まれても同じ言語で出るよう待つ。
   Promise.resolve(globalThis.Localizer?.ready).catch(() => {}).then(() => {
     showUsage(0);
-    request({ type: "status" }).then((response) => {
-      if (response?.ok && response.event === undefined && typeof response.text === "string") applyState(response);
-    });
+    load();
   });
 })();

@@ -26,6 +26,7 @@
   if (!chrome?.runtime?.id) return;
   // YouTube 本体は YouTube 自身の操作があるので扱わない。
   if (window === window.top && /(^|\.)youtube\.com$/.test(location.hostname)) return;
+  const { videoBox } = globalThis.__cpaCrop;
 
   /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
   const MIN_WIDTH = 240;
@@ -183,7 +184,7 @@
 
   function placeChip() {
     if (!chip || !chipVideo) return;
-    const rect = chipVideo.getBoundingClientRect();
+    const rect = videoBox(chipVideo);
     const left = Math.max(rect.left, 0);
     // 幅の狭い動画では、右上のゲーム画面拡大のチップ（video-crop.js）と重なるので、1 段下げる。
     const offset = rect.width < NARROW_WIDTH ? 44 : 8;
@@ -215,9 +216,9 @@
     if (!pointer) return null;
     let best = null;
     for (const video of document.getElementsByTagName("video")) {
-      const rect = video.getBoundingClientRect();
+      const rect = videoBox(video);
       if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT) continue;
-      if (pointer.x < rect.left || pointer.x > rect.right || pointer.y < rect.top || pointer.y > rect.bottom) continue;
+      if (pointer.x < rect.left || pointer.x > rect.left + rect.width || pointer.y < rect.top || pointer.y > rect.top + rect.height) continue;
       if (!best || rect.width * rect.height < best.area) best = { video, area: rect.width * rect.height };
     }
     return best?.video ?? null;
@@ -289,7 +290,7 @@
     parts = null;
   }
 
-  async function load() {
+  async function load(onError = disable) {
     if (!chrome.runtime?.id) {
       disable();
       return;
@@ -299,7 +300,7 @@
       if (stored[STORAGE_KEY] === true) enable();
       else disable();
     } catch {
-      disable();
+      onError();
     }
   }
 
@@ -315,4 +316,10 @@
     else disable();
   });
   void load();
+
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す
+  // （読み取りに失敗したときは今の状態を保つ）。
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void load(() => {});
+  });
 })();

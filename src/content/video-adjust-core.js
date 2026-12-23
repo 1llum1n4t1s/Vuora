@@ -46,10 +46,19 @@
       }
       if (changed) onChange(state);
     });
-    chrome.storage.local.get(Object.values(SETTINGS)).then((stored) => {
+    const read = (restoring) => chrome.storage.local.get(Object.values(SETTINGS)).then((stored) => {
+      const before = JSON.stringify(state);
       for (const [name, key] of Object.entries(SETTINGS)) if (!updated.has(name)) assign(name, stored[key]);
-      onChange(state);
+      // 復帰で設定が変わっていなければ、表示を作り直さない。
+      if (!restoring || JSON.stringify(state) !== before) onChange(state);
     }).catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
+    read(false);
+    // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted || !chrome.runtime?.id) return;
+      updated.clear();
+      read(true);
+    });
   }
 
   /** ガンマのスライダーと、現在値の表示を兼ねた「1.0 に戻す」ボタン。 */

@@ -108,6 +108,7 @@ Chrome の音量ブースターは tabCapture → offscreen の AudioContext 一
 - **マスター OFF = パイプライン解放、設定は保持** — `volumeBoosterEnabled` が `false` になったら `releaseAllVolumeBoosterTabs()` で全 AudioContext を解放するが、`volumeBoosterLastGain` / サブトグルの storage 値は一切触らない。次回 ON 時に保存済み値を復元する。
 - **UNITY release 条件は「100% かつ全サブトグル OFF かつミュート OFF かつ EQ OFF」** — `setVolumeBoosterGain` で UNITY 早期 return するのは `clamped === UNITY && !antiClipFlag && !nightModeFlag && !bassCutFlag && !mutedFlag && !eqActiveFlag` のときだけ。100% でもサブトグル / EQ ON なら AudioContext 維持で compressor / filter / EQ を効かせる。「突発音だけ抑える」「ナイトモードだけ使う」「壁ドン対策だけ使う」「100% で完全消音」「100% で EQ だけかける」ユースケースを維持する。
 - **`releaseAllVolumeBoosterTabs` の SW 再起動フォールバック** — SW 再起動後は `boostedTabIds` が空だが offscreen に生きた AudioContext がある可能性あり。`boostedTabIds` が空かつ `offscreenState !== "CLOSED"` のとき `ACTION_VOLUME_RELEASE_ALL` を offscreen に直接送信する。
+- **SW 再起動後の `boostedTabIds` は自動反映の前に復元する** — `restoreBoostedVolumeTabs()` が SW 起動ごとに1回だけ `ACTION_VOLUME_QUERY_ACTIVE` の `tabIds` を取得し、タブ操作キュー内で `GET_GAIN` を再確認してから足す。閉じたタブと全解放をまたいだ結果は足さない（解放済みの id が残ると offscreen が閉じない）。新規キャプチャは始めない。
 - **`autoApplyVolumeBooster` は既 boost タブ限定** — `boostedTabIds.has(tabId)` ガードにより、`tabs.onActivated` では既存 AudioContext の gain ramp だけが走る。新規タブへの初回適用は popup open（= user gesture）が必要（`tabCapture.getMediaStreamId` の user gesture 要件）。
 - **アイドル close 抑止** — `isVolumeBoosterActive` で boost 中タブを query。先頭で `offscreenState === "CLOSED"` を見て早期 false return すること（query 不要 + receiver 不在経路の誤判定回避）。SW 再起動直後など sendMessage が一時失敗した場合のみ安全側（active 扱い）に倒す。
 - **タブクローズで自動 release** — `chrome.tabs.onRemoved` は permission 不要 + SW 再起動でも永続発火するため、AudioContext の取り残しを防げる。
@@ -162,7 +163,7 @@ Firefox MV3 は tabCapture / offscreen 未対応のため、Firefox 版の音量
 - **subs section の DOM 構造**: `#header-entry` は別の `#header` div、`#items.firstElementChild` は collapsible (見出しっぽい expander)。2026-12 からの新 guide では `ytd-guide-section-renderer` が 1 つだけで guide 全体を包み、登録欄は `#items` 直下の `ytd-guide-collapsible-section-entry-renderer`（見出しは `#header` 内で `/feed/subscriptions` へ遷移、項目は `#section-items-wrapper > #section-items`）。項目コンテナは `subsItemsOf` で引く。`querySelector("ytd-guide-entry-renderer:not(#header-entry)")` で最初のチャンネル entry を取得して直前に挿入するのが正解。
 - **ネイティブの guide は動かさず、自前コンテナの存在を条件に隠す** — 登録欄の項目を移動・削除・並べ替えると Polymer の dom-repeat が再描画し、`#items` の監視ループも起きる。`subsLeftnavInjectAll` はネイティブ項目の DOM に触れず、`#items` 内に自前コンテナを 1 つ置き、CSS `:has(> .__cpa-sfx-subs-list)` でネイティブ側を隠す。コンテナを撤去すれば元に戻る。guide データの読み取りは MAIN world の `youtube-guide-subs-main.js` が担い、取れない場合はコンテナを出さずネイティブ表示のままにする。
 - **Trusted Types policy 対応**: YouTube は Trusted Types を有効化しているため、`innerHTML` 文字列代入は MAIN world で弾かれる。content script の isolated world では制約緩いが、安全側で **`createElement` ベース**で構築。SVG は `createElementNS` を使う。
-- **handle は ASCII 限定じゃない、URL エンコード必須**（2026-05-13 修正） — YouTube ハンドルには日本語 / 韓国語 / 中国語 / アクセント記号など Unicode が含まれるケースが多数（`@むめいの有名になりたい` / `@あゆむさんぽ` / `@Ailas足脚の世界` 等）。DOM の `getAttribute("href")` は **URL エンコード形式** (`/@%E3%82%80...`) で返すため、`href.match(/(@[\w.-]{1,60})/)` のような ASCII 専用正規表現では完全に失敗する。`SearchFixer.extractHandleFromHref` (`src/lib/actions.js`) で **`decodeURIComponent` → Unicode property escapes `\p{L}\p{N}` マッチ** で実装している。subsChannelsGrid のサムネ取得が日本語ハンドルで永遠にスキップされる重大バグの原因だった。新規に handle を扱うコードを書くときは必ず `SearchFixer.extractHandleFromHref` を使うこと。
+- **handle は ASCII 限定じゃない、URL エンコード必須**（2026-05-13 修正） — YouTube ハンドルには日本語 / 韓国語 / 中国語 / アクセント記号など Unicode が含まれるケースが多数（`@むめいの有名になりたい` / `@あゆむさんぽ` / `@Ailas足脚の世界` 等）。DOM の `getAttribute("href")` は **URL エンコード形式** (`/@%E3%82%80...`) で返すため、`href.match(/(@[\w.-]{1,60})/)` のような ASCII 専用正規表現では完全に失敗する。`SearchFixer.extractHandleFromHref` (`src/lib/actions.js`) で **`decodeURIComponent` → Unicode property escapes `\p{L}\p{M}\p{N}` と `.` `_` `-` `·`（U+00B7）のマッチ** で実装している（NFC 化はしない）。subsChannelsGrid のサムネ取得が日本語ハンドルで永遠にスキップされる重大バグの原因だった。新規に handle を扱うコードを書くときは必ず `SearchFixer.extractHandleFromHref` を使うこと。
 
 ### video-gamma / video-fill の lifecycle 統一 (v1.0.41 で確立)
 
@@ -176,8 +177,8 @@ video element に視覚エフェクト (filter / transform) を inline style で
 5. **`metaAttached` (WeakSet)** で二重登録防止、revertAll で `new WeakSet()` に差し替え (detach 済み video も含めた追跡を O(1) 一括リセット、DOM プロパティマーカーだと取り残し発生する Claude Code 4 巡目 P2 対策)
 6. **MutationObserver(subtree)** で SPA / 遅延追加 video を追従、`removedNodes` 検知時に `isConnected` チェックで非接続 video を即 `revertVideo` (reparent は除外、後続 scanAndApply で再 attach)
 7. **rAF coalesce (`scanRaf`)** で高頻度 mutation を 1 フレーム 1 回に間引き
-8. **`pagehide` (persisted=false)** で teardown、bfcache 凍結 (persisted=true) は observer 凍結で CPU 消費ゼロのため温存
-9. **`chrome.runtime?.id` orphan guard** で拡張リロード後の content script orphan 化を検知 → `teardownOrphan` で observer 切断 + revertAll + 関連 DOM 撤去
+8. **`pagehide` (persisted=false)** で teardown、bfcache 凍結 (persisted=true) は observer 凍結で CPU 消費ゼロのため温存。復帰 (`pageshow` persisted=true) では設定を読み直す（Firefox は凍結中の `storage.onChanged` を復帰後に配送しない）。「通知済みなら初回取得値を捨てる」印は消してから読み、後から届いた通知を優先する
+9. **`chrome.runtime?.id` orphan guard** で拡張リロード後の content script orphan 化を検知 → `teardownOrphan` で observer 切断 + revertAll + 関連 DOM 撤去。DOM が変わらないページでも気づけるよう、適用中だけ `pointermove` / `visibilitychange` でも確かめる
 
 **video-fill 固有 (video-gamma にない)**:
 - `videoWidth/videoHeight` を読んで `VideoFill.computeTransform` で video ごとに拡大率算出
@@ -196,8 +197,8 @@ video element に視覚エフェクト (filter / transform) を inline style で
 - [ ] `metaListenerCtrl` AbortController で listener 一括解除
 - [ ] `metaAttached` WeakSet で二重登録防止
 - [ ] MutationObserver で detach 即 revert + rAF coalesce
-- [ ] `pagehide(persisted=false)` で teardown
-- [ ] `chrome.runtime?.id` orphan guard
+- [ ] `pagehide(persisted=false)` で teardown、`pageshow(persisted=true)` で設定を読み直す
+- [ ] `chrome.runtime?.id` orphan guard（適用中は利用者の操作・タブ切替でも確かめる）
 - [ ] iframe 内 cs (`all_frames: true`) でも各 frame 自身の document に対して処理
 
 **復活禁止の失敗パターン**:
@@ -240,7 +241,7 @@ video element に視覚エフェクト (filter / transform) を inline style で
 
 ### マイグレーション
 - **`onInstalled` で旧キー削除 + 値転写** — 廃止 storage key（過去例: `copyPasteSettings` / `enabled` / `contextMenuAllowDomains` / `ytShortsRemovalEnabled` / `keepAliveOrigins` / `keepAliveEnabled` / `keepAliveIntervalMs` / `keepAliveHttpPingEnabled` / `rtxEnhancerEnabled` / `volumeBoosterNormalizeEnabled`）は `chrome.storage.local.remove` で取り除く。値の意味が新キーに引き継がれるなら、削除前に転写する（v1.0.18 で `ytShortsRemovalEnabled === true` → `searchFixerFeatures.removeShorts = true` + `searchFixerEnabled = true` を実施）。**動作継続を最優先**で設計する。`searchFixerFeatures` オブジェクト内のサブキー統合も同パターン: 旧 `removeTopicsSection` / `removeBreakingNewsSection` → `removeFeedSections` 統合では、storage 生値に旧キーが存在する場合のみ `SearchFixer.mergeFeatures` で書き戻して旧キーを strip し、どちらかが `=== true` かつ新キーが storage 生値で未設定なら新キーへ ON を転写する（新キー明示設定は尊重。判定は必ず storage 生値ベース — merged 側を見ると default seed の false を「ユーザー明示 false」と誤認する Claude Code P2 の罠）。注: `volumeBoosterEnabled` は過去に廃止→再導入されたキー。legacy 削除リストに含めないこと。`keepAliveOrigins` は v1.0.34 でサイト単位設計→全タブ共通設計に変更時に削除、同時に `keepAliveEnabled` を強制 `false` リセット (UX 把握困難性の解消が目的のクリーンスタート方針、ゆろさん指示)。**「セッション維持」機能と「RTX 動画強化」機能自体は v1.0.39 で完全撤去**、関連 4 キーは `onInstalled` の legacy 削除リストに集約。
-- **新規 storage key は `onInstalled` で必ず初期化** — `volumeBoosterEnabled` / `volumeBoosterLastGain` / `volumeBoosterAntiClipEnabled` / `volumeBoosterNightModeEnabled` / `volumeBoosterBassCutEnabled` / `searchFixerFeatures.hideComments` のような後追いキーは未設定時 `undefined` で UI 側に出るとトグルが表示されない・無効状態になるため、必ず `onInstalled` で `false` (boolean) / `VolumeBooster.DEFAULT` (数値) 初期化する。`normalizeSettings()` 側でも `=== true` 防御的判定を入れる（`!!value` だと storage の落ちた object 値で誤判定が出るため）。
+- **後から足すマスターは `onInstalled` で補完しない** — 後から更新した端末の補完値が設定同期で「新しい時刻の編集」になり、他端末の ON を消す。`wikipediaEnabled` / `wikipediaAppearance` / `videoCropEnabled` / `videoToolsEnabled` / `videoRotateEnabled` は補完せず、読み取り側が未設定を OFF / 既定値として扱う（`=== true` で判定し、`!!value` は使わない。storage の壊れた object 値で誤判定が出るため）。NG ワード（`searchFixerNgWords`）も同じ理由で補完しない。
 
 ### APPLY_SETTINGS 経路の partial payload 防御 (v1.0.31 で確立、「いつの間にか OFF」4 経路対策)
 
@@ -275,7 +276,7 @@ popup の `apply()` が popup load 時のスナップショット変数を元に
 popup load 時の `stored = await chrome.storage.local.get([...keys])` リストと、stored 参照箇所 (`stored[KEY]`) は完全に対応している必要がある。**get リストに無いキーを参照すると `undefined` → UI で常に false 表示 → apply() で false 上書き → storage の既存 true が破壊**される。
 - 対策: 新規 master トグル / 設定キー追加時の **6 ポイントチェックリスト** を必ず通す
   1. `StorageKeys.<KEY>` を `src/lib/actions-core.js` に追加（設定項目の `SettingsSchema` は `src/lib/actions.js`）
-  2. `onInstalled` の defaults 初期化リスト (`background.js`) に `<KEY>` を追加
+  2. 後から足すマスターは `onInstalled` の defaults へ追加せず、読み取り側が未設定を OFF / 既定値として扱うことを確認する（上の「マイグレーション」）
   3. `SettingsSchema` に追加する（`APPLY_SETTINGS_KEYS` / `toStorageRecord` は自動生成）。`normalizeSettings` と `notifyContentScripts` は手書きなので `<KEY>` を追加 (drift 防止)
   4. **popup の `stored = chrome.storage.local.get([...])` リストに `<KEY>` を追加** ⚠️
   5. popup の `apply()` payload に `<KEY>` を含める（部分更新なので変更したキーだけで足りる）

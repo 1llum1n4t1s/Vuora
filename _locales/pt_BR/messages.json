@@ -513,7 +513,7 @@
     "message": "Versão da extensão"
   },
   "eyedropperUnsupported": {
-    "message": "A API EyeDropper não é compatível. Use o Chrome 95 ou posterior."
+    "message": "Este navegador não consegue escolher cores da tela. Ainda é possível digitar um código de cor."
   },
   "pickerNoteActive": {
     "message": "Conta-gotas ativo — clique em qualquer ponto da tela (Esc cancela)"
@@ -822,7 +822,7 @@
     "message": "Total estimado (inclui preços anteriores)"
   },
   "amazonTotalReferenceNote": {
-    "message": "O valor cobrado pode mudar"
+    "message": "O valor cobrado pode mudar, e os cupons não são considerados"
   },
   "amazonTotalLoading": {
     "message": "Carregando total…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "Escreva uma nota aqui" },
   "memoSaved": { "message": "Salvo" },
   "memoSaving": { "message": "Salvando…" },
+  "memoLoadError": { "message": "Não foi possível carregar a nota. Selecione esta caixa para tentar novamente." },
   "memoSaveError": { "message": "Não foi possível salvar a nota. Seu texto continua nesta caixa." },
   "memoUnreadable": { "message": "A nota salva não pode ser descriptografada neste dispositivo. A edição está bloqueada para não sobrescrevê-la." },
   "memoTooLarge": { "message": "A nota é grande demais e não foi salva. Reduza-a para caber no limite." },

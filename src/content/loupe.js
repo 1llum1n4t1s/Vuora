@@ -234,10 +234,18 @@
     // 「ON→OFF→ON 等で別セッションに切り替わった」ことを意味するため、結果を破棄する。
     const mySeq = captureSeq;
     let success = false;
+    let showLens = null;
     try {
+      // 画面内のレンズは、撮影の間だけ隠して描画を待つ（拡大画像にレンズ自身が写り込むのを防ぐ）。
+      if (isLensOnScreen()) {
+        showLens = hideLens();
+        await waitForPaint();
+        if (!isActive || mySeq !== captureSeq) return false;
+      }
       const res = await chrome.runtime.sendMessage({
         action: Actions.LOUPE_REQUEST_CAPTURE,
       });
+      showLens?.();
       // epoch ガード: 自分の世代と現在の世代が一致しないなら、deactivate / 別 activate が走った後。
       // isActive が再 true に戻っているケース (stale 表示) も含めて確実に弾ける。
       if (!isActive || mySeq !== captureSeq) return false;
@@ -261,6 +269,7 @@
     } catch (err) {
       console.warn("[WebViewingAssist] loupe capture exception:", err);
     } finally {
+      showLens?.();
       captureInFlight = false;
       // 進行中に scheduleRecapture が積み上がっていたら 1 回だけ後追い実行
       // deactivate は保留を消す。復帰後に新たに保留された要求は、旧撮影の終了後に実行する。
@@ -270,6 +279,37 @@
       }
     }
     return success;
+  }
+
+  /** レンズが viewport に一部でも掛かっているか（起動直後は画面外 -9999 に置いてある）。 */
+  function isLensOnScreen() {
+    if (!lensHostEl) return false;
+    const left = parseFloat(lensHostEl.style.left);
+    const top = parseFloat(lensHostEl.style.top);
+    return left > -currentSize && top > -currentSize && left < window.innerWidth && top < window.innerHeight;
+  }
+
+  /** レンズを隠し、元の表示へ戻す関数を返す（2 回呼んでも同じ結果になる）。 */
+  function hideLens() {
+    const style = lensHostEl.style;
+    const value = style.getPropertyValue("visibility");
+    const priority = style.getPropertyPriority("visibility");
+    style.setProperty("visibility", "hidden", "important");
+    return () => {
+      if (value) style.setProperty("visibility", value, priority);
+      else style.removeProperty("visibility");
+    };
+  }
+
+  /** 隠した状態が画面へ反映されるまで rAF 2 回分待つ（rAF が来ない場合は約 100ms で打ち切る）。 */
+  function waitForPaint() {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, 100);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      }));
+    });
   }
 
   /** DataURL を Blob URL に変換（メモリ管理を revokeObjectURL で明示制御可能にする） */

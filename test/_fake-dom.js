@@ -24,16 +24,17 @@ const compoundOf = (text) => {
   const head = /^[a-zA-Z][\w-]*/.exec(text);
   if (head) compound.tag = head[0].toUpperCase();
   const rest = text.slice(head ? head[0].length : 0);
-  for (const m of rest.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)) {
+  for (const m of rest.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\*?=)(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)) {
     if (m[1]) compound.id = m[1];
     else if (m[2]) compound.classes.push(m[2]);
-    else compound.attrs.push({ name: m[3], value: m[4] ?? m[5] ?? m[6] ?? null });
+    else compound.attrs.push({ name: m[3], partial: m[4] === "*=", value: m[5] ?? m[6] ?? m[7] ?? null });
   }
   return compound;
 };
 
 const parseSelector = (selector) => selector.split(",").map((part) => {
-  const tokens = part.trim().replace(/\s*>\s*/g, " > ").split(/\s+/);
+  // 属性値の中の空白では分けない
+  const tokens = part.trim().replace(/\s*>\s*/g, " > ").match(/(?:\[[^\]]*\]|[^\s[])+/g) ?? [];
   const steps = [];
   let combinator = " ";
   for (const token of tokens) {
@@ -48,9 +49,10 @@ const matchesCompound = (el, c) => {
   if (c.tag && el.tagName !== c.tag) return false;
   if (c.id && el.id !== c.id) return false;
   if (!c.classes.every((name) => el.classList.contains(name))) return false;
-  return c.attrs.every(({ name, value }) => {
+  return c.attrs.every(({ name, value, partial }) => {
     const actual = el.getAttribute(name);
-    return value === null ? actual !== null : actual === value;
+    if (value === null) return actual !== null;
+    return partial ? actual !== null && actual.includes(value) : actual === value;
   });
 };
 

@@ -25,9 +25,13 @@
 /* =============================================================
    1. Reels 削除（サイドバー / モバイル下部ナビ / プロフィール内タブ）
    ============================================================= */
+/* 入口だけを完全一致（? 付きを含む）で隠し、個別リール（/reels/<id>/）は残す。
+   末尾一致はプロフィール内のリールタブ用（/explore/tags/reels/ は除く）。 */
 html.__cpa-ig-reels a[href="/reels/"],
-html.__cpa-ig-reels a[href^="/reels/"],
-html.__cpa-ig-reels a[href*="/reels/"][role="link"],
+html.__cpa-ig-reels a[href="/reels"],
+html.__cpa-ig-reels a[href^="/reels/?"],
+html.__cpa-ig-reels a[href^="/reels?"],
+html.__cpa-ig-reels a[href$="/reels/"][role="link"]:not([href^="/explore/"]),
 html.__cpa-ig-reels [aria-label="Reels"],
 html.__cpa-ig-reels [aria-label="リール"] {
   display: none !important;
@@ -41,8 +45,11 @@ html.__cpa-ig-reels [role="tablist"] > * :has(path[d^="M2 12.001v3.449c0 2.849"]
 /* =============================================================
    2. Explore 削除（サイドバー / モバイル下部ナビ）
    ============================================================= */
+/* タグ・場所・検索（/explore/tags/ 等）のリンクは残すため、完全一致（? 付きを含む）にする。 */
 html.__cpa-ig-explore a[href="/explore/"],
-html.__cpa-ig-explore a[href^="/explore/"],
+html.__cpa-ig-explore a[href="/explore"],
+html.__cpa-ig-explore a[href^="/explore/?"],
+html.__cpa-ig-explore a[href^="/explore?"],
 html.__cpa-ig-explore [aria-label="Explore"],
 html.__cpa-ig-explore [aria-label="発見"] {
   display: none !important;

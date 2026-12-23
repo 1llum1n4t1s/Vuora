@@ -237,7 +237,8 @@
     if (!srcset) return fallback ? [fallback] : [];
 
     const parsed = [];
-    for (const part of srcset.split(",")) {
+    // URL 自体にカンマを含む CDN があるため、区切りは記述子（100w / 2x）の直後か、前か後ろに空白のあるカンマだけにする。
+    for (const part of srcset.split(/(?<=\s\d+(?:\.\d+)?[wx])\s*,|,(?=\s)|(?<=\s),/)) {
       const m = part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/);
       if (!m) continue;
       parsed.push({ url: m[1], rank: parseFloat(m[2]) });
@@ -1028,6 +1029,12 @@
     if (action !== cfg.applyMsg) return false;
     readSettings();
     return false;
+  });
+
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す
+  // （読み取りに失敗したときは今の状態を保ち、同じ設定なら再走査だけで済む）。
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) readSettings();
   });
 
   // ページ破棄時の後始末（bfcache 凍結 persisted=true は温存）。orphan guard は

@@ -945,7 +945,7 @@ describe("amazon-delivery-total.js", () => {
     it("a reference total shows the current price label and the note", () => {
       const { target } = show({ status: "ready", total: 1000, reference: true });
       assert.deepStrictEqual(textsOf(rootOf(target)), [
-        [`${ROOT}__txt`, "Estimated total (current prices)"], [`${ROOT}__price`, "¥1,000"], [`${ROOT}__note`, "The billed amount may change"],
+        [`${ROOT}__txt`, "Estimated total (current prices)"], [`${ROOT}__price`, "¥1,000"], [`${ROOT}__note`, "The billed amount may change and coupons aren't included"],
       ]);
     });
 
@@ -992,7 +992,7 @@ describe("amazon-delivery-total.js", () => {
 
     it("a previous-price total names how many items use the previous price", () => {
       const { target } = show({ status: "ready", total: 1000, reference: true, previous: true, previousCount: 2 });
-      assert.equal(textsOf(rootOf(target)).at(-1)[1], "The billed amount may change / 2 item(s) use the previous price");
+      assert.equal(textsOf(rootOf(target)).at(-1)[1], "The billed amount may change and coupons aren't included / 2 item(s) use the previous price");
     });
 
     it("keeps at most two decimals and drops a zero fraction", () => {
@@ -1179,4 +1179,16 @@ describe("amazon-delivery-total.js", () => {
       assert.deepStrictEqual(rootsIn(card), []);
     });
   });
+});
+
+describe("参考合計の注記（_locales）", () => {
+  for (const [locale, coupon] of [
+    ["de", /Gutscheine/], ["en", /coupons/], ["es", /cupones/], ["fr", /coupons/], ["ja", /クーポン/],
+    ["ko", /쿠폰/], ["pt_BR", /cupons/], ["zh_CN", /优惠券/], ["zh_TW", /優惠券/],
+  ]) {
+    it(`${locale} はクーポン未反映を伝える`, () => {
+      const messages = require(`../_locales/${locale}/messages.json`);
+      assert.match(messages.amazonTotalReferenceNote.message, coupon);
+    });
+  }
 });

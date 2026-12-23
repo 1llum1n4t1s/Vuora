@@ -109,7 +109,8 @@
   }
 
   // enqueue の内側で呼ぶ。初回は鍵を生成し、鍵・保管庫・端末IDを1回の書込にまとめる。
-  // base は編集の元にした版の stampId。prev が base とも自分の書込みとも違えば、他PCの版を上書きするので先に退避する。
+  // base は編集の元にした版の stampId（popup が版を知らないまま編集したときは ""、退避の追記は null）。
+  // 編集で prev が base とも自分の書込みとも違えば、他PCの版を上書きするので先に退避する。
   async function persistLocked(text, base = null) {
     const s = await chrome.storage.local.get([K.MEMO_VAULT, K.MEMO_KEY, K.MEMO_SYNC_STATE, K.MEMO_CONFLICT]);
     const out = {};
@@ -123,12 +124,14 @@
     const device = state.device || crypto.randomUUID();
     if (!state.device) out[K.MEMO_SYNC_STATE] = { ...state, device };
     const prev = s[K.MEMO_VAULT];
+    const prevRaw = prev && oldKey && oldKey.keyId === prev.keyId ? oldKey.raw : null;
+    // 鍵が無い・復号できない保管庫は退避もできないので、編集で上書きせず失敗にする。
+    if (base !== null && prev && await readText(prev, prevRaw) === null) throw new Error("memo-unreadable");
     const rev = (Number.isSafeInteger(prev?.rev) ? prev.rev : 0) + 1;
     const enc = await MemoCrypto.encrypt(await MemoCrypto.importKey(key.raw), key.keyId, rev, text);
     const vault = { v: 1, keyId: key.keyId, rev, stamp: nextStamp(prev?.stamp, device), iv: enc.iv, ct: enc.ct };
     out[K.MEMO_VAULT] = vault;
     if (base !== null && prev && stampId(prev) !== base && stampId(prev) !== ownWrite) {
-      const prevRaw = oldKey && oldKey.keyId === prev.keyId ? oldKey.raw : null;
       const conflict = await buildConflict(prev, prevRaw, vault, key.raw, s[K.MEMO_CONFLICT] || null, "remote");
       if (conflict && conflict !== s[K.MEMO_CONFLICT]) out[K.MEMO_CONFLICT] = conflict;
     }
@@ -180,7 +183,8 @@
       return;
     }
     // 元にした版は最初の編集のものを保つ（途中の編集で更新しない）。
-    if (pending === null) pendingBase = typeof baseId === "string" ? baseId : null;
+    // baseId の無い編集はどの版とも不一致にして、保存済みの本文を退避してから書く。
+    if (pending === null) pendingBase = typeof baseId === "string" ? baseId : "";
     pendingSeq = Number.isSafeInteger(seq) ? seq : null;
     pending = text;
     clearTimeout(timer);

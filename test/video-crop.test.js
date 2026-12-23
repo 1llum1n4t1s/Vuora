@@ -37,11 +37,13 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
   Object.assign(video, { offsetWidth: 800, offsetHeight: 450, videoWidth: 1920, videoHeight: 1080 });
   video.rect = { left: 0, top: 0, right: 800, bottom: 450, width: 800, height: 450 };
   video.dispatchEvent = (event) => { holds.push(video.hasAttribute(HOLD_ATTR)); return event && true; };
-  const window = { innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} };
+  const events = {};
+  const window = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { events[type] = fn; }, removeEventListener() {} };
+  const values = { [StorageKeys.VIDEO_CROP_ENABLED]: stored };
   window.top = top ? window : {};
   document.fullscreenElement = null;
   const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => { message = fn; } } },
-    storage: { local: { get: async () => ({ [StorageKeys.VIDEO_CROP_ENABLED]: stored }) }, onChanged: { addListener: (fn) => storageChanged.push(fn) } },
+    storage: { local: { get: async () => ({ ...values }) }, onChanged: { addListener: (fn) => storageChanged.push(fn) } },
     i18n: { getMessage: () => "" } };
   const context = vm.createContext({ window, document, chrome, location: { hostname }, StorageKeys, Actions, Event,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
@@ -52,7 +54,8 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
   vm.runInContext(coreSource, context);
   vm.runInContext(source, context);
   await settle();
-  const env = { document, video, hosts, resizeObservers, holds, storageChanged,
+  const env = { document, video, values,
+    async pageshow(persisted = true) { events.pageshow?.({ persisted }); await settle(); }, hosts, resizeObservers, holds, storageChanged,
     flush() { for (let i = 0; i < 10 && frames.length; i++) frames.splice(0).forEach((fn) => fn()); },
     send(data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_CROP_CS) { message({ action, data }, sender); },
     hover(x = 100, y = 100) { document.dispatch("pointermove", { clientX: x, clientY: y }); env.flush(); },
@@ -160,5 +163,30 @@ describe("範囲の確定から映像への適用", () => {
     env.hover();
     env.click(env.button(1));
     assert.deepEqual([env.prop("scale"), env.button(1).getAttribute("aria-pressed")], [["", ""], "false"]);
+  });
+});
+
+describe("bfcache からの復帰", () => {
+  it("通知を受けた後でも設定を読み直し、OFF になっていればチップを撤去する", async () => {
+    const env = await load({ stored: false });
+    env.send({ enabled: true });
+    env.hover();
+    env.values[StorageKeys.VIDEO_CROP_ENABLED] = false;
+    await env.pageshow(false);
+    assert.equal(env.hosts[0].isConnected, true);
+    await env.pageshow();
+    assert.equal(env.hosts[0].isConnected, false);
+  });
+});
+
+describe("拡大中の動画のチップ", () => {
+  it("拡大で広がった見かけの矩形ではなく、変形前の枠に合わせて置く", async () => {
+    const env = await load({ stored: true });
+    selectHalf(env);
+    Object.assign(env.video, { offsetLeft: 0, offsetTop: 0,
+      offsetParent: { clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 0, top: 0 }) } });
+    env.video.rect = { left: -400, top: -225, right: 1200, bottom: 675, width: 1600, height: 900 };
+    env.hover();
+    assert.deepEqual([env.chip.style.getPropertyValue("right"), env.chip.style.getPropertyValue("top")], ["488px", "8px"]);
   });
 });

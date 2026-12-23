@@ -17,7 +17,9 @@ const chunkKeys = (n, from = 0) => Array.from({ length: n }, (_, i) => `${PREFIX
 
 const edit = async (host, text) => {
   const conn = host.connect();
-  conn.send({ type: "edit", text });
+  // popup と同じく、今の版を読んでから（baseId つきで）編集を送る。
+  const { baseId } = await conn.request({ type: "status" });
+  conn.send({ type: "edit", text, baseId });
   await conn.close();
   return conn;
 };

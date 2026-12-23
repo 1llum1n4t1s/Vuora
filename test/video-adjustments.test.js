@@ -37,10 +37,12 @@ const fixture = (kind, { runtimeId = "extension", inline = true } = {}) => {
     addEventListener: (name, fn, options) => listeners.push({ name, fn, signal: options.signal }) };
   let resolveInitial, change, message, requests = 0, scans = 0, controllers = 0, parses = 0, observer, raf, host;
   const events = {};
+  const docEvents = new Map();
   const chrome = { runtime: { id: runtimeId, onMessage: { addListener: (fn) => { message = fn; } } },
     storage: { local: { get: () => new Promise((resolve) => { requests++; resolveInitial = resolve; }) },
       onChanged: { addListener: (fn) => { change = fn; } } } };
-  const document = { documentElement: {}, body: { appendChild: (el) => { host = el; } },
+  const document = { addEventListener: (name, fn) => docEvents.set(name, fn), removeEventListener: (name) => docEvents.delete(name),
+    documentElement: {}, body: { appendChild: (el) => { host = el; } },
     getElementsByTagName: () => { scans++; return video.isConnected ? [video] : []; },
     getElementById: () => host,
     createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, replaceChildren() {}, remove() { host = null; } }),
@@ -54,7 +56,8 @@ const fixture = (kind, { runtimeId = "extension", inline = true } = {}) => {
     MutationObserver: class { constructor(fn) { observer = this; this.callback = fn; } observe() { this.connected = true; } disconnect() { this.connected = false; } },
     requestAnimationFrame: (fn) => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
   scripts[kind].runInContext(context);
-  return { video, values, chrome, property, events,
+  return { video, values, chrome, property, events, docEvents,
+    pageshow(persisted = true) { events.pageshow?.({ persisted }); },
     /** 現在の補正対象プロパティ（[値, priority]）。無ければ undefined。 */
     get style() { return values.get(property); },
     get origin() { return values.get("transform-origin"); },
@@ -482,3 +485,42 @@ describe("fill: 固有の挙動", () => {
     });
   });
 });
+
+for (const kind of ["gamma", "fill"]) {
+  describe(`${kind}: bfcache からの復帰`, () => {
+    it("通知を受けた後でも設定を読み直し、OFF になっていれば元へ戻す", async () => {
+      const f = fixture(kind);
+      await f.initial();
+      f.patch(f.settings(true));
+      f.pageshow();
+      await f.initial(f.settings(false));
+      assert.deepStrictEqual({ requested: f.requested, style: f.style, observed: f.observed }, { requested: 2, style: ORIGINAL, observed: false });
+    });
+
+    it("読み直しの間に届いた通知を優先し、通常の pageshow では読み直さない", async () => {
+      const f = fixture(kind);
+      await f.initial();
+      f.pageshow(false);
+      assert.equal(f.requested, 1);
+      f.pageshow();
+      f.patch(f.settings(true));
+      await f.initial(f.settings(false));
+      assert.deepStrictEqual(f.style, APPLIED[kind]);
+    });
+  });
+
+  describe(`${kind}: 拡張の更新後（context 失効）`, () => {
+    for (const type of ["pointermove", "visibilitychange"]) {
+      it(`DOM が変わらなくても ${type} で気づいて元へ戻し、監視を外す`, async () => {
+        const f = fixture(kind);
+        await f.initial();
+        f.patch(f.settings(true));
+        f.docEvents.get(type)?.();
+        assert.deepStrictEqual(f.style, APPLIED[kind]);
+        f.chrome.runtime.id = null;
+        f.docEvents.get(type)?.();
+        assert.deepStrictEqual({ style: f.style, observed: f.observed, listeners: f.docEvents.size }, { style: ORIGINAL, observed: false, listeners: 0 });
+      });
+    }
+  });
+}

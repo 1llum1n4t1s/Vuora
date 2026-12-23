@@ -4,7 +4,7 @@
 
 Chrome では popup の user gesture を起点に background が `chrome.tabCapture.getMediaStreamId` を取得し、offscreen document が `AudioContext` と共有 DSP pipeline を維持します。タブを閉じたとき、マスターを OFF にしたとき、または中立設定へ戻したときは stream と graph を解放します。
 
-Chrome の音量設定変更はブースト中の全タブへ即時反映します。自動反映中に stream が終了しても新規キャプチャへ進みません。
+Chrome の音量設定変更はブースト中の全タブへ即時反映します。自動反映中に stream が終了しても新規キャプチャへ進みません。service worker が再起動した後は、自動反映の前に offscreen の `QUERY_ACTIVE`（`tabIds`）からブースト中のタブを一度だけ復元します。タブごとに state を確かめ直し、閉じたタブや全解放と重なった結果は足しません。
 
 Firefox では `manifest.firefox.json` だけが `volume-booster-mes.js` を読み込み、各 `<video>` / `<audio>` を `MediaElementSource` と共有 DSP pipeline へ接続します。Firefox では graph を閉じても直接出力へ戻せないため、OFF 時は dry bypass を維持します。EME / DRM サイトでは attach せず、通常再生を優先します。
 

@@ -115,6 +115,24 @@ describe("一覧と終了画面のカード", () => {
     for (const unit of cards) assert.equal(unit.classList.contains(HIDDEN), true);
   });
 
+  it("チャンネルページの、リンクも 2 行目も無いカードはタイトルだけで判定する", () => {
+    for (const pathname of ["/@%E3%81%82/videos", "/channel/UCx/videos", "/c/name/videos", "/user/name/videos"]) {
+      const h = setup();
+      h.location.pathname = pathname;
+      const row = element();
+      row.textContent = "1.7万 1 日前";
+      const add = (title) => {
+        const { card, unit } = addCard(h, 0, { title }, true);
+        card.keyed.set("yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow", [row]);
+        return unit;
+      };
+      const plain = add("配信");
+      const titled = add("日前の配信");
+      h.apply(["日前"]);
+      assert.deepEqual([plain, titled].map((unit) => unit.classList.contains(HIDDEN)), [false, true], pathname);
+    }
+  });
+
   it("再生リストパネルの再生中の項目は隠さない", () => {
     const h = setup();
     const playing = addCard(h, 3, { title: "apex", channel: "再生中" });

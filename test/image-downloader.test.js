@@ -784,8 +784,8 @@ describe("image-downloader.js", () => {
     it("registers its listeners once in the top frame", () => {
       const env = createEnv();
       assert.deepStrictEqual(
-        { running: env.window.__cpaImageDownloaderRunning, changes: env.changeListeners.length, messages: env.messageListeners.length, pagehide: env.windowListeners.map((l) => l.type) },
-        { running: true, changes: 1, messages: 1, pagehide: ["pagehide"] }
+        { running: env.window.__cpaImageDownloaderRunning, changes: env.changeListeners.length, messages: env.messageListeners.length, window: env.windowListeners.map((l) => l.type) },
+        { running: true, changes: 1, messages: 1, window: ["pageshow", "pagehide"] }
       );
     });
 
@@ -810,5 +810,27 @@ describe("image-downloader.js", () => {
       const env = createEnv({ site: "unsupported" });
       assert.deepStrictEqual({ changes: env.changeListeners.length, api: Object.keys(env.api) }, { changes: 0, api: [] });
     });
+  });
+});
+
+describe("bfcache からの復帰", () => {
+  it("通知を受けた後でも設定を読み直す。読み取りの失敗では現状のまま", async () => {
+    const env = createEnv();
+    await env.flush();
+    env.gets.at(-1).callback(env.settings(true));
+    for (const listener of env.changeListeners) listener({ [env.master]: { newValue: true }, [env.features]: { newValue: env.settings(true)[env.features] } }, "local");
+    const pageshow = (persisted) => { for (const l of env.windowListeners) if (l.type === "pageshow") l.fn({ persisted }); };
+    const connected = () => env.observers.some((observer) => observer.connected);
+    const reads = env.gets.length;
+    pageshow(false);
+    assert.equal(env.gets.length, reads);
+    pageshow(true);
+    env.chrome.runtime.lastError = { message: "failed" };
+    env.gets.at(-1).callback({});
+    env.chrome.runtime.lastError = undefined;
+    assert.equal(connected(), true);
+    pageshow(true);
+    env.gets.at(-1).callback(env.settings(false));
+    assert.deepStrictEqual([env.gets.length, connected()], [reads + 2, false]);
   });
 });

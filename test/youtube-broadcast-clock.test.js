@@ -788,6 +788,25 @@ describe("buildOverlay / render", () => {
     assert.deepEqual(h.overlay().attrs, { role: "status", "aria-live": "off" });
   });
 
+  for (const adClass of ["ad-showing", "ad-interrupting"]) {
+    it(`広告中（${adClass}）は時刻を出さず、広告後に戻す`, async () => {
+      const h = createHarness();
+      const classes = new Set();
+      h.video.closest = (selector) => (selector === ".html5-video-player" ? { classList: { contains: (name) => classes.has(name) } } : null);
+      await h.turnOn();
+      classes.add(adClass);
+      h.video.currentTime = 30;
+      h.video.fire("seeked");
+      h.flushFrames();
+      assert.equal(h.text(), "—");
+      classes.delete(adClass);
+      h.video.currentTime = 600;
+      h.video.fire("seeked");
+      h.flushFrames();
+      assert.equal(h.text(), expectedText(600));
+    });
+  }
+
   it("再生位置が負でも配信開始時刻を表示する", async () => {
     const h = createHarness();
     h.video.currentTime = -5;

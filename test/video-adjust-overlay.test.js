@@ -9,7 +9,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { Actions, StorageKeys: K, VideoGamma, VideoRotate } = require("./_load-actions");
 
-const scripts = ["video-adjust-core.js", "video-adjust-overlay.js"]
+const scripts = ["crop-core.js", "video-adjust-core.js", "video-adjust-overlay.js"]
   .map((name) => new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content", name), "utf8")));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -52,6 +52,8 @@ const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "exampl
     hover: (x = 100, y = 100) => docListeners.pointermove?.({ clientX: x, clientY: y }),
     timeout: () => timers.at(-1)(),
     shown: () => (chip()?.styles.get("display") === "flex" ? chip().children.map((group) => group.styles.get("display")) : null),
+    stored,
+    pageshow: async (persisted = true) => { winListeners.pageshow?.({ persisted }); await settle(); },
     change: (key, newValue) => changed.forEach((fn) => fn({ [key]: { newValue } }, "local")) };
 };
 const GAMMA = { [K.VIDEO_GAMMA_ENABLED]: true };
@@ -132,5 +134,18 @@ describe("操作", () => {
     slider.listeners.lostpointercapture({});
     f.winListeners.scroll();
     assert.equal(f.shown(), null);
+  });
+});
+
+describe("bfcache からの復帰", () => {
+  it("通知を受けた後でも設定を読み直し、OFF になっていれば撤去する", async () => {
+    const f = await fixture({ stored: { ...ROTATE } });
+    f.hover();
+    f.change(K.VIDEO_ROTATE_ENABLED, true);
+    f.stored[K.VIDEO_ROTATE_ENABLED] = false;
+    await f.pageshow(false);
+    assert.equal(f.root.children.length, 1);
+    await f.pageshow();
+    assert.deepEqual([f.root.children.length, f.docListeners.pointermove], [0, undefined]);
   });
 });

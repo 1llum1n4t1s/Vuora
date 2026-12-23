@@ -160,9 +160,10 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     [StorageKeys.INSTAGRAM_CLEANER_FEATURES]: InstagramCleaner.mergeFeatures({}),
     [StorageKeys.TIKTOK_CLEANER_ENABLED]: false,
     [StorageKeys.TIKTOK_CLEANER_FEATURES]: TikTokCleaner.mergeFeatures({}),
-    [StorageKeys.WIKIPEDIA_ENABLED]: false,
+    // 後から足したマスター（WIKIPEDIA_ENABLED / VIDEO_CROP_ENABLED / VIDEO_TOOLS_ENABLED / VIDEO_ROTATE_ENABLED）と
+    // WIKIPEDIA_APPEARANCE は補完しない。後から更新した端末が補完値を新しい時刻の編集として同期し、他端末の選択を消す。
+    // 未設定は読み取り側が OFF / 既定値として扱う。
     [StorageKeys.WIKIPEDIA_FEATURES]: WikipediaReader.mergeFeatures({}),
-    [StorageKeys.WIKIPEDIA_APPEARANCE]: WikipediaReader.normalizeAppearance({}),
     [StorageKeys.X_CLEANER_ENABLED]: false,
     [StorageKeys.X_CLEANER_FEATURES]: XCleaner.mergeFeatures({}),
     [StorageKeys.VOLUME_BOOSTER_ENABLED]: false,
@@ -180,9 +181,6 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     [StorageKeys.VIDEO_FILL_ENABLED]: false,
     [StorageKeys.VIDEO_FILL_MODE]: VideoFill.DEFAULT_MODE,
     [StorageKeys.VIDEO_FILL_TARGET]: VideoFill.DEFAULT_TARGET,
-    [StorageKeys.VIDEO_CROP_ENABLED]: false,
-    [StorageKeys.VIDEO_TOOLS_ENABLED]: false,
-    // VIDEO_ROTATE_ENABLED も補完しない。後から更新した端末が false を新しい時刻の編集として同期し、他端末の ON を消す。
     [StorageKeys.LOUPE_ENABLED]: false,
     [StorageKeys.LOUPE_ZOOM]: Loupe.DEFAULT_ZOOM,
     [StorageKeys.LOUPE_SIZE]: Loupe.SIZE_DEFAULT,
@@ -965,6 +963,7 @@ async function autoApplyVolumeBooster(tabId) {
   // getMediaStreamId は user gesture 必須なので、onActivated では新規 AudioContext を作れない。
   // 既に boost 中のタブに対して最新の保存設定を反映する用途に限定する。
   // 未 boost タブへの初回適用は popup 表示時の pushVolumeNow (user gesture あり) が担う。
+  await restoreBoostedVolumeTabs();
   if (!boostedTabIds.has(tabId)) return;
   if (cachedVolumeSettings === null) {
     const seqAtFetch = cacheSeqId;
@@ -1006,7 +1005,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     // cache を上書きする race を防ぐため seqId を進める (await 復帰時 seqId 不一致で破棄判定)
     cacheSeqId++;
     if (changes[StorageKeys.VOLUME_BOOSTER_ENABLED]?.newValue !== false) {
-      for (const tabId of boostedTabIds) autoApplyVolumeBooster(tabId).catch(() => {});
+      restoreBoostedVolumeTabs().then(() => {
+        for (const tabId of boostedTabIds) autoApplyVolumeBooster(tabId).catch(() => {});
+      });
     }
   }
   if (
@@ -1588,6 +1589,35 @@ const offscreenHydratePromise = (async () => {
     // ensureOffscreenDocument が状態を再評価する。
   }
 })();
+
+// SW が再起動すると boostedTabIds は空になるが、offscreen には AudioContext が残る。自動反映（タブ切替・設定変更）の
+// 前に一度だけ offscreen の一覧から復元する。応答はそのまま使わず、タブごとの操作キュー内で現在の state を確かめ、
+// 閉じたタブと全解放をまたいだ結果は足さない（解放済みの id が残ると offscreen が閉じなくなる）。
+let volumeRestorePromise = null;
+function restoreBoostedVolumeTabs() {
+  volumeRestorePromise ??= (async () => {
+    await offscreenHydratePromise;
+    if (offscreenState !== "OPEN") return;
+    const generation = volumeReleaseGeneration;
+    const res = await chrome.runtime.sendMessage({
+      target: Offscreen.TARGET,
+      action: Offscreen.ACTION_VOLUME_QUERY_ACTIVE,
+    });
+    const tabIds = (res?.tabIds ?? []).filter((id) => Number.isInteger(id) && id > 0);
+    await Promise.all(tabIds.map((tabId) => enqueueVolumeTabOperation(tabId, async () => {
+      const current = await getVolumeBoosterGainDirect(tabId);
+      if (Number.isFinite(current.gain) && !removedVolumeBoosterTabIds.has(tabId) &&
+          generation === volumeReleaseGeneration) {
+        boostedTabIds.add(tabId);
+      }
+    })));
+  })().catch((err) => {
+    // 次の自動反映でやり直す。
+    volumeRestorePromise = null;
+    console.warn("[WebViewingAssist] restoring boosted tabs failed:", err);
+  });
+  return volumeRestorePromise;
+}
 
 async function isVolumeBoosterActive() {
   // 我々が把握する offscreen state が CLOSED なら、boost 中タブが残っている可能性はゼロ

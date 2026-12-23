@@ -4,7 +4,7 @@
  * `<html>` に付くクラス（`XCleaner.BODY_CLASS`）が付いているときだけ有効になる。クラスが
  * 無ければルールは 1 つもマッチせず、X の UI は素のまま。
  *
- * **セレクタ方針: `data-testid` + `:has()` の構造マッチのみ。`aria-label` の文言に依存しない。**
+ * **セレクタ方針: `data-testid` + `:has()` の構造マッチ。`aria-label` の翻訳される文言に依存しない（製品名「Grok」のみ例外）。**
  * X の aria-label は UI 言語でローカライズされる（実機で「トレンド」「プレミアムプラスに
  * アップグレード」を確認済み）ため、文言マッチは日本語環境でしか動かない。難読化 class
  * (`css-146c3p1` など) はビルドごとに変わるので当然使わない。
@@ -80,11 +80,13 @@ html.__cpa-x-premium [data-testid="super-upsell-UpsellCardRenderer"] {
   display: none !important;
 }
 
-/* ---------- Grok（左ナビ項目 / 右下ドロワー / 投稿内の Grok ボタン） ---------- */
+/* ---------- Grok（左ナビ項目 / 右下ドロワー / 投稿内の Grok ボタン） ----------
+   投稿内のボタンだけは構造の目印が無いので、翻訳されない製品名を aria-label から拾う（大文字小文字を区別）。
+   `@` を含むラベルはユーザー名入りの別のボタン（"Follow @GrokFan" 等）なので除く。 */
 html.__cpa-x-grok [data-testid="GrokDrawer"],
 html.__cpa-x-grok header[role="banner"] a[href^="/i/grok"],
 html.__cpa-x-grok [data-testid="grokImgGen"],
-html.__cpa-x-grok article [aria-label="Grok actions"] {
+html.__cpa-x-grok article button[aria-label*="Grok"]:not([aria-label*="@"]) {
   display: none !important;
 }
 

@@ -334,7 +334,12 @@ const YouTubeGameCrop = (() => {
     let path;
     try { path = new URL(href, "https://www.youtube.com").pathname; } catch { return null; }
     const match = /^\/(@[^/]+|channel\/UC[\w-]{20,})/.exec(path);
-    return match ? decodeURIComponent(match[1]).toLowerCase() : null;
+    if (!match) return null;
+    try {
+      return decodeURIComponent(match[1]).toLowerCase();
+    } catch {
+      return null; // 壊れた % シーケンスは保存対象にしない
+    }
   }
 
   return Object.freeze({ STORAGE_KEY, channelKey });
@@ -450,8 +455,17 @@ const SearchFixer = Object.freeze({
       // 不正な % シーケンス（壊れた encoding）の場合は素の href にフォールバック
       decoded = href;
     }
-    const m = decoded.match(/(@[\p{L}\p{N}._-]{1,60})(?:\/|$|\?|#)/u);
+    // \p{M}（結合文字）と中黒 U+00B7 もハンドルに使える。NFC 化はしない。
+    const m = decoded.match(/(@[\p{L}\p{M}\p{N}._\u00B7-]{1,60})(?:\/|$|\?|#)/u);
     return m ? m[1] : null;
+  },
+
+  /**
+   * YouTube の SPA 遷移で hidden のまま残る、別ページの要素（ytd-search / ytd-browse）の配下かどうか。
+   * 見るのはページ要素の hidden だけ（カード自身の hidden は検索絞り込みで付く）。ページ要素が無ければ false。
+   */
+  isInHiddenPage(el) {
+    return el?.closest?.("ytd-search, ytd-browse")?.hasAttribute("hidden") === true;
   },
 
   /** leftnav 注入に使える YouTube チャンネル URLだけを返す。 */
@@ -769,7 +783,11 @@ const SearchFixer = Object.freeze({
     if (typeof text !== "string") return false;
     const target = text.normalize("NFKC").slice(0, 500);
     const lower = target.toLowerCase();
-    return compiled.plain.some((word) => lower.includes(word)) || compiled.regex.some((regex) => regex.test(target));
+    // 正規表現は正規化しないので、全角記号などを書いたパターンだけ元の文字列でも照合する
+    // （すべてのパターンに広げると、否定を含むパターンが全角の表記を除外できなくなる）
+    const raw = text.slice(0, 500);
+    return compiled.plain.some((word) => lower.includes(word))
+      || compiled.regex.some((regex) => regex.test(target) || (regex.source.normalize("NFKC") !== regex.source && regex.test(raw)));
   },
 
   // ---------- ホームの未登録チャンネルを非表示 (hideUnsubscribedHome) ----------
@@ -1363,6 +1381,8 @@ const InstagramCleaner = Object.freeze({
   REDIRECT_FLAG_TTL_MS: 30000,
   /** 「今回だけ開く」の許可期間（ms） */
   REDIRECT_ALLOW_TTL_MS: 600000,
+  /** 発行したリダイレクトの着地を待ち、同じパスには再発行しない期間（ms） */
+  REDIRECT_RETRY_MS: 10000,
 
   /**
    * ホームへ飛ばす対象パスの判定（純粋関数）。戻り値は機能キー（reels / explore / storiesAll）か null。
@@ -1399,6 +1419,12 @@ const InstagramCleaner = Object.freeze({
     } catch {
       return null;
     }
+  },
+
+  /** 保存済みフラグが指定パスの有効なリダイレクトなら発行時刻を、それ以外は null を返す。 */
+  redirectIssuedTime(raw, path, now) {
+    if (InstagramCleaner.parseRedirectFlag(raw, now)?.path !== path) return null;
+    return JSON.parse(raw).time;
   },
 
   /** 「今回だけ開く」の許可が機能について有効か。 */

@@ -244,9 +244,10 @@ const VideoRotate = Object.freeze({
   cropTransform({ boxW, boxH, cropScale, clipPath, frameW, frameH, angle }) {
     const a = VideoRotate.normalizeAngle(angle);
     const s = Number.parseFloat(cropScale);
-    const m = /^inset\(\s*(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s*\)$/.exec(String(clipPath ?? "").trim());
+    // Chrome は同じ余白を 1〜3 値に省略して返すので、CSS の規則（右=上、下=上、左=右）で補う。
+    const m = /^inset\(\s*(-?[\d.]+px(?:\s+-?[\d.]+px){0,3})\s*\)$/.exec(String(clipPath ?? "").trim());
     if (a === 0 || !(s > 0) || !m) return null;
-    const [top, right, bottom, left] = m.slice(1).map(Number);
+    const [top, right = top, bottom = top, left = right] = m[1].split(/\s+/).map(Number.parseFloat);
     const rw = Number(boxW) - left - right;
     const rh = Number(boxH) - top - bottom;
     if (!(rw > 0) || !(rh > 0)) return null;

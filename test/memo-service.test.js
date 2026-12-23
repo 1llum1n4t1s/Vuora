@@ -372,6 +372,55 @@ describe("MemoService", () => {
     });
   });
 
+  describe("baseId の無い編集と読めない保管庫", () => {
+    const save = async (world, text) => {
+      const host = createHost(world);
+      const conn = host.connect();
+      conn.send({ type: "edit", text, seq: 1, baseId: "" });
+      await host.runTimers();
+      return { host, conn };
+    };
+
+    it("保存済みの本文があるのに baseId が無い編集は、保存済みの版を退避してから書く", async () => {
+      const world = createWorld();
+      const { host } = await save(world, "保存済み");
+      const next = createHost(world, { local: host.data.local }); // service worker の再起動
+      const conn = next.connect();
+      conn.send({ type: "edit", text: "新しい入力", seq: 1 });
+      await next.runTimers();
+      const res = await conn.request({ type: "status" });
+      assert.deepEqual([res.text, res.conflict], ["新しい入力", true]);
+      const merged = await conn.request({ type: "resolveConflict", action: "append" });
+      assert.equal(merged.text, "新しい入力\n\n---\n\n保存済み");
+    });
+
+    it("初回で保存済みの本文が無ければ、baseId が無くても競合を出さない", async () => {
+      const host = createHost(createWorld());
+      const conn = host.connect();
+      conn.send({ type: "edit", text: "最初", seq: 1 });
+      await host.runTimers();
+      assert.equal(K.MEMO_CONFLICT in host.data.local, false);
+    });
+
+    for (const [name, broken] of [
+      ["鍵が無い", (local) => { delete local[K.MEMO_KEY]; }],
+      ["復号できない", (local) => { local[K.MEMO_VAULT].rev += 1; }],
+    ]) {
+      it(`${name}保管庫は編集で上書きしない`, async () => {
+        const world = createWorld();
+        const { host } = await save(world, "残す本文");
+        const local = JSON.parse(JSON.stringify(host.data.local));
+        broken(local);
+        const next = createHost(world, { local });
+        const conn = next.connect();
+        conn.send({ type: "edit", text: "上書き", seq: 2 });
+        await next.runTimers();
+        assert.deepEqual(next.data.local, local);
+        assert.equal(conn.events("saveError").at(-1).reason, "io");
+      });
+    }
+  });
+
   describe("resolveConflict", () => {
     it("append は区切り線付きで退避分を現在の本文の末尾へ足す", async () => {
       const { host, conn } = await stored("現在");

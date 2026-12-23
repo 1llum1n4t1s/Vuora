@@ -9,6 +9,7 @@
 | `test/manifest-drift.test.js` | `manifest.json` と `manifest.firefox.json` の content_scripts 一致 |
 | `test/audio-pipeline.test.js` | `src/lib/audio-pipeline.js` の DSP ヘルパー |
 | `test/kagayoi-support.test.js` | 同梱した問い合わせ部品と popup / manifest / プライバシーポリシーの契約・正本一致 |
+| `test/privacy-policy-storage.test.js` | プライバシーポリシー日英の保存データの記載と、実際の保存キーの一致 |
 | `test/settings-backup.test.js` | 設定 JSON の往復・許可リスト・型と容量 |
 | `test/settings-sync.test.js` | 設定同期のオプトイン・競合解決・削除伝播・再起動回復・容量超過時の保持 |
 | `test/memo-crypto.test.js` | `MemoCrypto` の往復、AAD・改訂番号の改ざんと別鍵での復号失敗、容量上限、チャンク分割・結合 |

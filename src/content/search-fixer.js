@@ -192,6 +192,7 @@
   // frame が丸見えになっていた（実機 `/@ANNnewsCH/live` で確認）。
   const isWatchPage = () =>
     location.pathname.startsWith("/watch") ||
+    location.pathname.startsWith("/live/") ||
     location.pathname.endsWith("/live");
   // フィードページ判定（ホーム / 登録 / 急上昇 等）。yt-lockup-view-model 系の動画フィルタ対象。
   // v1.0.x で「適用範囲」セレクタを廃止したため常時有効として動作する。
@@ -211,24 +212,42 @@
     StorageKeys.SEARCH_FIXER_GRID_ITEMS,
     StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS,
   ]);
+  const settingsSignature = () => JSON.stringify([active, features, gridItems, [...blockedChannelKeys].sort()]);
+  /** 取得値のうち、通知で更新されていないキーを反映する。復帰時は、変化が無ければ画面を作り直さない。 */
+  const applyReadSettings = (stored, restoring) => {
+    const before = restoring ? settingsSignature() : null;
+    if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_ENABLED)) {
+      active = stored[StorageKeys.SEARCH_FIXER_ENABLED] === true;
+    }
+    if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_FEATURES)) {
+      features = SearchFixer.mergeFeatures(stored[StorageKeys.SEARCH_FIXER_FEATURES]);
+    }
+    if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_GRID_ITEMS)) {
+      gridItems = SearchFixer.clampGridItems(stored[StorageKeys.SEARCH_FIXER_GRID_ITEMS]);
+    }
+    if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS)) {
+      blockedChannelKeys = new Set(SearchFixer.normalizeBlockedChannels(stored[StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS]).map((channel) => channel.key));
+    }
+    if (before === settingsSignature()) return;
+    onSettingsChanged();
+  };
   // 言語の読み込みがある環境だけ待つ（無ければ従来どおり即座に取得する）。
   (globalThis.Localizer?.ready ? globalThis.Localizer.ready.catch(() => {}).then(readInitialSettings) : readInitialSettings())
-    .then((stored) => {
-      if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_ENABLED)) {
-        active = stored[StorageKeys.SEARCH_FIXER_ENABLED] === true;
-      }
-      if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_FEATURES)) {
-        features = SearchFixer.mergeFeatures(stored[StorageKeys.SEARCH_FIXER_FEATURES]);
-      }
-      if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_GRID_ITEMS)) {
-        gridItems = SearchFixer.clampGridItems(stored[StorageKeys.SEARCH_FIXER_GRID_ITEMS]);
-      }
-      if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS)) {
-        blockedChannelKeys = new Set(SearchFixer.normalizeBlockedChannels(stored[StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS]).map((channel) => channel.key));
-      }
-      onSettingsChanged();
-    })
+    .then((stored) => applyReadSettings(stored, false))
     .catch(() => {});
+
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    if (!chrome.runtime?.id) {
+      cleanupAllSearchFixerStateForOrphan();
+      return;
+    }
+    updatedSettings.clear();
+    readInitialSettings()
+      .then((stored) => applyReadSettings(stored, true))
+      .catch(() => {});
+  });
 
   chrome.runtime.onMessage.addListener((request, sender) => {
     // background SW 由来のみ受け付ける（他経路からの偽装を遮断）。
@@ -876,7 +895,8 @@
     const checkArtist = f("artist");
     const checkWatched = f("watched");
     const checkChapter = f("chapter");
-    if (checkShortsBtn || checkLive || checkVerified || checkArtist || checkWatched || checkChapter) {
+    const checkMembersOnly = f("membersOnly");
+    if (checkShortsBtn || checkLive || checkMembersOnly || checkVerified || checkArtist || checkWatched || checkChapter) {
       try {
         document
           .querySelectorAll("#primary ytd-item-section-renderer ytd-video-renderer")
@@ -887,21 +907,24 @@
               renderer.remove();
               return;
             }
-            if (checkLive) {
-              const badges = renderer.querySelectorAll("#badges .yt-badge-shape__text, #badges > div > p");
+            if (checkLive || checkMembersOnly) {
+              // 新旧のバッジクラスを併記する。文言はフィード側と共用（検索結果のメンバー限定の実表記は未確認）
+              const badges = renderer.querySelectorAll("#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p");
               for (const badge of badges) {
                 const text = badge.textContent.trim();
-                if (text === "LIVE" || text === "PREMIERE") {
+                if ((checkLive && FEED_LIVE_BADGE_TEXTS.has(text))
+                  || (checkMembersOnly && FEED_MEMBERS_ONLY_BADGE_TEXTS.has(text))) {
                   renderer.remove();
                   return;
                 }
               }
             }
-            if (checkVerified && renderer.querySelector('badge-shape[aria-label="Verified"]')) {
+            if (checkVerified && renderer.querySelector('badge-shape[aria-label="Verified"], badge-shape[aria-label="確認済み"]')) {
               renderer.remove();
               return;
             }
-            if (checkArtist && renderer.querySelector('badge-shape[aria-label="Official Artist Channel"]')) {
+            // 日本語表示は空白が nbsp のことがあるので部分一致にする
+            if (checkArtist && renderer.querySelector('badge-shape[aria-label="Official Artist Channel"], badge-shape[aria-label*="公式アーティスト"]')) {
               renderer.remove();
               return;
             }
@@ -2071,6 +2094,8 @@
    * を起こすバグを防ぐ。fetch 開始時に add、finally で delete。*/
   const subsThumbFetchingHandles = new Set();
   const subsThumbFetchQueue = [];
+  // 取得中に差し替わった同じハンドルのカード。取得の完了後に 1 回だけ再投入する。
+  const subsThumbWaitingCards = new Map();
   let subsThumbFetchActive = 0;
   let subsThumbFetchAbort = null;
   // 初回の候補抽出時だけ生成し、matchAll が元の lastIndex を変更しない性質で共有する。
@@ -2989,8 +3014,11 @@
   function parseSubsListFromDom(doc) {
     const channels = [];
     const seen = new Set();
-    const shelves = Array.from(doc.querySelectorAll("ytd-shelf-renderer"));
+    // SPA 遷移後も残る非表示の前ページ（検索結果など）の未登録チャンネルは数えない
+    const shelves = Array.from(doc.querySelectorAll("ytd-shelf-renderer"))
+      .filter((shelf) => !SearchFixer.isInHiddenPage(shelf));
     doc.querySelectorAll("ytd-channel-renderer").forEach((ch) => {
+      if (SearchFixer.isInHiddenPage(ch)) return;
       const mainLink = ch.querySelector("#main-link");
       const href = mainLink?.getAttribute("href") || "";
       const handle = extractHandleFromHref(href);
@@ -3707,7 +3735,8 @@
     // 過去経緯: 旧設計は #primary 直下に置こうとしたが、querySelector の comma セレクタが
     // document order で `ytd-browse` 自体を返す罠 + #primary 自体が flex row で toolbar が
     // 縦帯化する罠で失敗していた。この section-list 直下配置がその両方を解決する。
-    const sectionList = document.querySelector("ytd-section-list-renderer");
+    const sectionList = Array.from(document.querySelectorAll("ytd-section-list-renderer"))
+      .find((list) => !SearchFixer.isInHiddenPage(list));
     if (!sectionList) {
       // section-list 未出現: body subtree 監視中の startSubsGridCardsObserver が
       // section-list 出現時に再呼び出しするので、ここでは何もしない。
@@ -4273,7 +4302,11 @@
 
   function queueSubsThumbnailFetch(card) {
     const handle = extractHandleFromHref(card.querySelector("#main-link")?.getAttribute("href") || "");
-    if (!handle || subsThumbFetchingHandles.has(handle)) return;
+    if (!handle) return;
+    if (subsThumbFetchingHandles.has(handle)) {
+      subsThumbWaitingCards.set(handle, card);
+      return;
+    }
     subsThumbFetchingHandles.add(handle);
     subsThumbFetchQueue.push({ card, handle });
     drainSubsThumbnailFetchQueue();
@@ -4290,15 +4323,28 @@
     ) {
       const task = subsThumbFetchQueue.shift();
       subsThumbFetchActive++;
+      const { signal } = subsThumbFetchAbort;
       fetchAndInjectThumbnail(task.card).finally(() => {
         subsThumbFetchingHandles.delete(task.handle);
         subsThumbFetchActive--;
+        // 中止された取得は、中止後に積まれた待ちカードに触れない
+        if (!signal.aborted) requeueSubsThumbnailCard(task);
         drainSubsThumbnailFetchQueue();
       });
     }
   }
 
+  function requeueSubsThumbnailCard(task) {
+    const card = subsThumbWaitingCards.get(task.handle);
+    subsThumbWaitingCards.delete(task.handle);
+    if (!card || card === task.card || !subsGridState || !f("subsChannelsGrid")) return;
+    if (!card.isConnected || card.querySelector(`.${SUBS_THUMB_CLASS}`)) return;
+    if (extractHandleFromHref(card.querySelector("#main-link")?.getAttribute("href") || "") !== task.handle) return;
+    queueSubsThumbnailFetch(card);
+  }
+
   function abortSubsThumbnailFetches() {
+    subsThumbWaitingCards.clear();
     for (const task of subsThumbFetchQueue.splice(0)) subsThumbFetchingHandles.delete(task.handle);
     try { subsThumbFetchAbort?.abort(); } catch {}
     subsThumbFetchAbort = null;

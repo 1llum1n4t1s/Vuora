@@ -18,6 +18,8 @@ popup の 9 番目のタブ `memo`（`picker` と `settings` の間）は、1 �
 - local に `memoVault`（`{v, keyId, rev, stamp, iv, ct}`）と `memoKey`（`{keyId, raw}`）を保存します。鍵は暗号文と同じ端末内にあるため、この暗号化は保存データを平文で直接読めなくするためのもので、端末を操作できる人に対する保護ではありません。
 - popup とは port `vuora-memo` で接続し、`SenderCheck.isFromPopup(port.sender)` で検証して、それ以外は切断します。popup から service worker へは `status`・`resolveConflict`（応答あり）と `edit`（応答なし）、service worker から popup へは `state` と `saveError`（`tooLarge` / `io`）を送ります。
 - `edit` は 1 秒のデバウンスで暗号化して保存し（改訂番号と更新印を進める）、port 切断時は即保存します。平文は `storage`・`sessionStorage`・ログに出しません。設定同期による popup 再読込後は、カーソル位置だけ `sessionStorage` から戻します。
+- popup の textarea は、最初の正常な state を受け取るまで読み取り専用です。`status` が失敗したらエラーを表示し、間隔を空けた3回の再取得と欄の操作（フォーカス・クリック）でやり直します。
+- 保存済みの本文を復号できない（鍵が無い・鍵 ID 不一致・復号失敗）ときは、編集で上書きせず `saveError`（`io`）を返します。
 - メモは設定バックアップ JSON に含めません（バックアップは許可リスト方式で、メモのキーを許可しません）。
 
 ## 同期（`src/background/memo-sync.js`）

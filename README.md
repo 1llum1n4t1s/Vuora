@@ -39,7 +39,7 @@
 - **Chrome / Edge**: [Chrome Web Store](https://chrome.google.com/webstore) で **「Vuora」** を検索
 - **Firefox (142 以降)**: [addons.mozilla.org](https://addons.mozilla.org/) で **「Vuora」** を検索
 
-Firefox 版でも **全 14 機能が利用できます**。音量ブースターはページ内で音声を処理し、DRM 保護動画のサイト（Netflix / Prime Video 等）では適用しません。
+Firefox 版でも **全 14 機能が利用できます**。ただしカラーピッカーの画面からの採取は、Firefox が EyeDropper API に対応していないため使えません（色コードの入力・調整・履歴は使えます）。音量ブースターはページ内で音声を処理し、DRM 保護動画のサイト（Netflix / Prime Video 等）では適用しません。
 
 ---
 

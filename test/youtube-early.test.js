@@ -65,6 +65,11 @@ describe("youtube-early の起動条件", () => {
     assert.deepEqual(env.setups.map((s) => s.styleId), [STYLE_ID]);
   });
 
+  it("/live/<id> は登録する", () => {
+    const env = load({ pathname: "/live/aaaaaaaaaaa" });
+    assert.deepEqual(env.setups.map((s) => s.styleId), [STYLE_ID]);
+  });
+
   it("登録内容は pre クラスと監視する 2 つの設定キー", () => {
     const env = load();
     const { styleId, preClasses, storageKeys } = env.setups[0];

@@ -16,8 +16,10 @@ const LEGACY_REMOVALS = ["copyPasteSettings", "enabled", "contextMenuAllowDomain
 const REMOVED_FEATURE_REMOVALS = ["keepAliveOrigins", "keepAliveEnabled", "keepAliveIntervalMs",
   "keepAliveHttpPingEnabled", "rtxEnhancerEnabled", "volumeBoosterNormalizeEnabled"];
 const MASTER_TOGGLES = [K.SEARCH_FIXER_ENABLED, K.AMAZON_DELIVERY_TOTAL_ENABLED, K.AMAZON_RANKING_JUMP_ENABLED,
-  K.AMAZON_MERCHANT_INFO_ENABLED, K.INSTAGRAM_CLEANER_ENABLED, K.TIKTOK_CLEANER_ENABLED, K.WIKIPEDIA_ENABLED,
-  K.X_CLEANER_ENABLED, K.VOLUME_BOOSTER_ENABLED, K.VIDEO_GAMMA_ENABLED, K.VIDEO_FILL_ENABLED, K.VIDEO_CROP_ENABLED, K.VIDEO_TOOLS_ENABLED, K.LOUPE_ENABLED];
+  K.AMAZON_MERCHANT_INFO_ENABLED, K.INSTAGRAM_CLEANER_ENABLED, K.TIKTOK_CLEANER_ENABLED,
+  K.X_CLEANER_ENABLED, K.VOLUME_BOOSTER_ENABLED, K.VIDEO_GAMMA_ENABLED, K.VIDEO_FILL_ENABLED, K.LOUPE_ENABLED];
+// 後から足したマスターと外観は補完しない（補完値が同期で新しい編集になり、他端末の ON や外観を消すため）。
+const UNSEEDED = [K.WIKIPEDIA_ENABLED, K.WIKIPEDIA_APPEARANCE, K.VIDEO_CROP_ENABLED, K.VIDEO_TOOLS_ENABLED, K.VIDEO_ROTATE_ENABLED];
 
 /** 登録された onInstalled を全部発火し、保存キューの完了まで待つ。 */
 const install = (h) => Promise.all(h.listeners.onInstalled.map((listener) => listener({ reason: "update" })));
@@ -189,6 +191,12 @@ describe("onInstalled", () => {
         [K.POPUP_LAST_SUBTAB]: {},
         [K.NOTEBOOK_LM_ACCOUNT_INDEX]: 0,
       });
+    });
+
+    it("later-added masters and the Wikipedia appearance are not seeded", async () => {
+      const h = await loadBackground();
+      await install(h);
+      assert.deepStrictEqual(UNSEEDED.filter((key) => key in h.data), []);
     });
 
     // 同期ではリスト全体が 1 レコードなので、空の既定値を書くと他端末の登録を消す。

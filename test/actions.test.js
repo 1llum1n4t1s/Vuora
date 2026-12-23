@@ -680,6 +680,17 @@ describe("SearchFixer NG words", () => {
     assert.equal(matches(["splatoon"], "Minecraft"), false);
   });
 
+  it("matches a regular expression against the text before NFKC as well", () => {
+    assert.equal(matches(["/㈱テスト/"], "㈱テスト公式"), true);
+    assert.equal(matches(["/！？$/"], "まじで！？"), true);
+    assert.equal(matches(["/㈱/"], `${"a".repeat(500)}㈱`), false);
+  });
+
+  it("keeps the exclusions of a regular expression for full-width and half-width titles", () => {
+    assert.equal(matches(["/ゲーム(?!.*(PC|Switch))/"], "ゲーム実況 ＰＣ版"), false);
+    assert.equal(matches(["/^[^ぁ-んァ-ヶ一-龠]+$/"], "ｹﾞｰﾑ"), false);
+  });
+
   it("allows only the i, m, s and u flags and reports raw line numbers", () => {
     const result = compileNgWords(["/a/imsu", "", "/a/g", "/a/y", "/(/", "/(a+)+/", "/a/ii"]);
     assert.equal(result.regex.length, 1);

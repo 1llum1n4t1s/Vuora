@@ -2,7 +2,7 @@
 Firefox AMO Listing (English)
 ※ For Chrome Web Store, see webstore/store-listing.en.txt
 ※ For Japanese, see webstore/store-listing.firefox.ja.txt
-※ All 14 categories work on Firefox. The Volume Booster runs on a Firefox-only in-page audio pipeline (MediaElementSource), except on DRM-protected video sites.
+※ All 14 categories work on Firefox, except that the Color Picker cannot pick colors from the screen. The Volume Booster runs on a Firefox-only in-page audio pipeline (MediaElementSource), except on DRM-protected video sites.
 ============================================================
 
 ■ Name
@@ -31,10 +31,10 @@ Hide the right pane (widening the timeline into it) / trends / who to follow / m
 On amazon.co.jp/auto-deliveries, retrieves missing prices from Amazon and shows unit price × quantity totals in the list. When delivery prices are missing, current prices or previous delivery unit prices are used to show a reference total. The billed amount may change and coupons are not included. No partial total is shown unless all items are available. Legacy monthly pages remain supported.
 
 🔹 Amazon jump-to-ranking button
-The bestseller-rank links in a product's detail section appear in different positions on every page and are hard to find, so this consolidates a "Go to this product's ranking" button at the top of the product info. Clicking it navigates (same tab) to the most specific subcategory ranking. Pure DOM manipulation, zero external transmission.
+The bestseller-rank links in a product's detail section appear in different positions on every page and are hard to find, so this shows a "Best Sellers Rank" link under the product title, with the rank and the most specific category. Clicking it navigates (same tab) to that subcategory ranking. Pure DOM manipulation, zero external transmission.
 
 🔹 Amazon seller / shipper badge
-Extracts the seller and shipper from the product page's hidden divs (#merchantInfoFeature_feature_div / #fulfillerInfoFeature_feature_div) and shows them as a "📦 Sold: XXX / Ships: YYY" badge at the top of the product info (right next to the jump-to-ranking button). **Amazon-fulfilled and marketplace listings are visually distinguished** (Amazon-fulfilled = green badge / marketplace = orange warning badge), making it easy to spot suspicious marketplace listings at a glance. The detection uses Amazon's own isInternal flag (embedded JSON in the <script> inside #merchantInfoFeature_feature_div) as the primary signal, with the seller name as a fallback. Pure DOM manipulation, zero external transmission.
+Extracts the seller and shipper from the product page's hidden divs (#merchantInfoFeature_feature_div / #fulfillerInfoFeature_feature_div) and shows them in a badge under the product title (to the right of the ranking link when it is shown). Sold by Amazon (green), marketplace seller shipped by Amazon (light amber), marketplace listing (amber) and unconfirmed (gray) are distinguished by text and color. The detection uses Amazon's own isInternal flag (embedded JSON in the <script> inside #merchantInfoFeature_feature_div) as the primary signal, with the seller name as a fallback. Pure DOM manipulation, zero external transmission.
 
 🔹 Instagram Cleaner (12 sub-features)
 Adds an optional video seek bar and image download buttons. Space toggles playback while the seek bar option is enabled.
@@ -44,13 +44,13 @@ Hides Reels / Explore / Stories / Threads / like counts / videos / comments / No
 Hide comments / hide "Suggested accounts" / image download button.
 
 🔹 Video Gamma
-Global slider applies gamma correction to `<video>` elements (custom SVG `<feComponentTransfer type="gamma">` implementation).
+A slider shown on the video applies gamma correction to `<video>` elements (on YouTube in the player's row of chips, on other sites when you hover the video; the value is shared by all tabs; custom SVG `<feComponentTransfer type="gamma">` implementation).
 
 🔹 Remove video black bars
 Removes the letterbox/pillarbox black bars on ultrawide screens by Zoom (aspect-preserving crop) or Stretch (expand only the deficient axis) to fill the screen. The video's aspect ratio is auto-detected; setting is shared across all tabs.
 
-🔹 Rotate video
-Rotates the playing video 90° left or right at a time. Works on sites other than YouTube too; reloading the page restores it.
+🔹 Rotate video (default OFF)
+Buttons on the video rotate it 90° left or right at a time (on YouTube in the player's row of chips, on other sites when you hover the video). Reloading the page or turning the feature off restores it.
 
 🔹 Game-screen zoom on videos (non-YouTube, default OFF)
 Hovering a video on a site other than YouTube shows a "Game screen" button at the top right; the area you select is zoomed to fill the whole player. Adjust it before confirming with the corner/edge handles or by dragging inside. The area is kept in memory only until the page is reloaded and is never saved. YouTube's own game-screen zoom (saved on-device per channel) remains a separate setting.
@@ -62,7 +62,7 @@ Hovering a video on a site other than YouTube shows speed (0.25–4x) and pictur
 Mouse-following circular magnifier. 3-step zoom / variable lens size. Uses `tabs.captureVisibleTab` so videos / iframes / canvases can also be magnified.
 
 🔹 Color Picker (popup tab)
-EyeDropper API based. HEX / RGB / HSL formats with up to 20 history entries stored in `browser.storage.local` only (no external transmission).
+Firefox does not support picking colors from the screen (EyeDropper API), so the pick button is unavailable. Enter a color code to add and adjust a color and copy it as HEX, RGB or HSL. Up to 20 history entries are stored in `browser.storage.local` only (no external transmission).
 
 🔹 Notepad (popup tab)
 Keep one multi-line memo in the popup. It is stored encrypted in `browser.storage.local` on your device. If you turn on settings sync, the memo is synced too; if it is edited on two devices at the same time, you choose whether to append the other version to the end or discard it.

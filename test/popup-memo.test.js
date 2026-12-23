@@ -12,9 +12,13 @@ const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(setIm
 
 const makeElement = (extra = {}) => {
   const handlers = {};
+  const attributes = {};
   return {
     textContent: "", value: "", hidden: false, disabled: false, selectionStart: 0, selectionEnd: 0,
     classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute: (name, value) => { attributes[name] = String(value); },
+    removeAttribute: (name) => { delete attributes[name]; },
+    getAttribute: (name) => attributes[name] ?? null,
     addEventListener: (type, fn) => { handlers[type] = fn; },
     setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
     fire: (type) => handlers[type]?.(),
@@ -22,7 +26,9 @@ const makeElement = (extra = {}) => {
   };
 };
 
-const setup = async ({ cursor = null, connectFails = false, statusReply = { ok: false } } = {}) => {
+const EMPTY = { ok: true, text: "", bytes: 0, limit: 24576, sync: "off", conflict: false };
+
+const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY } = {}) => {
   const ids = ["memoText", "memoUsage", "memoSaveState", "memoSyncState", "memoConflict", "memoConflictAppend", "memoConflictDiscard"];
   const el = Object.fromEntries(ids.map((id) => [id, makeElement()]));
   const log = { posted: [], connects: [], session: {} };
@@ -35,10 +41,14 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = { ok: 
     postMessage: (message) => {
       if (connectFails) throw new Error("port closed");
       log.posted.push(message);
-      if (message.type === "status") queueMicrotask(() => onMessage({ id: message.id, ...statusReply }));
+      // status が null の間は応答しない。
+      if (message.type === "status" && reply.status) queueMicrotask(() => onMessage({ id: message.id, ...reply.status }));
     },
   });
+  const reply = { status: statusReply };
+  const timers = [];
   const context = vm.createContext({
+    setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; },
     document: { getElementById: (id) => el[id] },
     window: { addEventListener() {} },
     sessionStorage: {
@@ -54,7 +64,14 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = { ok: 
   vm.runInContext(source, context);
   await settle();
   const send = async (message) => { onMessage(message); await settle(); };
-  return { el, log, send, disconnect: () => onDisconnect(), reply: (message) => onMessage(message) };
+  /** 積まれたタイマーを、新しく積まれなくなるまで（最大 20 回）順に実行する。 */
+  const runTimers = async () => {
+    for (let i = 0; i < 20 && timers.length; i++) { timers.shift().fn(); await settle(); }
+  };
+  return {
+    el, log, send, timers, runTimers, statusReply: (value) => { reply.status = value; },
+    disconnect: () => onDisconnect(), reply: (message) => onMessage(message),
+  };
 };
 
 const state = (extra = {}) => ({ event: "state", text: "", bytes: 0, limit: 24576, sync: "off", conflict: false, ...extra });
@@ -84,6 +101,55 @@ describe("popup のメモ帳欄 (memo.js)", () => {
     it("status の応答が unreadable なら edit を送らない", async () => {
       const { log } = await setup({ statusReply: { ok: true, text: "secret", unreadable: true, sync: "off" } });
       assert.equal(edits(log).length, 0);
+    });
+  });
+
+  describe("最初の state を受け取るまで", () => {
+    const statuses = (log) => log.posted.filter((m) => m.type === "status").length;
+
+    it("応答が無い間は読み取り専用で、読込中と分かる印を付ける", async () => {
+      const { el } = await setup({ statusReply: null });
+      assert.deepEqual([el.memoText.readOnly, el.memoText.getAttribute("aria-busy")], [true, "true"]);
+    });
+
+    it("正常な応答で編集できるようになり、印を外す", async () => {
+      const { el } = await setup();
+      assert.deepEqual([el.memoText.readOnly, el.memoText.getAttribute("aria-busy")], [false, null]);
+    });
+
+    it("status が失敗したら読み取り専用のままエラーを表示する（依存の失敗）", async () => {
+      const { el } = await setup({ statusReply: { ok: false, reason: "io" } });
+      assert.deepEqual([el.memoText.readOnly, el.memoSaveState.textContent, el.memoText.getAttribute("aria-busy")],
+        [true, "memoLoadError", null]);
+    });
+
+    it("state イベントが届けば編集できるようになる", async () => {
+      const { el, send } = await setup({ statusReply: { ok: false } });
+      await send(state({ text: "hello", bytes: 5 }));
+      assert.deepEqual([el.memoText.readOnly, el.memoText.value], [false, "hello"]);
+    });
+
+    it("自動の再取得は間隔を空けて回数を限る（繰り返し）", async () => {
+      const { log, timers, runTimers } = await setup({ statusReply: { ok: false } });
+      assert.ok(timers[0].delay >= 1000);
+      await runTimers();
+      assert.equal(statuses(log), 4);
+    });
+
+    it("欄を操作すると再取得し、成功すれば編集できる", async () => {
+      const { el, log, statusReply } = await setup({ statusReply: { ok: false } });
+      statusReply({ ...EMPTY, text: "hello", bytes: 5 });
+      el.memoText.fire("click");
+      await settle();
+      assert.deepEqual([statuses(log), el.memoText.readOnly, el.memoText.value, el.memoSaveState.textContent],
+        [2, false, "hello", "memoSaved"]);
+    });
+
+    it("読み込めた後の操作では再取得しない", async () => {
+      const { el, log } = await setup();
+      el.memoText.fire("click");
+      el.memoText.fire("focus");
+      assert.equal(statuses(log), 1);
     });
   });
 
@@ -164,7 +230,7 @@ describe("popup のメモ帳欄 (memo.js)", () => {
     });
 
     it("カーソル位置だけを復元し、本文の長さで切り詰める", async () => {
-      const { el, send } = await setup({ cursor: [3, 99] });
+      const { el, send } = await setup({ cursor: [3, 99], statusReply: { ok: false } });
       await send(state({ text: "abcde", bytes: 5 }));
       assert.deepEqual([el.memoText.selectionStart, el.memoText.selectionEnd], [3, 5]);
     });

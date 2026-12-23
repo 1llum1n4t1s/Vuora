@@ -84,16 +84,15 @@ describe("image-downloader.js image eligibility", () => {
       assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: "garbage" }), []);
     });
 
-    // 既知の不具合（修正対象外）: srcset をすべてのカンマで分割するため、URL 自体にカンマを含む候補が壊れる。
-    it.skip("a URL that contains a comma stays whole (known defect: srcset is split on every comma)", () => {
+    it("a URL that contains a comma stays whole", () => {
       const comma = "https://x.test/w_100,h_100/a.jpg";
       assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: `${comma} 100w, ${B} 200w` }), [B, comma]);
     });
 
-    // 上の不具合の現状を固定する。skip を外して修正したら、このテストごと削除する。
-    it("a URL that contains a comma is currently cut at the comma into a broken fragment (bug: srcset is split on every comma)", () => {
-      const comma = "https://x.test/w_100,h_100/a.jpg";
-      assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: `${comma} 100w, ${B} 200w` }), [B, "h_100/a.jpg"]);
+    it("candidates separated by a comma without a space are split after the descriptor", () => {
+      assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: `${A} 1x,${B} 2x` }), [B, A]);
+      assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: `${A} 100w ,${B} 200w,` }), [B, A]);
+      assert.deepStrictEqual(api.collectSrcsetCandidates({ srcset: `${A} ,${B} 2x` }), [B]);
     });
   });
 

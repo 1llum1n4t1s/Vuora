@@ -27,7 +27,9 @@ const setupFramework = () => {
     createElement: () => ({ id: "", textContent: "" }),
     addEventListener() {}, removeEventListener() {},
   };
-  const window = { document, addEventListener() {}, removeEventListener() {} };
+  const pageshows = new Set();
+  const window = { document, addEventListener: (type, fn) => { if (type === "pageshow") pageshows.add(fn); },
+    removeEventListener: (type, fn) => { if (type === "pageshow") pageshows.delete(fn); } };
   window.window = window;
   const gets = [];
   const changeListeners = [];
@@ -47,6 +49,7 @@ const setupFramework = () => {
       this.evaluated.length = 0;
       window.__cpaEarlyFramework.setup({ onEvaluate: (stored) => this.evaluated.push({ ...stored }), ...config });
     },
+    pageshow(persisted = true) { for (const fn of [...pageshows]) fn({ type: "pageshow", persisted }); },
     changed(changes, area = "local") { for (const fn of changeListeners) fn(changes, area); },
   };
 };
@@ -187,5 +190,34 @@ describe("early-framework setup", () => {
       await settle();
       assert.deepStrictEqual({ evaluated: h.evaluated, classes: [...h.root.classList.values] }, { evaluated: [{}], classes: [] });
     });
+  });
+});
+
+describe("early-framework: bfcache からの復帰", () => {
+  it("pre クラスが付いていれば、通知を受けた後でも読み直し、変わったときだけ評価する", async () => {
+    const h = setupFramework();
+    const evaluated = [];
+    h.run({ storageKeys: ["a"], preClasses: ["pre"], onEvaluate: (stored) => {
+      evaluated.push({ ...stored });
+      if (stored.a) h.root.classList.add("pre"); else h.root.classList.remove("pre");
+    } });
+    h.gets[0].resolve({ a: false });
+    await settle();
+    h.pageshow();
+    assert.equal(h.gets.length, 1);
+    h.changed({ a: { newValue: true } });
+    evaluated.length = 0;
+    h.pageshow(false);
+    h.pageshow();
+    assert.equal(h.gets.length, 2);
+    h.gets[1].resolve({ a: true });
+    await settle();
+    h.pageshow();
+    h.gets[2].reject(new Error("storage down"));
+    await settle();
+    h.pageshow();
+    h.gets[3].resolve({ a: false });
+    await settle();
+    assert.deepStrictEqual([evaluated, h.root.classList.contains("pre")], [[{ a: false }], false]);
   });
 });

@@ -12,7 +12,7 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "..", "src", "popup", "setti
 const file = (settings) => JSON.stringify({ format: "vuora-settings", version: 1, settings });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) => key } = {}) => {
+const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) => key, session = {}, Localizer } = {}) => {
   const handlers = {};
   const element = (id) => ({
     id, hidden: true, disabled: false, textContent: "", value: "", files: [], focused: 0,
@@ -22,9 +22,10 @@ const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) 
   const els = Object.fromEntries(["settingsExport", "settingsImport", "settingsImportFile", "settingsBackupStatus",
     "settingsImportConfirm", "settingsImportConfirmText", "settingsImportConfirmBtn", "settingsImportCancel"].map((id) => [id, element(id)]));
   const sent = [];
-  const stored = {};
+  const stored = { ...session };
   let reloads = 0;
   const context = vm.createContext({
+    Localizer,
     document: { getElementById: (id) => els[id] },
     sessionStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
     chrome: { i18n: { getMessage }, runtime: { sendMessage: (message) => { sent.push(message); return send(message); } } },
@@ -41,6 +42,20 @@ const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) 
 
 describe("the settings import confirmation", () => {
   const valid = file({ [G.StorageKeys.SEARCH_FIXER_FEATURES]: { connectionMonitor: true } });
+
+  it("the success notice after a reload waits for the chosen language", async () => {
+    let ready;
+    let language = "browser";
+    const s = setup({ session: { settingsImportSuccess: "1" }, getMessage: (key) => `${language}:${key}`,
+      Localizer: { ready: new Promise((resolve) => { ready = resolve; }) } });
+    await flush();
+    assert.equal(s.els.settingsBackupStatus.textContent, "");
+    delete s.stored.settingsImportSuccess; // popup.js が初期化中にフラグを消しても、読み取り済みなので出る。
+    language = "chosen";
+    ready();
+    await flush();
+    assert.equal(s.els.settingsBackupStatus.textContent, "chosen:settingsImportSuccess");
+  });
 
   it("choosing a file only asks for confirmation", async () => {
     const s = setup();

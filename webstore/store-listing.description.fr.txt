@@ -35,10 +35,10 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 14 fonc
   Affiche, dans l’écran de gestion d’Abonnez-vous et économisez (Subscribe & Save) d’amazon.co.jp, le montant total par mois de livraison (prix unitaire × quantité). Pour les produits dont le prix ne figure pas dans la liste, le prix actuel de l’abonnement est récupéré auprès d’Amazon et, s’il est introuvable, un total indicatif est calculé avec le prix unitaire de la livraison précédente. Le montant facturé peut varier et les coupons ne sont pas pris en compte. Si les montants de tous les produits ne sont pas réunis, aucun total partiel n’est affiché.
 
 ・🏆 Bouton Aller au classement Amazon (désactivée par défaut)
-  Le lien vers le « classement des meilleures ventes » se trouve à un endroit différent sur chaque page produit. Cette fonction le regroupe en un seul bouton en haut des informations du produit. Un clic mène au classement de la sous-catégorie la plus précise à laquelle appartient le produit.
+  Le lien vers le « classement des meilleures ventes » se trouve à un endroit différent sur chaque page produit. Cette fonction affiche sous le titre du produit un lien « Classement des meilleures ventes » avec le rang et la catégorie la plus précise. Un clic mène au classement de cette sous-catégorie.
 
 ・📦 Badge vendeur / expéditeur Amazon (désactivée par défaut)
-  Lit le vendeur et l’expéditeur sur la page produit et les affiche en haut des informations du produit sous la forme d’un badge « Vendu par : ○○ / Expédié par : ○○ ». Les ventes directes d’Amazon sont en vert et celles des vendeurs de la place de marché en orange, ce qui permet de vérifier le vendeur avant l’achat.
+  Lit le vendeur et l’expéditeur sur la page produit et les affiche dans un badge sous le titre du produit. La vente par Amazon (vert), le vendeur tiers expédié par Amazon (ambre clair), l’offre d’un vendeur tiers (ambre) et la vente directe non confirmée (gris) se distinguent par le texte et la couleur, ce qui permet de vérifier le vendeur avant l’achat.
 
 ・🔊 Amplificateur de volume (désactivée par défaut)
   Règle le volume de l’onglet de 0 à 300 %. Il s’applique à l’onglet dans lequel vous ouvrez la fenêtre contextuelle et, pour un onglet déjà amplifié, il est réappliqué automatiquement lorsque vous changez d’onglet. Il fonctionne sur tous les types de sites.
@@ -50,13 +50,13 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 14 fonc
   Ces sous-fonctions peuvent aussi être utilisées seules avec un volume de 100 %. Le traitement audio est libéré dès qu’il n’est plus nécessaire.
 
 ・🎞️ Gamma vidéo (désactivée par défaut)
-  Applique une correction gamma aux vidéos de la page. Le centre du curseur (1,0) correspond à l’absence de correction ; vers la droite, les zones sombres sont relevées et l’image s’éclaircit, vers la gauche, le contraste augmente et l’image s’assombrit (de 0,3 à 3,0). Ce réglage est commun à tous les onglets, y compris les vidéos intégrées.
+  Applique une correction gamma aux vidéos de la page. Le curseur apparaît sur la vidéo (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le centre du curseur (1,0) correspond à l’absence de correction ; vers la droite, les zones sombres sont relevées et l’image s’éclaircit, vers la gauche, le contraste augmente et l’image s’assombrit (de 0,3 à 3,0). Ce réglage est commun à tous les onglets, y compris les vidéos intégrées.
 
 ・🖥️ Supprimer les bandes noires (désactivée par défaut)
   Supprime les bandes noires qui apparaissent en haut et en bas ou sur les côtés de la vidéo sur les écrans ultralarges, par zoom (agrandissement en conservant le rapport d’aspect) ou par étirement, pour remplir l’écran. Il suffit de choisir le format ou la résolution de votre écran ; la forme de chaque vidéo est détectée automatiquement.
 
-・🔄 Rotation de la vidéo
-  Fait pivoter la vidéo en cours de lecture de 90 degrés à gauche ou à droite. Fonctionne aussi sur les sites autres que YouTube. Le rechargement de la page rétablit l’état d’origine.
+・🔄 Rotation de la vidéo (désactivée par défaut)
+  Des boutons sur la vidéo la font pivoter de 90 degrés à gauche ou à droite (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le rechargement de la page ou la désactivation de la fonction rétablit l’état d’origine.
 
 ・🎮 Zoom sur l’écran de jeu des vidéos (hors YouTube) (désactivée par défaut)
   Lorsque vous survolez une vidéo d’un site autre que YouTube, un bouton « Écran de jeu » apparaît en haut à droite. Entourez la zone de jeu pour n’agrandir que cette partie jusqu’à remplir tout le lecteur. Avant de valider, vous pouvez l’ajuster avec les poignées des coins et des bords ou en faisant glisser l’intérieur. La zone n’est conservée qu’en mémoire jusqu’au rechargement de la page et n’est pas enregistrée. Le zoom sur l’écran de jeu propre à YouTube (enregistré sur l’appareil, par chaîne) reste un réglage distinct.
@@ -76,7 +76,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 14 fonc
 ■ Utilisation
 
 1. Cliquez sur l’icône de la barre d’outils pour ouvrir la fenêtre contextuelle
-2. Choisissez l’écran souhaité dans la sélection de catégories en haut
+2. Choisissez l’écran souhaité dans la barre d’icônes sur le bord gauche
 3. Réglez chaque fonction avec ses interrupteurs, curseurs et champs de sélection (les modifications sont enregistrées automatiquement et appliquées immédiatement)
 
 L’Amplificateur de volume, le Gamma vidéo, la suppression des bandes noires, la rotation de la vidéo, le zoom sur l’écran de jeu, la vitesse de lecture et PiP et la Loupe se trouvent dans « Réglages », et les 3 fonctions Amazon dans la catégorie Amazon. La fenêtre contextuelle se rouvre sur le dernier écran utilisé.

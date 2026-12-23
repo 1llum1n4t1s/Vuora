@@ -70,19 +70,19 @@ Service worker。役割:
 1. **設定の集約と各 content script への配布**: `APPLY_SETTINGS` を popup から受信し、`handleApplySettings` で同期反映と共通の書込キュー内で読込時の世代を照合し、古い要求を破棄する。**操作した項目だけ（サブ機能は1項目）を storage 既存値とマージしてから** `normalizeSettings` → 変更キーのみ `chrome.storage.local.set` + `notifyContentScripts` の順で処理する (`APPLY_SETTINGS_KEYS` 列挙ベースの merge 防御、Important Patterns「APPLY_SETTINGS 経路の partial payload 防御」参照)。`notifyContentScripts` は 5〜8 個の `chrome.tabs.sendMessage` を **`Promise.all` で並列発射** し、各 send は `safeSendMessage` ヘルパーで `.catch(() => {})` 集約 (受信側不在は expected error として silent skip)。YouTube タブ / Amazon `auto-deliveries` タブ判定は URL パターンで条件付き dispatch。
 2. **Offscreen Document ライフサイクル管理**: `ensureOffscreenDocument()` で並行作成ガード、`scheduleOffscreenClose()` で 30 秒アイドル後に自動クローズ。**音量ブースト中タブが残っている間は close を再延期**（`isVolumeBoosterActive` で確認、SW 再起動直後は安全側に倒す）。`reasons` は `["USER_MEDIA", "AUDIO_PLAYBACK"]`。
 3. **音量ブースター制御**: `setVolumeBoosterGain(tabId, gain, antiClip, nightMode, bassCut, muted, eqEnabled, eqGains, eqPreamp)` がエントリ。UNITY release 条件（EQ ON でも維持）・既存 AudioContext 経路・compressor preset / EQ preset 適用・ミュート時の gain ramp to 0 の詳細は Important Patterns 参照。
-4. **音量ブースター自動適用**: `chrome.tabs.onActivated` または local の音量設定変更で `autoApplyVolumeBooster(tabId)` を呼び出し。設定変更はブースト中の全タブへ反映する。自動適用中に既存 stream が消えた場合は新規キャプチャへ進まない。**既に boost 中のタブのみ**（`boostedTabIds.has(tabId)` ガード）が対象。新規タブは `tabCapture.getMediaStreamId` の user gesture 要件によりpopup open が必要。`chrome.storage.onChanged` で `volumeBoosterEnabled` が `false` になったら `releaseAllVolumeBoosterTabs()` で全 AudioContext を即座に解放（SW 再起動後 `boostedTabIds` が空の場合は offscreen に `ACTION_VOLUME_RELEASE_ALL` を直接送信するフォールバック経路あり）。
+4. **音量ブースター自動適用**: `chrome.tabs.onActivated` または local の音量設定変更で `autoApplyVolumeBooster(tabId)` を呼び出し。設定変更はブースト中の全タブへ反映する。自動適用中に既存 stream が消えた場合は新規キャプチャへ進まない。SW 再起動後は自動適用の前に `restoreBoostedVolumeTabs()` が offscreen の一覧から `boostedTabIds` を一度だけ復元する。**既に boost 中のタブのみ**（`boostedTabIds.has(tabId)` ガード）が対象。新規タブは `tabCapture.getMediaStreamId` の user gesture 要件によりpopup open が必要。`chrome.storage.onChanged` で `volumeBoosterEnabled` が `false` になったら `releaseAllVolumeBoosterTabs()` で全 AudioContext を即座に解放（SW 再起動後 `boostedTabIds` が空の場合は offscreen に `ACTION_VOLUME_RELEASE_ALL` を直接送信するフォールバック経路あり）。
 5. **Message Handler の sender 検証**: `SenderCheck.isFromPopup` / `isFromContentScript` ヘルパーで由来を検証。`APPLY_SETTINGS` / `VOLUME_BOOSTER_SET_GAIN` は popup 由来のみ受け付ける。
 6. **タブクローズで自動 release**: `chrome.tabs.onRemoved` で `ACTION_VOLUME_RELEASE_TAB` を offscreen に送信(permission 不要、SW 再起動でも永続的に発火する)。
-7. **設定マイグレーション**: `onInstalled` で旧キー削除 + 未設定キーの初期化（詳細は Important Patterns の「マイグレーション」を参照）。
+7. **設定マイグレーション**: `onInstalled` で旧キー削除 + 未設定キーの初期化（後から足したマスターは補完しない。詳細は Important Patterns の「マイグレーション」を参照）。
 8. **ルーペ用 captureVisibleTab**: content script からの `LOUPE_REQUEST_CAPTURE` を受け、`chrome.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: 70 })` を実行して JPEG DataURL を `sendResponse` で返す。`SenderCheck.isFromContentScript` で由来検証、sender.tab から targetTab を解決。Chrome 公式 2fps quota は content script の 500ms debounce で対応。
 
 `chrome://`, `edge://`, `about:`, `file://` などの非 HTTP(S) ページにはメッセージ送信をスキップ（`content_scripts.matches` が `http(s)://*/*` のみのため）。
 
 ### メモ帳 (`src/popup/memo.js` + `src/lib/memo-crypto.js` + `src/background/memo-service.js` + `src/background/memo-sync.js`)
-popup のメモ帳タブは background と port `vuora-memo`（`SenderCheck.isFromPopup` で検証）で接続し、本文の暗号化保存は service worker が行う。平文は popup と service worker のメモリ内だけで、`storage`・`sessionStorage`・ログには出さない。設定同期が ON のときは `memo-sync.js` が `vuora.memo.v1.` で暗号文と鍵を `storage.sync` へ載せる（鍵も同期するため Google アカウントにアクセスできる人は読める）。textarea には `spellcheck="false"` 等でスペルチェックの外部送信を防ぐ属性を付ける。設計は [docs/design/memo.md](../docs/design/memo.md)。
+popup のメモ帳タブは background と port `vuora-memo`（`SenderCheck.isFromPopup` で検証）で接続し、本文の暗号化保存は service worker が行う。平文は popup と service worker のメモリ内だけで、`storage`・`sessionStorage`・ログには出さない。popup の textarea は最初の正常な state を受け取るまで読み取り専用。設定同期が ON のときは `memo-sync.js` が `vuora.memo.v1.` で暗号文と鍵を `storage.sync` へ載せる（鍵も同期するため Google アカウントにアクセスできる人は読める）。textarea には `spellcheck="false"` 等でスペルチェックの外部送信を防ぐ属性を付ける。設計は [docs/design/memo.md](../docs/design/memo.md)。
 
 ### Offscreen (`src/offscreen/offscreen.html`, `src/offscreen/offscreen.js`)
-音量ブースター専用の extension-context ドキュメント。`chrome-extension://` は常に secure context のため `getUserMedia({ chromeMediaSourceId })` が動く。`audioStates` Map で tabId → `{ ctx, gainNode, preampNode, eqFilters, nightModeNode, bassCutNodes, antiClipNode, ceilingNode, stream, lastSetPercent }` を保持。17 ノードチェーン (preamp + EQ 10 バンド + nightMode + gain + bassCut 2段 + antiClip + ceiling) の構築・preset 切替・gain ramp の詳細は **Important Patterns 「音量ブースター・Offscreen」** を参照。release 時は `stream.getTracks().stop()` → `ctx.close()` の順（逆順だと生きているソースから出力先消失でエラー）。`pagehide` で全 audioStates を cleanup。streamId は `typeof streamId !== "string"` 型チェック + 印字可能 ASCII (`/^[\x21-\x7e]{4,1024}$/`) regex で検証してから `getUserMedia` に流す（過去に厳格すぎる `^[a-zA-Z0-9_:.\-]{8,256}$` で誤拒否が出たため緩めて、「制御文字・空白を含まない」「長さが妥当」程度の保守的検証に再導入。background 経由で不正値が混入した場合の防御一段確保が目的）。`mandatory.chromeMediaSource = "tab"` 形式を先に試し、失敗時のみフラット `chromeMediaSourceId` にフォールバック。
+音量ブースター専用の extension-context ドキュメント。`chrome-extension://` は常に secure context のため `getUserMedia({ chromeMediaSourceId })` が動く。`audioStates` Map で tabId → `{ ctx, gainNode, preampNode, eqFilters, nightModeNode, bassCutNodes, antiClipNode, ceilingNode, stream, lastSetPercent }` を保持。17 ノードチェーン (preamp + EQ 10 バンド + nightMode + gain + bassCut 2段 + antiClip + ceiling) の構築・preset 切替・gain ramp の詳細は **Important Patterns 「音量ブースター・Offscreen」** を参照。release 時は `stream.getTracks().stop()` → `ctx.close()` の順（逆順だと生きているソースから出力先消失でエラー）。`pagehide` で全 audioStates を cleanup。`ACTION_VOLUME_QUERY_ACTIVE` は `activeCount` と `tabIds`（再起動した background の復元用）を返す。streamId は `typeof streamId !== "string"` 型チェック + 印字可能 ASCII (`/^[\x21-\x7e]{4,1024}$/`) regex で検証してから `getUserMedia` に流す（過去に厳格すぎる `^[a-zA-Z0-9_:.\-]{8,256}$` で誤拒否が出たため緩めて、「制御文字・空白を含まない」「長さが妥当」程度の保守的検証に再導入。background 経由で不正値が混入した場合の防御一段確保が目的）。`mandatory.chromeMediaSource = "tab"` 形式を先に試し、失敗時のみフラット `chromeMediaSourceId` にフォールバック。
 
 ### YouTube Shorts Removal (`src/content/youtube-shorts.js`)
 `*://*.youtube.com/*` 限定の content_scripts エントリで `all_frames: false`（top frame のみ）に注入。`window === window.top` チェックで埋め込みプレーヤーには注入せず CPU 負荷を抑える。
@@ -123,7 +123,7 @@ popup のメモ帳タブは background と port `vuora-memo`（`SenderCheck.isFr
 
 **hideLiveChat 体感ラグ消滅の先制非表示パターン**: 上記 click ベース実装は「公式 close button の hydration 待ち + click 発火」までの数百 ms、ライブチャット枠が完全展開状態で見えてしまう体感ラグがある。これを消すため、**`document_start` で `<html>` に `__cpa-sfx-hide-live-chat-pre` クラスを付け、CSS で `ytd-live-chat-frame { display: none !important; visibility: hidden !important }` を当てる先制非表示**を入れる (※`display: none` を主とし、SPA 遷移で YouTube が frame に inline `display:flex` を当てた 1 フレームでも class セレクタが負けてコメント本体が見えないよう `visibility: hidden` を併用する。旧「visibility:hidden 単独」は layout 領域 402×964 px が空白枠として 2 秒残る実機問題があったが、display:none が主で効く限り layout は出ないため再発しない。詳細は手順 2 参照):
 
-1. **`src/content/youtube-early.js`**: `early-framework.js` に続いて `document_start` で実行する。actions.js は読み込まず生 storage key を使う。条件付き `<style>` は同期注入するが、pre クラス・inline 非表示・MutationObserver は `searchFixerEnabled` と `searchFixerFeatures.hideLiveChat` が明示的に ON と確認できてから適用する。設定未取得・未設定・OFF・初回取得失敗時はサイト要素を隠さない。対象は `/watch` と `/live` URL。ON 確定後は既存 frame を即非表示にし、後続 DOM を監視する。設定読取前の一瞬の表示は許容し、オプトイン契約を優先する。OFF または context 失効を検出したら所有スタイルを復元し、監視を止める。同じ ON の再評価は折りたたみ後の手動再表示を妨げない。
+1. **`src/content/youtube-early.js`**: `early-framework.js` に続いて `document_start` で実行する。actions.js は読み込まず生 storage key を使う。条件付き `<style>` は同期注入するが、pre クラス・inline 非表示・MutationObserver は `searchFixerEnabled` と `searchFixerFeatures.hideLiveChat` が明示的に ON と確認できてから適用する。設定未取得・未設定・OFF・初回取得失敗時はサイト要素を隠さない。対象は `/watch`、`/live/<id>`、`/live` で終わる URL。ON 確定後は既存 frame を即非表示にし、後続 DOM を監視する。設定読取前の一瞬の表示は許容し、オプトイン契約を優先する。OFF または context 失効を検出したら所有スタイルを復元し、監視を止める。同じ ON の再評価は折りたたみ後の手動再表示を妨げない。
 2. **`search-fixer.css`**: `html.__cpa-sfx-hide-live-chat-pre ytd-live-chat-frame { display: none !important; visibility: hidden !important; }`。**`display: none` を主とし `visibility: hidden` を併用する**（SPA 遷移で YouTube が frame に inline `display:flex` を当てた 1 フレーム、class セレクタの display:none は inline に負けるが、YouTube は expand 時に visibility を触らないため visibility:hidden が子孫=コメント本体(iframe)に継承されて勝ち、一瞬チラ見えを防ぐ。/rere D-1/B1-A1。youtube-early.js の inline force-hide も display+visibility 両方を当てる）。旧「visibility:hidden 単独」は layout 領域 (402×964 px) が約 2 秒間空白枠として残る問題があったが、display:none が主で効く限り layout は出ないため再発しない。pre クラスは click 成功 / リトライ上限到達 / detach の 3 経路で必ず剥がされる設計なので、過去 NG だった `__cpa-sfx-live-chat-force-hide` の「永続 display:none」とは違い、数秒間だけ display:none + visibility:hidden → click 成功で剥がし → YouTube 公式 collapsed bar 表示、というフローになる。「動画を処理しています」エラーは YouTube 側のタイミング bug で CSS 介入とは無関係
 3. **`search-fixer.js` の `syncLiveChatCollapse`**: 入口で `<html>.classList.add(LIVE_CHAT_PRE_HIDE_CLASS)`（初回直アクセスは youtube-early.js が付与済みなので idempotent）。折りたたみ状態を確認してから自動処理を完了し、その後の手動再表示を維持する。ナビゲーションまたは機能 OFF で状態をリセットする。クリックが反映されない場合は最大3回まで試し、先制非表示を解除する。先制非表示に上書きした inline style は early 側が元値と優先度を保持し、接続中・切断済みの両 frame で復元する。
 3.5. **`search-fixer.js` の `onNavigationStart`**: `yt-navigate-start` で `hideLiveChat` ON のとき pre クラスを **先制付与**。理由: yt-navigate-finish 後の syncLiveChatCollapse まで待つと、その間に YouTube が SPA で再利用される frame を expand 状態に戻す瞬間が paint されて「一瞬見える」現象が Edge の Performance Trace で確認されたため。副作用: hideLiveChat OFF や watch 以外のページでも一瞬 pre クラスが付くが、frame が無いページは CSS rule マッチ無しで副作用ゼロ、frame あり OFF ページは syncLiveChatCollapse で OFF 判定で剥がされる
@@ -160,9 +160,11 @@ popup のメモ帳タブは background と port `vuora-memo`（`SenderCheck.isFr
 - `metaAttached` WeakSet で loadedmetadata listener の二重登録防止 (revertAll() の AbortController abort 時に `new WeakSet()` へ差し替えて detach 済み video 含め一括リセット。旧 DOM マーカー `__cpaVfMetaAttached` は detach 済みを取り残し reinsert+再 ON 時に listener 貼り直し不能になる Claude Code P2 があり廃止)
 - MutationObserver `subtree: true` で SPA / 遅延追加 video に追従。**detach された video は同期で即 `revertVideo`（element の GC を妨げない）、再適用（`scanAndApply`）は `requestAnimationFrame` で 1 フレーム 1 回に coalesce**（all_frames:true + 高頻度 DOM 変更でのフル走査積み上がりを平準化）。observer は `childList` のみ監視で自前の inline style 書き込みは observe 対象外のため、disconnect→render→takeRecords→observe ガードは不要（無限ループしない）
 - iframe 内 `<video>` (YouTube 埋め込み等) も all_frames:true で対象
-- `pagehide`（`persisted=false` = 実際にドキュメント破棄される遷移のみ）で `disconnectObserver()` + `revertAll()`（= transform 復元 + `metaListenerCtrl.abort()`、teardownOrphan と同じ後始末）。bfcache 凍結（`persisted=true`）は observer も凍結され CPU 消費ゼロ + 復帰でそのまま継続できるので温存する（disconnect すると pageshow 再初期化が無いぶん復帰後に効かなくなるため）
+- `pagehide`（`persisted=false` = 実際にドキュメント破棄される遷移のみ）で `disconnectObserver()` + `revertAll()`（= transform 復元 + `metaListenerCtrl.abort()`、teardownOrphan と同じ後始末）。bfcache 凍結（`persisted=true`）は observer も凍結され CPU 消費ゼロ + 復帰でそのまま継続できるので温存する
+- 凍結中の `storage.onChanged` は Firefox では復帰後も配送されない（Chrome は届く）。`pageshow`（`persisted=true`）で「通知済み」の印を消して設定を読み直し、取得中に届いた通知はそちらを優先する。設定が同じなら DOM は作り直さず、読み取りに失敗したら現状を保つ。video-gamma / video-rotate / video-crop / video-tools / video-adjust-core / image-downloader / search-fixer / CleanerCore の 3 つの購読関数も同じ。early-framework は pre クラスが付いている間だけ読み直す（本体の content script は pre クラスを外さないため、凍結中の OFF が残る）
 - 焼き込み黒帯 (動画フレーム内に最初から入っている上下帯) は videoWidth/videoHeight に現れないため検出不能 (どの video player でも同じ原理的限界)
-- 拡張リロード後の orphan は `chrome.runtime?.id` 検知で observer 切断 + `revertAll()` で全 transform 復元 (Extension context invalidation guard PATTERN SYNC 準拠)
+- 拡張リロード後の orphan は `chrome.runtime?.id` 検知で observer 切断 + `revertAll()` で全 transform 復元 (Extension context invalidation guard PATTERN SYNC 準拠)。DOM が変わらないページでも気づけるよう、補正中だけ `pointermove`（capture, passive）と `visibilitychange` でも失効を確かめる（video-gamma も同じ）
+- 拡大の開始通知（`__cpa-game-crop-hold`）は capture の listener で先に transform を戻す。回転が拡大中の transform を当てるときに、黒帯除去の値を「元の値」として退避しないため
 - `window.__cpaVideoFillRunning` で同一フレーム内の二重実行防止
 
 ### 動画の再生速度・PiP (`src/content/video-tools.js`)
@@ -176,15 +178,15 @@ popup のメモ帳タブは background と port `vuora-memo`（`SenderCheck.isFr
 
 **回転と縮尺**: CSS 個別プロパティ `rotate`（0/90/180/270）を inline `!important` で当てる。黒帯除去（video-fill）が使う `transform` とは別プロパティなので上書きしあわない。90/270 度では映像の縦横が入れ替わるので、`VideoRotate.fitScale`（動画の枠と実寸から、回した映像を枠いっぱいに収める倍率）を `scale` に当てる。枠の大きさが変わったとき（フルスクリーン切替など）は ResizeObserver、動画の実寸が変わったとき（次の動画への切替）は `loadedmetadata` で倍率を計算し直す。元の inline 値は退避し、元に戻すときは「自分が当てた値のまま」のプロパティだけを復元する（別の機能が上書きした値は残す）。
 
-**ゲーム画面拡大との重なり**: 「ゲーム画面拡大」（YouTube / YouTube 以外とも）は同じ `scale` プロパティを使うため、拡大中と範囲の指定中は動画の `data-cpa-game-crop` 目印と `__cpa-game-crop-hold` 通知に従って回転を外す。拡大が終わると当て直す。拡大中に回転の操作をしても、角度を覚えるだけで書き込まない。元の inline 値は最初に書き込む直前に退避する（拡大中に作った記録が、拡大の値を元の値と取り違えないため）。
+**ゲーム画面拡大との重なり**: 「ゲーム画面拡大」（YouTube / YouTube 以外とも）は同じ `scale` プロパティを使うため、拡大中と範囲の指定中は動画の `data-cpa-game-crop` 目印と `__cpa-game-crop-hold` 通知に従って `rotate` / `scale` を外し、拡大の値から求めた `transform`（`VideoRotate.cropTransform`）で拡大した範囲ごと回す。拡大の値が無い範囲の指定中は、角度を覚えるだけで書き込まない。拡大が終わると当て直す。拡大の終了通知では capture の listener で先に自分の `transform` を戻して退避値を捨てる（黒帯除去が回転の値を「元の値」として退避しないため）。元の inline 値は最初に書き込む直前に退避する（拡大中に作った記録が、拡大の値を元の値と取り違えないため）。
 
-**実装上の不変条件**: `window.__cpaVideoRotateRunning` で二重実行を防ぐ。detach された video は操作のたびに間引く。`pagehide`（`persisted=false`）で元に戻す。
+**実装上の不変条件**: `window.__cpaVideoRotateRunning` で二重実行を防ぐ。detach された video は操作のたびに間引く。`pagehide`（`persisted=false`）で元に戻す。回転中の動画がある間だけ `pointermove`（capture, passive）と `visibilitychange` で `chrome.runtime?.id` を確かめ、失効していれば全部戻して監視を外す（拡張の更新後は戻すボタンが効かないため）。
 
 ### ガンマ補正・回転の操作 (`src/content/video-adjust-core.js` + `youtube-video-adjust.{js,css}` / `video-adjust-overlay.js`)
 popup の「動画ガンマ補正」「動画の回転」は動画上に操作を出すかどうかだけを決め、操作は動画上で行う。共有部品 `globalThis.__cpaVideoAdjust` が設定の購読・ガンマのスライダー・回転ボタンを作り、置き場所ごとの 2 つのスクリプトが表示する。
 
 - **YouTube の動画ページ** (`youtube-video-adjust.js`): 共通オーバーレイの分類 `gamma` / `rotate`。それぞれの設定に従い、他の項目が無くても単独で出す。
-- **YouTube 以外と、YouTube で共通オーバーレイが出ない動画（埋め込み iframe・ショート・ミニプレーヤー・チャンネルページなど。サムネイルのプレビューは除く）** (`video-adjust-overlay.js`): 240×135 px 以上の動画にポインターを置くと左上に出るチップ（閉じたシャドウ DOM、止まって約 2.5 秒で消える）。再生速度・PiP とゲーム画面拡大が ON のときはその下の段に置く（段の計算は `video-tools.js` の 420px の段下げに合わせている）。回転中・拡大中の動画は見かけの矩形ではなく変形前の枠で判定する（縦に回した動画でも「元に戻す」を出すため）。
+- **YouTube 以外と、YouTube で共通オーバーレイが出ない動画（埋め込み iframe・ショート・ミニプレーヤー・チャンネルページなど。サムネイルのプレビューは除く）** (`video-adjust-overlay.js`): 240×135 px 以上の動画にポインターを置くと左上に出るチップ（閉じたシャドウ DOM、止まって約 2.5 秒で消える）。再生速度・PiP とゲーム画面拡大が ON のときはその下の段に置く（段の計算は `video-tools.js` の 420px の段下げに合わせている）。回転中・拡大中の動画は見かけの矩形ではなく変形前の枠で判定する（縦に回した動画でも「元に戻す」を出すため）。この枠の計算（`__cpaCrop.videoBox`）は `crop-core.js` にあり、再生速度・PiP とゲーム画面拡大のチップも使う。
 - **ガンマ値の保存**: 動かしている間は `window.__cpaVideoGamma.preview(value)` でそのフレームだけに試し、離したときに `Actions.VIDEO_GAMMA_SET_VALUE` を background へ送る。background は送信元（content script）と有限の数値を検証し、設定の保存キューの中で `videoGammaEnabled` が ON のときだけ範囲内に丸めて保存する。失敗したら保存済みの値へ戻す。ページの JS が作ったイベント（`isTrusted` が false）では保存しない。
 
 ### ルーペ (`src/content/loupe.js` + `src/content/loupe.css`)
@@ -208,6 +210,7 @@ popup の「動画ガンマ補正」「動画の回転」は動画上に操作�
 - 倍率 / サイズ変更は popup → storage 直書き → content script の `storage.onChanged` で同期 (background の `normalizeSettings` を経由しない、音量ブースター直書きパターンと同型)
 - タブ切替時 (`visibilitychange` で hidden 検知) は cleanup、**フォアグラウンド復帰時は `readSettingsAndApply()` で自動 reactivate** する (storage の `loupeEnabled === true` のままなら lens 復帰、音量ブースターと UX 統一 / /rere D-1 で確立)
 - `readSettingsAndApply` は `applyInFlight` / `applyQueued` で並列実行を直列化 (storage.onChanged / runtime.onMessage / visibilitychange 復帰の重複呼出で activate と deactivate が race するのを防ぐ / /rere B1-E3)
+- 画面内のレンズは撮影の間だけ `visibility: hidden !important` にし、rAF 2 回分（来なければ約 100ms）待って世代と有効状態を再確認してから要求する。応答の直後（Blob 変換の前）と失敗時に戻す（拡大画像へのレンズの写り込みを防ぐ）。画面外にある間は隠さない
 - 再キャプチャ debounce 500ms は `chrome.tabs.captureVisibleTab` の Chrome 公式レート上限 (2fps = 500ms 周期) と一致させる安全値
 - background の `LOUPE_REQUEST_CAPTURE` ハンドラは **`tabId === activeTabId` を assert** してから撮影 (`chrome.tabs.query({ active: true, windowId })` で確認、バックグラウンドタブからの別タブピクセル取得を遮断 / /rere A1-I1)
 
@@ -256,12 +259,12 @@ Instagram の冗長 UI（Reels / Explore / Stories / Threads / いいね数 / �
 **実装パターン**:
 1. **body クラスベースの CSS 駆動**: `applyBodyClasses()` で `<html>` に `__cpa-ig-{reels,explore,stories,...}` クラスを付け外し。CSS 側は各セレクタを `html.__cpa-ig-XXX` で prefix し、クラスが付いていないときは完全に不活性化する
 2. **DOM スイープ (MutationObserver＋300ms debounce・5秒 fallback)**: DOM 変更を dirty フラグへ集約して走査を予約し、非表示中は走査せず復帰時に再評価する。`block_videos` 機能では `<article>` 内 `<video>` を検出 → 親に `__cpa-ig-article-video` マーカーを付与 → 動画の隣へ「Vuora が動画をブロックしました」の表示と「この動画を再生」ボタン（`__cpa-ig-blocked-note`）を挿入して動画だけを置き換える（記事全体は覆わない）。ボタンで記事に `__cpa-ig-article-allow` を付けると、その記事だけ解除する。ON 直後と capture の `play` イベントで投稿動画を一時停止し、OFF 時に購読を解除する（自動再開はしない）。`vanity` 機能では `<article>` 内 `<button>` の innerText が純粋な数値表現（カンマ・小数点・k/M/万 単位等）にマッチする場合に `__cpa-ig-hide-counter` マーカーを付ける
-3. **URL リダイレクト (300ms ポーリング)**: `reels` / `explore` / `storiesAll` 機能が ON のとき、対応する URL パスからホーム `/` に `location.replace("/")` で移動する（失敗時は `location.href`）。対象は Reels のフィード `/reels/`、Explore のトップ `/explore/`、`/stories/…` だけで、個別リール（`/reel/<id>/`・`/reels/<id>/`）とハッシュタグ・場所・検索は飛ばさない。履歴へ禁止ページを追加せず、「戻る」による再進入を避ける。飛ばす直前に機能名と時刻を sessionStorage へ保存し、ホームで 1 回だけ「Vuora が〇〇を開かないようにしました」の通知（`__cpa-ig-notice`。「今回だけ開く」「閉じる」）を出す。「今回だけ開く」は 10 分間だけその機能の移動を許可する（early・cleaner の両経路で参照）
+3. **URL リダイレクト (300ms ポーリング)**: `reels` / `explore` / `storiesAll` 機能が ON のとき、対応する URL パスからホーム `/` に `location.replace("/")` で移動する（失敗時は `location.href`）。対象は Reels のフィード `/reels/`、Explore のトップ `/explore/`、`/stories/…` だけで、個別リール（`/reel/<id>/`・`/reels/<id>/`）とハッシュタグ・場所・検索は飛ばさない。履歴へ禁止ページを追加せず、「戻る」による再進入を避ける。飛ばす直前に機能名と時刻を sessionStorage へ保存し、発行した遷移は、同じパスの間は約 10 秒再発行しない（再発行が進行中の遷移を取り消し、遅い回線で着地しないため。early が発行した直近の遷移も sessionStorage の機能名・パス・時刻で引き継ぎ、期限後は再試行し、パスが変われば解除する）。ホームで 1 回だけ「Vuora が〇〇を開かないようにしました」の通知（`__cpa-ig-notice`。「今回だけ開く」「閉じる」）を出す。「今回だけ開く」は 10 分間だけその機能の移動を許可する（early・cleaner の両経路で参照）
 4. **master OFF 時の cleanup**: DOM observer、debounce / fallback timer、urlGuardTimer を停止し、付与済みマーカークラスをすべて剥がして元の Instagram UI に戻す
 
 コメントリストは各項目の時刻がコメント固有の `/c/` permalink 内にあることを確認し、本文混在リストを除外する。詳細ページとモーダルの DIV 判定は最内コンテナだけを対象にし、既に隠したコメントの外側を後続走査で隠さない。入力欄のない公開詳細ページでは、URL の投稿 shortcode と全 permalink の一致、各直系コメント内の単一 ID、項目間で全て異なる2件以上のコメント ID を要求し、同一ユーザーのコメントにも対応する。入力欄のある詳細・投稿モーダルの異なる2ユーザー条件は維持する。公開詳細で推定したマーカーは再走査と OFF 時に撤去・再評価する。
 
-**CSS セレクター戦略**: Instagram の難読化 class 名（`.x9f619` 等）は build ごとに変わるため**意図的に避け**、`aria-label` / `href` / `role` / `data-pagelet` / SVG path data などの意味論的属性のみで構成する。例: Reels は `a[href="/reels/"]` + `aria-label="Reels"` + 日本語ロケール用 `aria-label="リール"` + SVG path data の 4 重に重ね、どれか 1 つでもヒットすれば隠れる構造。
+**CSS セレクター戦略**: Instagram の難読化 class 名（`.x9f619` 等）は build ごとに変わるため**意図的に避け**、`aria-label` / `href` / `role` / `data-pagelet` / SVG path data などの意味論的属性のみで構成する。例: Reels は `a[href="/reels/"]`（末尾 `/` なし・`?` 付きも含む完全一致）とプロフィールのリールタブ `a[href$="/reels/"][role="link"]`、`aria-label="Reels"`、日本語ロケール用 `aria-label="リール"`、SVG path data を重ね、どれか 1 つでもヒットすれば隠れる構造。個別リール（`/reels/<id>/`）とタグ・場所・検索（`/explore/tags/` 等）のリンクは隠さないため、前方・部分一致は使わない。
 
 **Instagram early (`instagram-early.js`)**: 条件付き style のみを同期注入し、master と comments の明示的な ON を storage で確認してから pre クラス・inline 非表示・MutationObserver を適用する。未取得・未設定・OFF・初回取得失敗時は非表示にしない。読取前の FOUC は許容する。OFF・context 失効時は所有スタイルを復元して監視を止め、ON 復帰時は既存要素も走査する。
 
@@ -298,9 +301,9 @@ Instagram の冗長 UI（Reels / Explore / Stories / Threads / いいね数 / �
 ### X クリーナー (`src/content/x-cleaner.{js,css}` + `src/content/x-early.js`)
 `*://x.com/*` / `*://*.x.com/*` / `*://twitter.com/*` / `*://*.twitter.com/*` の top frame 限定。TikTok クリーナーと同じ master + FEATURES の 2 段構造（`xCleanerEnabled` / `xCleanerFeatures`）+ CleanerCore 購読 + `<html>` クラス駆動 CSS で、**10 サブ機能**（レイアウト 4 / ノイズ除去 4 / タイムライン 1 / 追加機能 1）を提供する。`window.__cpaXCleanerRunning` で二重実行防止。旧ドメイン `twitter.com` は x.com へ転送されるだけで残っているため、manifest matches と background の `isXUrl` の両方で併記する。
 
-**画像ダウンロード**: 「追加機能」の `imageDownload` は既定 OFF。マスターとサブ機能の両方が ON の場合だけ共有 `image-downloader.js` が投稿画像へ保存ボタンを表示する。クリック時のみ HTTPS の `pbs.twimg.com/media/` に `name=orig` を指定して取得し、Cookie・リファラを送らず、リダイレクトを拒否する。表示形式の原寸が取得できない場合は JPG / PNG の原寸を順に試し、縮小画像では代用しない。写真へのリンクや画像ビューアーを対象にし、ボタンはリンク・inert 領域の外側に配置する。動画サムネイル・アバターは対象外。OFF・遷移・context 失効時にボタンと処理を片付ける。
+**画像ダウンロード**: 「追加機能」の `imageDownload` は既定 OFF。マスターとサブ機能の両方が ON の場合だけ共有 `image-downloader.js` が投稿画像へ保存ボタンを表示する。クリック時のみ HTTPS の `pbs.twimg.com/media/` に `name=orig` を指定して取得し、Cookie・リファラを送らず、リダイレクトを拒否する。表示形式の原寸が取得できない場合は JPG / PNG の原寸を順に試し、縮小画像では代用しない。写真へのリンクや画像ビューアーを対象にし、ボタンはリンク・inert 領域の外側に配置する。動画サムネイル・アバターは対象外。OFF・遷移・context 失効時にボタンと処理を片付ける。 `srcset` は記述子（`100w` / `2x`）の直後のカンマか、空白が続くカンマだけで区切る（URL 自体にカンマを含む CDN があるため）。
 
-**セレクタ戦略（最重要）: `data-testid` + `:has()` の構造マッチのみ。`aria-label` の文言に依存しない。**
+**セレクタ戦略（最重要）: `data-testid` + `:has()` の構造マッチ。`aria-label` の翻訳される文言に依存しない（投稿内 Grok ボタンの製品名だけ例外）。**
 X の aria-label は UI 言語でローカライズされる（実機で「トレンド」「プレミアムプラスにアップグレード」を確認）ため、文言マッチだと日本語環境でしか動かない。難読化 class（`css-146c3p1` 等）はビルドごとに変わるので当然使わない。`:has()` は minimum_chrome_version 140 / Firefox 142 のどちらでも使える。
 
 実機確認済みの構造（2026-07-28 / ログイン状態の `x.com/home`、3 ペイン幅は左ナビ 659 + タイムライン 600 + 右ペイン 350）:
@@ -311,14 +314,14 @@ X の aria-label は UI 言語でローカライズされる（実機で「ト�
 | トレンド | 右ペイン内の `section:has([data-testid="trend"])` **＋「本日のニュース」の `[data-testid="news_sidebar"]`**（片方だけ残すと隠した意味が薄いので同じ機能で消す。検索ボックスは別要素なので残る） |
 | おすすめユーザー | 右ペイン内の `aside:has([data-testid="UserCell"])` |
 | プレミアム勧誘 | 右ペイン内の `aside:not(:has([data-testid="UserCell"]))` + 左ナビ `a[href^="/i/premium"]` + `[data-testid="premium-hub-tab"]` |
-| Grok | `[data-testid="GrokDrawer"]` + 左ナビ `a[href^="/i/grok"]` |
+| Grok | `[data-testid="GrokDrawer"]` + 左ナビ `a[href^="/i/grok"]` + `[data-testid="grokImgGen"]` + 投稿内 `article button[aria-label*="Grok"]`（大文字小文字を区別。`@` を含むユーザー名入りのラベルは除く） |
 | 広告投稿 | `[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"])`（セル単位で消さないと余白が残る） |
 | 反応数 | `[data-testid="{reply,retweet,like,…}"] [data-testid="app-text-transition-container"]`（ボタンは残しカウンタだけ消す） |
 | メッセージドック | `[data-testid="chat-drawer-root"]`（旧 `DMDrawer` も併記） |
 
 **`hideRightPane` は幅の制約を 2 段階で外す**（実機で確認 / 2026-07-28）。X はタイムライン幅を ①`[data-testid="primaryColumn"]` の `max-width: 600px` と ②その内側で timeline `section` を包む div の `max-width: 600px`（auto マージンで中央寄せ）の**2 か所**で止めている。①だけ外すと列は 1050px に広がるのに**投稿セルが 600px のまま中央に取り残される**ので、②も外す。②はクラス名が難読化されるため位置ではなく `div:has(> section)` の構造で特定する。ホーム / プロフィール / 投稿詳細で横スクロールが出ないことを実機確認済み。
 
-**`followingTabDefault` だけ JS 実装**（唯一 CSS で書けない機能）。ホームのタブは `[role="tablist"] [role="tab"]` の **index 0 = おすすめ / 1 = フォロー中**で、ピン留めリストは 3 番目以降に並ぶため先頭 2 つの順序は不変（＝位置で特定すればロケール非依存）。ユーザー操作と競合させないため、**ホームで、かつ「おすすめ」が選択中のときだけ、1 ページ表示につき 1 回だけ**クリックする（自分で「おすすめ」に戻したあとは介入しない）。走査は MutationObserver + rAF coalesce、SPA 遷移は `popstate` でも拾う。機能 OFF / orphan / `pagehide(persisted=false)` で observer を切る（bfcache 凍結は温存）。
+**`followingTabDefault` だけ JS 実装**（唯一 CSS で書けない機能）。ホームのタブは `[role="tablist"] [role="tab"]` の **index 0 = おすすめ / 1 = フォロー中**で、ピン留めリストは 3 番目以降に並ぶため先頭 2 つの順序は不変（＝位置で特定すればロケール非依存）。ユーザー操作と競合させないため、**ホームで、かつ「おすすめ」が選択中のときだけ、1 ページ表示につき 1 回だけ**クリックする（自分で「おすすめ」に戻したあとは介入しない。同じホーム表示で「フォロー中」の選択を確認した後に「おすすめ」へ変わったら、文書の寿命の間は切り替えない。ホームを離れて戻ったときの再描画は対象外）。走査は MutationObserver + rAF coalesce、SPA 遷移は `popstate` でも拾う。機能 OFF / orphan / `pagehide(persisted=false)` で observer を切る（bfcache 凍結は温存）。
 
 **early script は「レイアウトが動く 3 つ」だけ焼き込む**（`x-early.js`）。条件付き style を同期注入し、master と各 feature の明示的な ON を取得後にだけクラスを付与する。読取前・OFF・初回取得失敗時は表示を変えない。対象: 右ペイン / トレンド / おすすめユーザー。広告・カウンタ・Grok はレイアウトを押し広げないので manifest css の到達で間に合い、早期 paint を無駄に遅らせない。
 
@@ -347,7 +350,7 @@ X の aria-label は UI 言語でローカライズされる（実機で「ト�
 
 `*://*.youtube.com/*` の top frame に注入（**配信時刻オーバーレイと同じ content_scripts エントリに相乗り**し、先頭の `actions-core.js` → `actions.js` を共有）。**YouTube 機能拡張のサブ機能** `searchFixerFeatures.notebookLmSend`（master `searchFixerEnabled` AND で制御。独立 storage key は持たず `APPLY_SEARCH_FIXER_CS` を購読、`computeActive()` で判定）。視聴中の動画 / 検索結果 / プレイリスト / チャンネルの動画を、ユーザー自身の Google アカウントの **Gemini Notebook にソースとして追加**する。カテゴリは新設の `integration`（🔗）。
 
-**外部通信の例外 2**: 本機能は画像ダウンロードの CDN 取得と並ぶ、外部通信を行う例外。**送信されるのはユーザーがボタンを押した瞬間の YouTube 動画 URL と（新規作成時の）ノートブック名だけ**で、視聴履歴収集やバックグラウンド送信は行わない。docs/privacy-policy.{md,en.md} の「例外 2」に明記済み。
+**外部通信の例外 2**: 本機能は画像ダウンロードの CDN 取得と並ぶ、外部通信を行う例外。**送信されるのはユーザーがボタンを押した瞬間の YouTube 動画 URL と（新規作成時の）ノートブック名だけ**（送信と送信先アカウントの保存は `event.isTrusted` の操作に限り、ページ側の合成イベントは無視する。一括収集は SPA 遷移後も残る非表示の前ページを除く）で、視聴履歴収集やバックグラウンド送信は行わない。docs/privacy-policy.{md,en.md} の「例外 2」に明記済み。
 
 **通信方式（Gemini Notebook には公開 API が無い）**: Web アプリ自身が使う `batchexecute` RPC を叩く。純粋ロジックは `actions.js` の `NotebookLm` namespace（**コード上の識別子は `NotebookLm`。「Gemini Notebook」は表示名なので grep では引けない**）、cross-origin 通信は background（content script からは cross-origin になるため。`host_permissions: ["<all_urls>"]` は v1.0.34 のルーペ対応で既にあるので**権限追加は不要**）。
 - **オリジンは `https://notebooklm.google.com`（復活禁止: `notebook.google.com`）**: 旧オリジンは別ホストへ 302 するだけで、全 fetch 共通要件の `redirect:"manual"` では opaqueredirect（`res.ok === false`）になり、**ログイン済みでも必ず `not-authorized`**（「ログインしてください」）に落ちる。「急に全部ログイン要求になった」ときは真っ先にここを疑う
@@ -396,7 +399,7 @@ X の aria-label は UI 言語でローカライズされる（実機で「ト�
 
 **データ取得（YouTube への同一オリジン fetch）**: content script（isolated world）からは MAIN world の `ytInitialPlayerResponse` を直接読めないため、`/watch?v=<id>` を **same-origin 認証 fetch（`credentials:"same-origin"` + `redirect:"manual"`、search-fixer.js の `/feed/channels` 取得と同型。外部 CDN 向け fetch 4 原則とは別パターン）** して HTML 内の `liveBroadcastDetails` を `BroadcastClock.parseLiveBroadcastDetails` で正規表現抽出する（動画 ID・認証 Cookie・IP が YouTube に伝わる。開発者サーバーには送信しない）。結果は **videoId 単位で sessionStorage cache**（`__cpa_bc_info_v1::` prefix、負例＝通常動画も cache して再 fetch を防ぐ）、`fetchInFlightVideoId` で同一動画への重複 fetch を防止。トップフレームの対象 URL・有効な動画 ID・プレーヤー動画が揃い、マスターと `broadcastClock` が ON の場合に限る。タイムアウト15秒、参照元はブラウザ・ページ制御。配信中・失敗は保存せず、保存には明示 TTL がなくタブセッション内で保持、OFF でも既存保存は消さない。OFF・通常 `pagehide`・孤立検出で abort し、プレーヤー動画と新動画 ID の検出時も旧要求を abort する。全 SPA 遷移で abort するわけではない。
 
-**対象判定**: `liveBroadcastDetails` を持ち、かつ配信終了済み（`isLiveNow !== true`）のアーカイブのみ表示。通常動画（liveBroadcastDetails なし）・配信中ライブ・プレミア公開待ちには出さない。videoId は `BroadcastClock.extractVideoId`（`/watch?v=` と `/live/<id>` 両対応、11 文字厳密マッチ）で取得。
+**対象判定**: `liveBroadcastDetails` を持ち、かつ配信終了済み（`isLiveNow !== true`）のアーカイブのみ表示。通常動画（liveBroadcastDetails なし）・配信中ライブ・プレミア公開待ちには出さない。videoId は `BroadcastClock.extractVideoId`（`/watch?v=` と `/live/<id>` 両対応、11 文字厳密マッチ）で取得。プレーヤーが広告中（`ad-showing` / `ad-interrupting`）の間は `currentTime` が広告のものなので「—」を表示する。
 
 **精度の限界**: `currentTime=0` が配信開始ちょうどに対応する線形マッピング前提のため、配信途中の回線断・再接続や編集カットがあるアーカイブでは、その地点以降に実時刻がずれる（原理的限界でどんな実装でも避けられない。messages.json の機能説明にも明記）。
 
@@ -437,7 +440,7 @@ X の aria-label は UI 言語でローカライズされる（実機で「ト�
 
 動画タイトルかチャンネル名が利用者の語に一致する動画を出さない `video_filter` の既定OFFサブ機能（`ngWords`）。master AND `ngWords` が ON で、有効な語が 1 つ以上あるときだけ動く。
 
-- **照合と保存**: 1 行 1 件。通常の行は大文字小文字・全角半角を区別しない部分一致、`/…/` の行は正規表現（大文字小文字を区別しない）。`chrome.storage.local` の `searchFixerNgWords`（最大 300 行・1 行 200 文字・JSON 化した配列で 6000 バイト。バイト数は Chrome の `storage.sync` の数え方で、`<`・U+2028・U+2029 は各 6 バイト）に置き、正規化と照合は `SearchFixer`（`actions.js`）が持つ。設定バックアップと設定同期の対象で、同期はリスト全体を 1 レコードとする。`searchFixerNgWords` は意図して `background.js` の `initialDefaults` に入れない（理由は [任意のPC間同期](../docs/design/settings-sync.md)）。
+- **照合と保存**: 1 行 1 件。通常の行は大文字小文字・全角半角を区別しない部分一致、`/…/` の行は正規表現（大文字小文字を区別しない）。正規表現はパターンを正規化せず、NFKC 後の文字列で照合する。パターン自体が NFKC で変わる（全角記号などを含む）ときだけ、元の文字列とも照合する（全パターンに広げると、否定を含むパターンの除外が全角の表記で効かなくなる）。`chrome.storage.local` の `searchFixerNgWords`（最大 300 行・1 行 200 文字・JSON 化した配列で 6000 バイト。バイト数は Chrome の `storage.sync` の数え方で、`<`・U+2028・U+2029 は各 6 バイト）に置き、正規化と照合は `SearchFixer`（`actions.js`）が持つ。設定バックアップと設定同期の対象で、同期はリスト全体を 1 レコードとする。`searchFixerNgWords` は意図して `background.js` の `initialDefaults` に入れない（理由は [任意のPC間同期](../docs/design/settings-sync.md)）。
 - **unsafe な正規表現**: 照合が極端に遅くなりやすい次の形は照合に使わない。繰り返しか選択を含むグループの繰り返し、繰り返しを含むグループへの `{n}`（n≥2）、`.*` / `.+` が 4 個以上、後方参照。`?` とグループ内側の `{n}` は繰り返しに数えない。
 - **入力欄の位置**: popup の「NG ワード」トグル行の直下（`_buildCatList` が `_buildNgWordsEditor` で挿入）。
 - **一覧と終了画面**: ホーム・検索・登録チャンネル・チャンネル・関連動画・再生リスト・Shorts の棚・終了画面のカードと、検索結果の公式パネル（`ytd-universal-watch-card-renderer` は見出しのゲーム名・アーティスト名が一致したら丸ごと、中の `ytd-watch-card-hero-video-renderer` はタイトル、`ytd-watch-card-compact-video-renderer` はタイトルかチャンネル名で判定）をクラスで隠す（要素は削除しない。再生リスト欄の選択中の動画は残す）。Shorts の棚と終了画面の動画要素はタイトルだけ、チャンネル自身の動画タブのようにカードにチャンネル名が無い面もタイトルだけで判定する。

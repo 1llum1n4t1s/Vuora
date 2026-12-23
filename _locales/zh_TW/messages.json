@@ -513,7 +513,7 @@
     "message": "擴充功能版本"
   },
   "eyedropperUnsupported": {
-    "message": "不支援 EyeDropper API。請使用 Chrome 95 或更新版本。"
+    "message": "此瀏覽器無法從畫面選色。仍可輸入色碼。"
   },
   "pickerNoteActive": {
     "message": "吸管工具已啟動——請點選畫面上任一處（按 Esc 取消）"
@@ -822,7 +822,7 @@
     "message": "預估合計（含前次價格）"
   },
   "amazonTotalReferenceNote": {
-    "message": "實際請款金額可能不同"
+    "message": "實際請款金額可能不同，且不包含優惠券"
   },
   "amazonTotalLoading": {
     "message": "正在載入合計…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "在此輸入備忘錄" },
   "memoSaved": { "message": "已儲存" },
   "memoSaving": { "message": "儲存中…" },
+  "memoLoadError": { "message": "無法載入備忘錄。選取此輸入框即可重試。" },
   "memoSaveError": { "message": "無法儲存備忘錄。您輸入的內容仍保留在此輸入框中。" },
   "memoUnreadable": { "message": "無法在此裝置上解密已儲存的備忘錄。為避免被覆寫，已鎖定編輯。" },
   "memoTooLarge": { "message": "備忘錄過大，未能儲存。請縮短內容以符合上限。" },

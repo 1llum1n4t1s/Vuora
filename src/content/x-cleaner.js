@@ -34,6 +34,10 @@
   /** SPA 遷移ごとに 1 回だけタブ切替を試すためのキー（現在の pathname + 試行済みフラグ） */
   let tabSwitchPath = null;
   let tabSwitchDone = false;
+  /** @type {Element | null} 今のホーム表示で選択を確認した「フォロー中」タブ。遷移直後に残る前ページのタブと区別するため要素で持つ */
+  let followingSeen = null;
+  /** 利用者が「おすすめ」に戻したか。文書の寿命の間は切り替えない */
+  let userChoseForYou = false;
   /** @type {MutationObserver | null} タブ描画待ちの observer（followingTabDefault ON のときだけ張る） */
   let observer = null;
   /** @type {number | null} rAF coalesce 用 */
@@ -106,6 +110,8 @@
     }
     try { observer?.disconnect(); } catch { /* 切断済みなら無視 */ }
     observer = null;
+    // 監視していない間の選択変更は追えないので、確認済みの状態は持ち越さない。
+    followingSeen = null;
   }
 
   /**
@@ -135,8 +141,9 @@
    *
    * タブは**位置で特定する**（index 0 = おすすめ / 1 = フォロー中）。ピン留めしたリストは
    * 3 番目以降に並ぶので先頭 2 つの順序は変わらず、ロケールにも依存しない。
-   * SPA 遷移で pathname が変わったら試行フラグをリセットし、同じページでは 1 回しか押さない
-   * （ユーザーが自分で「おすすめ」へ戻した操作を上書きしないため）。
+   * SPA 遷移で pathname が変わったら試行フラグをリセットし、同じページでは 1 回しか押さない。
+   * 同じホーム表示で「フォロー中」の選択を確認した後に「おすすめ」へ変わったら利用者の操作とみなし、
+   * 以後は文書の寿命の間切り替えない。ホームを離れて戻ったときの再描画は利用者の操作とみなさない。
    */
   function switchToFollowingTab() {
     if (!chrome.runtime?.id) {
@@ -149,9 +156,9 @@
     if (path !== tabSwitchPath) {
       tabSwitchPath = path;
       tabSwitchDone = false;
+      followingSeen = null;
     }
-    if (tabSwitchDone) return;
-    if (!XCleaner.isHomePath(path)) return;
+    if (userChoseForYou || !XCleaner.isHomePath(path)) return;
 
     const tabs = document.querySelectorAll('[role="tablist"] [role="tab"]');
     const forYou = tabs[XCleaner.TAB_INDEX.FOR_YOU];
@@ -161,9 +168,12 @@
     // すでに「フォロー中」なら何もしない（X は最後に見たタブを覚えているのでこの分岐が普通）
     if (following.getAttribute("aria-selected") === "true") {
       tabSwitchDone = true;
+      followingSeen = following;
       return;
     }
     if (forYou.getAttribute("aria-selected") !== "true") return;
+    if (followingSeen === following) userChoseForYou = true;
+    if (tabSwitchDone || userChoseForYou) return;
 
     tabSwitchDone = true;  // click 前に立てて、再入で連打しないようにする
     following.click();

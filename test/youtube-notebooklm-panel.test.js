@@ -123,11 +123,19 @@ describe("renderPanelShell", () => {
 describe("renderAccountRow", () => {
   const SAVE = "SAVE_NOTEBOOK_ACCOUNT";
   const labels = (env) => keyed(env, "account").children.map((o) => [o.value, o.textContent]);
-  const change = (env, value) => {
+  const change = (env, value, event = { isTrusted: true }) => {
     const select = keyed(env, "account");
     select.value = value;
-    select.listeners.find((l) => l.type === "change").fn();
+    select.listeners.find((l) => l.type === "change").fn(event);
   };
+
+  it("a synthetic change from the page saves nothing", async () => {
+    const env = await openedPanel();
+    env.messages.length = 0;
+    change(env, "2", { isTrusted: false });
+    await env.settle();
+    assert.deepEqual([env.messages, env.fns.accountIndex], [[], 0]);
+  });
 
   it("without accounts every index is listed by number", async () => {
     const env = await openedPanel();

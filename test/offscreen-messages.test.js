@@ -75,7 +75,7 @@ describe("onMessage", () => {
     it("no state", async () => {
       const h = loadOffscreen();
       const result = await h.command(O.ACTION_VOLUME_QUERY_ACTIVE);
-      assert.deepStrictEqual(result, { returned: false, responses: [{ activeCount: 0 }] });
+      assert.deepStrictEqual(result, { returned: false, responses: [{ activeCount: 0, tabIds: [] }] });
     });
 
     it("two tabs with a state", async () => {
@@ -83,7 +83,7 @@ describe("onMessage", () => {
       await h.setGain({ tabId: 5 });
       await h.setGain({ tabId: 6 });
       const result = await h.command(O.ACTION_VOLUME_QUERY_ACTIVE);
-      assert.deepStrictEqual(result, { returned: false, responses: [{ activeCount: 2 }] });
+      assert.deepStrictEqual(result, { returned: false, responses: [{ activeCount: 2, tabIds: [5, 6] }] });
     });
   });
 

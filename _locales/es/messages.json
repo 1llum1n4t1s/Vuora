@@ -513,7 +513,7 @@
     "message": "Versión de la extensión"
   },
   "eyedropperUnsupported": {
-    "message": "La API EyeDropper no es compatible. Use Chrome 95 o posterior."
+    "message": "Este navegador no puede elegir colores de la pantalla. Sí puede introducir códigos de color."
   },
   "pickerNoteActive": {
     "message": "Cuentagotas activo: haga clic en cualquier parte de la pantalla (Esc cancela)"
@@ -822,7 +822,7 @@
     "message": "Total estimado (incluye precios anteriores)"
   },
   "amazonTotalReferenceNote": {
-    "message": "El importe facturado puede variar"
+    "message": "El importe facturado puede variar y no se tienen en cuenta los cupones"
   },
   "amazonTotalLoading": {
     "message": "Cargando total…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "Escribe una nota aquí" },
   "memoSaved": { "message": "Guardado" },
   "memoSaving": { "message": "Guardando…" },
+  "memoLoadError": { "message": "No se pudo cargar la nota. Selecciona este cuadro para reintentarlo." },
   "memoSaveError": { "message": "No se pudo guardar la nota. Tu texto sigue en este cuadro." },
   "memoUnreadable": { "message": "La nota guardada no se puede descifrar en este dispositivo. La edición está bloqueada para no sobrescribirla." },
   "memoTooLarge": { "message": "La nota es demasiado grande y no se guardó. Acórtala para ajustarla al límite." },

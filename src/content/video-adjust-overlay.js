@@ -24,8 +24,8 @@
   if (!chrome?.runtime?.id) return;
 
   const Adjust = globalThis.__cpaVideoAdjust;
+  const { videoBox } = globalThis.__cpaCrop;
   const youtubeTop = window === window.top && /(^|\.)youtube\.com$/.test(location.hostname);
-  const HOLD_ATTR = "data-cpa-game-crop";
   /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
   const MIN_WIDTH = 240;
   const MIN_HEIGHT = 135;
@@ -174,24 +174,6 @@
   }
 
   // ---------- ポインターの追従 ----------
-
-  /**
-   * 動画の枠。回転・ゲーム画面拡大の間は見かけの矩形が枠と食い違うため、変形前の配置から求める
-   * （90 度回した動画が「小さい動画」と扱われて、元に戻すボタンを出せなくなるのを防ぐ）。
-   */
-  function videoBox(video) {
-    const rect = video.getBoundingClientRect();
-    const parent = video.offsetParent;
-    if (!parent || !(video.hasAttribute(HOLD_ATTR) || window.__cpaVideoRotate?.angle(video))) return rect;
-    const root = parent === document.body && getComputedStyle(parent).position === "static";
-    const base = root ? { left: -window.scrollX, top: -window.scrollY } : parent.getBoundingClientRect();
-    return {
-      left: base.left + (root ? 0 : parent.clientLeft - parent.scrollLeft) + video.offsetLeft,
-      top: base.top + (root ? 0 : parent.clientTop - parent.scrollTop) + video.offsetTop,
-      width: video.offsetWidth,
-      height: video.offsetHeight,
-    };
-  }
 
   /** ポインターが乗っている、十分な大きさの動画（重なるときは小さいほう）。 */
   function videoUnderPointer() {

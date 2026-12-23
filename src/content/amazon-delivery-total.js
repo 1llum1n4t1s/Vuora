@@ -423,7 +423,7 @@
       : state.status === "loading" ? msg("amazonTotalLoading", "Loading total…") : msg("amazonTotalUnavailable", "Could not retrieve the total");
     // 注記: 推定を含むときは「請求額が変わりうる」と、前回の価格で補った点数。失敗時は再試行の方法。
     const notes = [];
-    if (state.reference) notes.push(msg("amazonTotalReferenceNote", "The billed amount may change"));
+    if (state.reference) notes.push(msg("amazonTotalReferenceNote", "The billed amount may change and coupons aren't included"));
     if (ready && state.previous && state.previousCount > 0) {
       notes.push(msg("amazonTotalPreviousCount", `${state.previousCount} item(s) use the previous price`, String(state.previousCount)));
     }

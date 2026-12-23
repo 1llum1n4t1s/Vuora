@@ -60,8 +60,9 @@ const setup = ({ localizerReady, addListenerThrows = false, ...rest } = {}) => {
       },
     },
   };
+  const windowListeners = [];
   const sandbox = {
-    window: {},
+    window: { addEventListener: (type, listener) => windowListeners.push({ type, listener }) },
     chrome,
     SenderCheck: { isFromBackground: (sender) => sender?.id === "background" },
   };
@@ -71,6 +72,9 @@ const setup = ({ localizerReady, addListenerThrows = false, ...rest } = {}) => {
 
   const applied = [];
   return {
+    CleanerCore: () => context.CleanerCore,
+    changed(changes) { for (const listener of changeListeners) listener(changes, "local"); },
+    pageshow(persisted = true) { for (const l of windowListeners) if (l.type === "pageshow") l.listener({ persisted }); },
     chrome,
     gets,
     applied,
@@ -323,5 +327,68 @@ describe("CleanerCore.subscribeStored", () => {
       await t.serve();
       assert.deepEqual({ applied: t.applied, messageListeners: t.messageListeners.length }, { applied: [{ read: 1 }], messageListeners: 1 });
     });
+  });
+});
+
+describe("bfcache からの復帰", () => {
+  it("subscribe: 通知を受けた後でも読み直し、変わったキーだけを通知する", async () => {
+    const env = setup();
+    const patches = [];
+    env.CleanerCore().subscribe({ masterKey: "m", featuresKey: "f", applyAction: "A", mergeFeatures: (raw) => ({ ...raw }), onUpdate: (patch) => patches.push({ ...patch }) });
+    await settle();
+    env.gets[0].resolve({});
+    await settle();
+    env.changed({ m: { newValue: true }, f: { newValue: { a: true } } });
+    patches.length = 0;
+    env.pageshow(false);
+    env.pageshow();
+    await settle();
+    assert.equal(env.gets.length, 2);
+    env.gets[1].resolve({ m: false, f: { a: true } });
+    await settle();
+    env.pageshow();
+    await settle();
+    env.gets[2].reject(new Error("storage down"));
+    await settle();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(patches)), [{ active: false }]);
+  });
+
+  it("subscribeBoolean: 読み直しの間に届いた通知を優先する", async () => {
+    const env = setup();
+    const values = [];
+    env.CleanerCore().subscribeBoolean({ masterKey: "m", applyAction: "A", onUpdate: (value) => values.push(value) });
+    await settle();
+    env.gets[0].resolve({ m: true });
+    await settle();
+    env.changed({ m: { newValue: true } });
+    env.pageshow();
+    await settle();
+    env.gets[1].resolve({ m: false });
+    await settle();
+    env.pageshow();
+    await settle();
+    env.changed({ m: { newValue: true } });
+    env.gets[2].resolve({ m: false });
+    await settle();
+    assert.deepStrictEqual(values, [true, true, false, true]);
+  });
+
+  it("subscribeStored: 復帰で読み直し、前回と同じ保存値なら適用し直さない", async () => {
+    const env = setup();
+    env.subscribe();
+    await settle();
+    env.gets[0].resolve({ masterKey: true });
+    await settle();
+    env.pageshow(false);
+    env.pageshow();
+    await settle();
+    assert.equal(env.gets.length, 2);
+    env.gets[1].resolve({ masterKey: true });
+    await settle();
+    env.pageshow();
+    await settle();
+    env.gets[2].resolve({ masterKey: false });
+    await settle();
+    assert.deepStrictEqual(env.applied, [{ masterKey: true }, { masterKey: false }]);
   });
 });

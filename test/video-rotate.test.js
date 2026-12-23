@@ -7,41 +7,57 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { VideoRotate, Actions, StorageKeys } = require("./_load-actions");
+const { VideoRotate, VideoFill, Actions, StorageKeys } = require("./_load-actions");
 
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-rotate.js"), "utf8"));
+const fillScript = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-fill.js"), "utf8"));
 
 const makeVideo = ({ width = 1280, height = 720, playing = true, inline = {} } = {}) => {
   const values = new Map(Object.entries(inline).map(([k, v]) => [k, [v, "important"]]));
   const attrs = new Set();
-  const listeners = {};
+  const listeners = [];
   return { nodeType: 1, tagName: "VIDEO", isConnected: true, offsetWidth: width, offsetHeight: height,
     videoWidth: 1920, videoHeight: 1080, paused: !playing, ended: false, readyState: 4, values,
     getBoundingClientRect: () => ({ width, height, top: 0, left: 0, bottom: height, right: width }),
-    addEventListener: (type, fn) => { listeners[type] = fn; },
+    addEventListener: (type, fn, options) => listeners.push({ type, fn, capture: options === true || options?.capture === true, signal: options?.signal }),
     hasAttribute: (name) => attrs.has(name),
     // ゲーム画面拡大の目印と通知（付け外しの直後に、同期で通知する）。
-    hold(on) { if (on) attrs.add("data-cpa-game-crop"); else attrs.delete("data-cpa-game-crop"); listeners["__cpa-game-crop-hold"]?.(); },
+    hold(on) { if (on) attrs.add("data-cpa-game-crop"); else attrs.delete("data-cpa-game-crop");
+      // 対象要素では capture の listener が先、同じ段の中では登録順。
+      const hit = listeners.filter((l) => l.type === "__cpa-game-crop-hold" && !l.signal?.aborted);
+      for (const l of [...hit.filter((x) => x.capture), ...hit.filter((x) => !x.capture)]) l.fn(); },
     style: { getPropertyValue: (k) => values.get(k)?.[0] ?? "", getPropertyPriority: (k) => values.get(k)?.[1] ?? "",
       setProperty: (k, v, p) => values.set(k, [v, p]), removeProperty: (k) => values.delete(k) } };
 };
 
 const fixture = (videos, { enabled = true } = {}) => {
-  let message;
-  let changed;
+  const messages = [];
+  const changes = [];
   const events = {};
-  const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => { message = fn; } } },
-    storage: { local: { get: () => new Promise(() => {}) }, onChanged: { addListener: (fn) => { changed = fn; } } } };
-  const document = { getElementsByTagName: () => videos };
+  const docEvents = new Map();
+  const gets = [];
+  const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => messages.push(fn) } },
+    storage: { local: { get: () => new Promise((resolve) => gets.push(resolve)) }, onChanged: { addListener: (fn) => changes.push(fn) } } };
+  const message = (request, sender) => { for (const fn of messages) fn(request, sender); };
+  const changed = (value, area) => { for (const fn of changes) fn(value, area); };
+  const document = { getElementsByTagName: () => videos, documentElement: {},
+    addEventListener: (type, fn) => docEvents.set(type, fn), removeEventListener: (type) => docEvents.delete(type) };
   const win = { innerWidth: 1280, innerHeight: 720, addEventListener: (name, fn) => { events[name] = fn; } };
   const context = vm.createContext({ window: win,
-    document, chrome, VideoRotate, Actions, StorageKeys,
+    document, chrome, VideoRotate, VideoFill, Actions, StorageKeys, AbortController,
+    MutationObserver: class { observe() {} disconnect() {} }, cancelAnimationFrame() {},
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
   script.runInContext(context);
   const send = (data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_ROTATE_CS) => message({ action, data }, sender);
   if (enabled) send({ enabled: true });
   return {
-    send,
+    send, chrome, gets, docEvents,
+    startFill() {
+      fillScript.runInContext(context);
+      message({ action: Actions.APPLY_VIDEO_FILL_CS, data: { enabled: true, target: "21:9" } }, { fromBackground: true });
+    },
+    stopFill() { message({ action: Actions.APPLY_VIDEO_FILL_CS, data: { enabled: false } }, { fromBackground: true }); },
+    pageshow(persisted = true) { events.pageshow?.({ persisted }); },
     change(newValue) { changed({ [StorageKeys.VIDEO_ROTATE_ENABLED]: { newValue } }, "local"); },
     pagehide(persisted = false) { events.pagehide({ persisted }); },
     // 操作チップ（video-adjust-core.js）が呼ぶ、同じ isolated world の公開口。
@@ -226,4 +242,68 @@ describe("動画の回転（video-rotate.js）", () => {
       assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: undefined });
     });
   });
+});
+
+describe("黒帯除去との重なり（拡大の開始と終了）", () => {
+  for (const order of ["黒帯除去が先", "回転が先"]) {
+    it(`${order}に listener を付けても、拡大を終えて OFF にすると transform が残らない`, () => {
+      const video = makeVideo();
+      const f = fixture([video]);
+      if (order === "黒帯除去が先") { f.startFill(); f.rotate("right"); }
+      else { f.rotate("right"); f.startFill(); }
+      video.values.set("scale", ["2", "important"]);
+      video.values.set("clip-path", ["inset(0px 640px 360px 0px)", "important"]);
+      video.hold(true);
+      assert.match(video.values.get("transform")[0], /rotate\(90deg\)/);
+      video.values.delete("scale");
+      video.values.delete("clip-path");
+      video.hold(false);
+      assert.equal(video.values.get("transform")[0], "scale(1.333)");
+      f.stopFill();
+      assert.equal(video.values.has("transform"), false);
+    });
+  }
+});
+
+describe("bfcache からの復帰", () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("通知を受けた後でも設定を読み直し、OFF になっていれば元に戻す", async () => {
+    const video = makeVideo();
+    const f = fixture([video]);
+    f.rotate("right");
+    f.pageshow();
+    f.gets.at(-1)({ [StorageKeys.VIDEO_ROTATE_ENABLED]: false });
+    await settle();
+    assert.deepStrictEqual([f.gets.length, video.values.has("rotate")], [2, false]);
+  });
+
+  it("読み直しの間に届いた通知を優先し、通常の pageshow では読み直さない", async () => {
+    const video = makeVideo();
+    const f = fixture([video]);
+    f.pageshow(false);
+    assert.equal(f.gets.length, 1);
+    f.pageshow();
+    f.change(true);
+    f.gets.at(-1)({ [StorageKeys.VIDEO_ROTATE_ENABLED]: false });
+    await settle();
+    f.rotate("right");
+    assert.equal(video.values.has("rotate"), true);
+  });
+});
+
+describe("拡張の更新後（context 失効）", () => {
+  for (const type of ["pointermove", "visibilitychange"]) {
+    it(`${type} で失効に気づき、回転を戻して監視を外す`, () => {
+      const video = makeVideo();
+      const f = fixture([video]);
+      assert.equal(f.docEvents.size, 0);
+      f.rotate("right");
+      f.docEvents.get(type)?.();
+      assert.equal(video.values.has("rotate"), true);
+      f.chrome.runtime.id = undefined;
+      f.docEvents.get(type)?.();
+      assert.deepStrictEqual([video.values.has("rotate"), f.docEvents.size], [false, 0]);
+    });
+  }
 });

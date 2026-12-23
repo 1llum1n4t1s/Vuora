@@ -79,9 +79,18 @@
     const isOrphaned = () => {
       try { return !chrome.runtime?.id; } catch { return true; }
     };
-    const onResume = () => {
-      // 有効な間は何もしない。失効していれば evaluate が撤去し、監視も外す。
-      if (isOrphaned()) evaluate({});
+    const onResume = (event) => {
+      // 失効していれば evaluate が撤去し、監視も外す。
+      if (isOrphaned()) {
+        evaluate({});
+        return;
+      }
+      // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されない。凍結中に OFF にされた
+      // pre クラスが残らないよう、「通知済み」の印を消して読み直す（本体の content script は pre クラスを外さない）。
+      // pre クラスが無い間は残るものが無く、ON への変更は本体の content script が読み直して適用する。
+      if (event?.type !== "pageshow" || !event.persisted) return;
+      notifiedKeys.clear();
+      readSettings(true);
     };
     const syncOrphanWatch = () => {
       const applied = preClasses.some((cls) => document.documentElement.classList.contains(cls));
@@ -107,8 +116,9 @@
     const stored = {};
     const notifiedKeys = new Set();
     let readGeneration = 0;
-    const readSettings = async () => {
+    const readSettings = async (restoring = false) => {
       const generation = ++readGeneration;
+      const before = JSON.stringify(stored);
       try {
         const result = await chrome.storage.local.get(storageKeys);
         if (generation !== readGeneration) return;
@@ -116,10 +126,11 @@
         for (const key of storageKeys) {
           if (!notifiedKeys.has(key)) stored[key] = result[key];
         }
-        evaluate({ ...stored });
+        if (!restoring || JSON.stringify(stored) !== before) evaluate({ ...stored });
       } catch {
         if (generation !== readGeneration) return;
-        evaluate({ ...stored });
+        // 復帰時の読み取りに失敗したら今の状態を保つ（失効していれば撤去する）。
+        if (!restoring || isOrphaned()) evaluate({ ...stored });
       }
     };
 

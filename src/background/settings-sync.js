@@ -92,12 +92,12 @@
     for (const char of key) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
     return `channels.${(hash >>> 0) % 32}`;
   };
+  const validStamp = (s) => Array.isArray(s) && s.length === 3 && Number.isSafeInteger(s[0]) && s[0] >= 0 &&
+    s[0] <= 8640000000000000 && Number.isSafeInteger(s[1]) && s[1] >= 0 && s[1] < Number.MAX_SAFE_INTEGER &&
+    typeof s[2] === "string" && /^[\w-]{1,64}$/.test(s[2]);
   const validRecord = (id, record) => {
     if (!bucketFor(id) || !record || typeof record !== "object") return false;
-    const s = record.stamp;
-    if (!Array.isArray(s) || s.length !== 3 || !Number.isSafeInteger(s[0]) || s[0] < 0 ||
-        s[0] > 8640000000000000 || !Number.isSafeInteger(s[1]) || s[1] < 0 ||
-        s[1] >= Number.MAX_SAFE_INTEGER || typeof s[2] !== "string" || !/^[\w-]{1,64}$/.test(s[2])) return false;
+    if (!validStamp(record.stamp)) return false;
     if (record.deleted === true) return id !== EQ && !features.has(bucketFor(id));
     if (!Object.hasOwn(record, "value")) return false;
     if (id.startsWith(playerPrefix)) {
@@ -189,6 +189,30 @@
     for (const [id, record] of Object.entries(state.records)) {
       const key = PREFIX + bucketFor(id);
       (out[key] ||= { version: 2, items: {} }).items[id] = record;
+    }
+    return out;
+  };
+  // 新しい版が足したサブ機能の記録は、この版が同じバケットを書いても消さない。state・local・画面へは入れず、
+  // 取得した remote から送信内容へ写すだけにする。上限を超える分は写さない（1項目 8KB の超過は送信全体の失敗になる）。
+  const UNKNOWN_MAX = 32;
+  const ITEM_MAX_BYTES = 8192;
+  const carryUnknown = (out, remote) => {
+    for (const feature of features.keys()) {
+      const key = PREFIX + feature;
+      const items = remote[key]?.version === 2 ? remote[key].items : null;
+      if (!out[key] || !items || typeof items !== "object") continue;
+      let count = 0;
+      for (const id of Object.keys(items).sort()) {
+        const record = items[id];
+        // id は "機能群キー/サブ機能名"。ここまで絞ると JSON の文字数がそのままバイト数になる。
+        if (count >= UNKNOWN_MAX || !id.startsWith(`${feature}/`) || bucketFor(id) !== null ||
+            !/^\w{1,64}$/.test(id.slice(feature.length + 1)) ||
+            typeof record?.value !== "boolean" || !validStamp(record.stamp)) continue;
+        const next = { ...out[key], items: { ...out[key].items, [id]: { value: record.value, stamp: record.stamp.slice() } } };
+        if (key.length + JSON.stringify(next).length > ITEM_MAX_BYTES) break;
+        out[key] = next;
+        count++;
+      }
     }
     return out;
   };
@@ -298,7 +322,8 @@
       // 勝者を local に永続化してから適用・送信し、ブラウザ側の巻き戻りから回復する。
       await save();
       await globalThis.enqueueSettingsWrite(() => applyRecords(epoch));
-      return Object.fromEntries(Object.entries(buckets()).filter(([key, value]) => !equal(remote[key], value)));
+      return Object.fromEntries(Object.entries(carryUnknown(buckets(), remote))
+        .filter(([key, value]) => !equal(remote[key], value)));
     });
     if (!uploads || !active || epoch !== generation) return;
     if (Object.keys(uploads).length) await chrome.storage.sync.set(uploads);

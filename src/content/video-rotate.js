@@ -86,11 +86,29 @@
 
   function forget(video) {
     rotated.delete(video);
+    if (rotated.size === 0) unwatchOrphan();
     resizeObserver?.unobserve(video);
     if (styleObserver && rotated.size === 0) {
       styleObserver.disconnect();
       styleObserver = null;
     }
+  }
+
+  /** 拡張の更新・無効化の後は変更通知が届かず、戻すボタンも効かなくなるため、回転中の動画がある間だけ
+   *  利用者の操作とタブの切り替えで context 失効を確かめる（video-gamma.js / video-fill.js と PATTERN SYNC）。 */
+  const ORPHAN_PROBES = ["pointermove", "visibilitychange"];
+  function probeOrphan() {
+    if (chrome.runtime?.id) return;
+    enabled = false;
+    revertAll();
+  }
+
+  function watchOrphan() {
+    for (const type of ORPHAN_PROBES) document.addEventListener(type, probeOrphan, { capture: true, passive: true });
+  }
+
+  function unwatchOrphan() {
+    for (const type of ORPHAN_PROBES) document.removeEventListener(type, probeOrphan, true);
   }
 
   function observeStyle(video) {
@@ -141,6 +159,15 @@
       const record = rotated.get(video);
       if (record) updateScale(video, record);
     });
+    // 拡大の終了は capture で先に拡大中の transform を戻し、黒帯除去が「元の値」として退避しないようにする。
+    // 退避した値も捨て、次の拡大で取り直す。
+    video.addEventListener(HOLD_EVENT, () => {
+      const record = rotated.get(video);
+      if (!record || isHeld(video)) return;
+      writeProp(video, record, "transform", null);
+      record.saved?.delete("transform");
+      record.heldValue = null;
+    }, { capture: true });
     // 拡大が始まったら回転を外し、終わったら当て直す。
     video.addEventListener(HOLD_EVENT, () => {
       const record = rotated.get(video);
@@ -150,8 +177,6 @@
         writeProp(video, record, "scale", null);
         updateHeld(video, record);
       } else {
-        writeProp(video, record, "transform", null);
-        record.heldValue = null;
         saveOriginals(video, record);
         writeProp(video, record, "rotate", `${record.angle}deg`);
         updateScale(video, record);
@@ -218,6 +243,7 @@
         applied: {},
       };
       rotated.set(video, record);
+      watchOrphan();
       ensureObserver();
       resizeObserver?.observe(video);
       attachMetadataListener(video);
@@ -270,9 +296,23 @@
     settingReceived = true;
     setEnabled(changes[StorageKeys.VIDEO_ROTATE_ENABLED].newValue);
   });
-  chrome.storage.local.get(StorageKeys.VIDEO_ROTATE_ENABLED)
-    .then((stored) => { if (!settingReceived) setEnabled(stored[StorageKeys.VIDEO_ROTATE_ENABLED]); })
-    .catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
+  function readSetting() {
+    chrome.storage.local.get(StorageKeys.VIDEO_ROTATE_ENABLED)
+      .then((stored) => { if (!settingReceived) setEnabled(stored[StorageKeys.VIDEO_ROTATE_ENABLED]); })
+      .catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
+  }
+  readSetting();
+
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    if (!chrome.runtime?.id) {
+      probeOrphan();
+      return;
+    }
+    settingReceived = false;
+    readSetting();
+  });
 
   // 同じ isolated world の操作チップ（video-adjust-core.js）が呼ぶ操作の入口。
   // ページ側の JS からは見えず、検証済みの操作名だけを受け付ける。

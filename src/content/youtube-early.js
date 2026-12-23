@@ -47,7 +47,7 @@
   window.__cpaYtEarlyRunning = true;
   // /watch 直アクセス + /live URL 直アクセスのみ対象（search-fixer.js isWatchPage と揃える）。
   const path = location.pathname;
-  if (!path.startsWith("/watch") && !path.endsWith("/live")) return;
+  if (!path.startsWith("/watch") && !path.startsWith("/live/") && !path.endsWith("/live")) return;
 
   const PRE_CLASS = "__cpa-sfx-hide-live-chat-pre";
   const FORCE_HIDE_ATTR = "data-cpa-force-hide";

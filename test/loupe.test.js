@@ -21,7 +21,16 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(setI
 const BASE64_ABC = "YWJj";
 
 class FakeElement {
-  constructor() { this.style = {}; this.children = []; this.id = ""; this.className = ""; this.attributes = {}; this.textContent = ""; this.parent = null; this.shadow = null; }
+  constructor() {
+    const style = {};
+    const priorities = new Map();
+    Object.defineProperties(style, {
+      setProperty: { value: (name, value, priority = "") => { style[name] = value; priorities.set(name, priority); } },
+      getPropertyValue: { value: (name) => style[name] ?? "" },
+      getPropertyPriority: { value: (name) => priorities.get(name) ?? "" },
+      removeProperty: { value: (name) => { delete style[name]; priorities.delete(name); } },
+    });
+    this.style = style; this.children = []; this.id = ""; this.className = ""; this.attributes = {}; this.textContent = ""; this.parent = null; this.shadow = null; }
   attachShadow() { this.shadow = new FakeElement(); return this.shadow; }
   appendChild(child) { child.parent = this; this.children.push(child); return child; }
   setAttribute(name, value) { this.attributes[name] = value; }
@@ -493,5 +502,59 @@ describe("入力と環境変化", () => {
     const h = await loadLoupe();
     h.windowListeners.get("pagehide")({ persisted: true });
     assert.deepStrictEqual({ lens: h.lens() !== null, visibility: h.documentListeners.has("visibilitychange") }, { lens: true, visibility: true });
+  });
+});
+
+describe("再撮影にレンズ自身を写さない", () => {
+  /** 初回の撮影を済ませ、レンズを画面内へ置いてから、スクロールで再撮影を始める。 */
+  const recapturing = async () => {
+    const h = await loadLoupe();
+    h.respond(0, okCapture());
+    await settle();
+    h.documentListeners.get("mousemove")({ clientX: 500, clientY: 400 });
+    h.runFrames();
+    h.windowListeners.get("scroll")();
+    await h.runTimers();
+    return h;
+  };
+  const visibility = (h) => [h.lens().style.getPropertyValue("visibility"), h.lens().style.getPropertyPriority("visibility")];
+  const paint = async (h) => { h.runFrames(); h.runFrames(); await settle(); };
+
+  it("2 回の描画を待ってから送り、応答したら画像の変換より前に戻す", async () => {
+    const h = await recapturing();
+    assert.deepStrictEqual([visibility(h), h.captures.length], [["hidden", "important"], 1]);
+    h.runFrames();
+    await settle();
+    assert.equal(h.captures.length, 1);
+    h.runFrames();
+    await settle();
+    assert.deepStrictEqual([visibility(h), h.captures.length], [["hidden", "important"], 2]);
+    let atConversion;
+    h.hooks.afterBlob = () => { atConversion = visibility(h); };
+    h.respond(1, okCapture());
+    await settle();
+    assert.deepStrictEqual([atConversion, visibility(h)], [["", ""], ["", ""]]);
+  });
+
+  it("描画の通知が来なくても、上限の時間で送る", async () => {
+    const h = await recapturing();
+    assert.deepStrictEqual([...h.timers.values()].map((timer) => timer.ms), [100]);
+    await h.runTimers();
+    assert.equal(h.captures.length, 2);
+  });
+
+  it("撮影が失敗しても戻す", async () => {
+    const h = await recapturing();
+    await paint(h);
+    h.captures[1].reject(new Error("quota"));
+    await settle();
+    assert.deepStrictEqual(visibility(h), ["", ""]);
+  });
+
+  it("待っている間に OFF になったら送らない", async () => {
+    const h = await recapturing();
+    await h.set({ [K.LOUPE_ENABLED]: false });
+    await paint(h);
+    assert.deepStrictEqual([h.lens(), h.captures.length], [null, 1]);
   });
 });

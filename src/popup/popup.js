@@ -2564,6 +2564,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!(await commitPendingClear())) {
           // 削除の失敗は通知済み。追加へ進まず、取った色の表示だけ行う。
           setCurrentColor(hex);
+          $pickerNote.textContent = i18n("pickerNoteRetake");
           return;
         }
         await updateHistory("add", entry);

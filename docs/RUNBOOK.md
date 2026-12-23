@@ -62,7 +62,7 @@
 
 **Chrome Web Store**:
 - CWS Dashboard → アイテム選択 → 「以前の version を公開」（自動ロールバックは CI 未対応）
-- 旧 ZIP の再 upload は手動。`web-viewing-assist-chrome.zip` の過去 build artifact が GitHub Actions に 90 日保持される
+- 旧 ZIP の再 upload は手動。過去の build 成果物（`web-viewing-assist.zip`）は private R2 の `ci-artifacts/` に保存され、30 日で削除される（`docs/agents/ci-artifacts.md`）。残っていない版は、該当する版タグをチェックアウトして `zip.ps1` / `zip.sh` で作り直す
 
 **Firefox AMO**:
 - AMO Developer Hub → アドオン管理 → 「version 履歴」から旧 version を再公開

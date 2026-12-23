@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const { Actions, StorageKeys } = require("./_load-actions");
 
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-tools.js"), "utf8"));
+const core = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8"));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 const makeElement = (tagName = "div") => {
@@ -32,7 +33,9 @@ const makeVideo = ({ rate = 1, pip = true, width = 640, height = 360 } = {}) => 
 };
 let document_;
 
-const fixture = ({ stored = false, hostname = "example.com", top = true, videos = [] } = {}) => {
+const fixture = ({ stored = false, hostname = "example.com", top = true, videos = [], angle = 0 } = {}) => {
+  const events = {};
+  const values = { stored, fail: false };
   let message;
   const docListeners = {};
   const root = makeElement("html");
@@ -43,17 +46,21 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
     exitPictureInPicture: async () => { document_.pictureInPictureElement = null; } };
   const added = { onMessage: 0, onChanged: 0 };
   const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => { message = fn; added.onMessage += 1; } } },
-    storage: { local: { get: async () => ({ [StorageKeys.VIDEO_TOOLS_ENABLED]: stored }) }, onChanged: { addListener: () => { added.onChanged += 1; } } },
+    storage: { local: { get: async () => { if (values.fail) throw new Error("storage down"); return { [StorageKeys.VIDEO_TOOLS_ENABLED]: values.stored }; } }, onChanged: { addListener: () => { added.onChanged += 1; } } },
     i18n: { getMessage: () => "" } };
-  const win = { innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} };
+  const win = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { events[type] = fn; }, removeEventListener() {},
+    __cpaVideoRotate: { angle: () => angle } };
   win.top = top ? win : {};
   const context = vm.createContext({ window: win, document: document_, chrome, Actions, StorageKeys, location: { hostname },
     requestAnimationFrame: (fn) => fn(), setTimeout: () => 1, clearTimeout() {},
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
+  core.runInContext(context);
   script.runInContext(context);
   const chipOf = () => root.children[0]?.shadow?.children[0];
   const button = (index) => chipOf().children[index];
   return {
+    values,
+    async pageshow(persisted = true) { events.pageshow?.({ persisted }); await settle(); },
     root, added, docListeners, chipOf, button,
     send(data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_TOOLS_CS) { message({ action, data }, sender); },
     hover(x = 100, y = 100) { docListeners.pointermove({ clientX: x, clientY: y }); },
@@ -191,5 +198,34 @@ describe("動画の再生速度・PiP（video-tools.js）", () => {
     const embedded = fixture({ stored: true, hostname: "www.youtube.com", top: false, videos: [makeVideo()] });
     await settle();
     assert.equal(embedded.added.onMessage, 1);
+  });
+});
+
+describe("video-tools.js: bfcache からの復帰", () => {
+  it("通知を受けた後でも設定を読み直す。読み取りに失敗したら現状のまま", async () => {
+    const f = fixture({ videos: [makeVideo()] });
+    await settle();
+    f.send({ enabled: true });
+    f.values.fail = true;
+    await f.pageshow();
+    assert.notEqual(f.docListeners.pointermove, undefined);
+    f.values.fail = false;
+    await f.pageshow(false);
+    assert.notEqual(f.docListeners.pointermove, undefined);
+    await f.pageshow();
+    assert.equal(f.docListeners.pointermove, undefined);
+  });
+});
+
+describe("video-tools.js: 回転中の動画のチップ", () => {
+  it("回した後の見かけの矩形ではなく、変形前の枠で判定して置く", async () => {
+    const video = makeVideo();
+    Object.assign(video, { hasAttribute: () => false, offsetLeft: 0, offsetTop: 0, offsetWidth: 640, offsetHeight: 360,
+      offsetParent: { clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+      getBoundingClientRect: () => ({ left: 220, top: -80, right: 420, bottom: 440, width: 200, height: 520 }) });
+    const f = fixture({ stored: true, videos: [video], angle: 90 });
+    await settle();
+    f.hover(100, 100);
+    assert.deepEqual([f.chipOf()?.styles.get("left"), f.chipOf()?.styles.get("top")], ["8px", "8px"]);
   });
 });

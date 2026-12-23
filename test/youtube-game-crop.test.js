@@ -148,13 +148,8 @@ describe("channelKey", () => {
   });
   it("a m.youtube.com URL is read by its path", () => { assert.equal(Crop.channelKey("https://m.youtube.com/@Foo"), "@foo"); });
 
-  // 現状の挙動の固定。壊れた % シーケンスの href（DOM 由来）で decodeURIComponent が投げる。
-  it("a malformed percent sequence currently throws URIError", () => {
-    assert.throws(() => Crop.channelKey("/@%E0%A4%A"), (error) => error.name === "URIError");
-  });
-
-  // 正しい挙動（保存対象外として null を返す）。実装の修正待ち。
-  it("a malformed percent sequence has no channel", { skip: "decodeURIComponent が URIError を投げるバグ。src 修正後に有効化する" }, () => {
+  // 壊れた % シーケンスの href（DOM 由来）は保存対象外として null を返す。
+  it("a malformed percent sequence has no channel", () => {
     assert.equal(Crop.channelKey("/@%E0%A4%A"), null);
   });
 });

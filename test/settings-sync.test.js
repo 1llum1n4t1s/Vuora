@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const G = require("./_load-actions");
+const { loadBackground } = require("./_background-harness");
 const K = G.StorageKeys;
 const PREFIX = "vuora.settings.v2.";
 // 毎テストの再コンパイルを避けるため、ファイル単位でコンパイル済みの Script を使い回す（評価は新しい context で行う）。
@@ -139,6 +140,87 @@ describe("SettingsSync", () => {
       await h.edit({ settingsSyncEnabled: false }); await h.tick();
 
       assert.equal(h.state.local[K.SETTINGS_SYNC_STATUS], "off");
+    });
+  });
+
+  describe("an update on another device", () => {
+    it("the values completed by onInstalled do not undo this device's choices", async () => {
+      const [a, b] = await peers();
+      a.now(5000);
+      await a.edit({ videoCropEnabled: true, videoToolsEnabled: true, wikipediaEnabled: true,
+        wikipediaAppearance: G.WikipediaReader.normalizeAppearance({ fontSize: 22 }) });
+      await a.tick();
+      // B は A の変更を受け取る前に更新される。onInstalled が実際に書いた値をそのまま B の編集にする。
+      const installed = await loadBackground();
+      await Promise.all(installed.listeners.onInstalled.map((listener) => listener({ reason: "update" })));
+      b.now(9000); await b.edit(installed.data); await b.tick();
+
+      await exchange(a, b);
+
+      for (const h of [a, b]) {
+        assert.deepEqual([h.state.local.videoCropEnabled, h.state.local.videoToolsEnabled, h.state.local.wikipediaEnabled,
+          h.state.local.wikipediaAppearance.fontSize], [true, true, true, 22]);
+      }
+    });
+  });
+
+  describe("unknown feature records from a newer version", () => {
+    const bucket = PREFIX + K.X_CLEANER_FEATURES;
+    const unknownId = `${K.X_CLEANER_FEATURES}/addedLater`;
+    const knownId = `${K.X_CLEANER_FEATURES}/${Object.keys(G.XCleaner.DEFAULT_FEATURES)[0]}`;
+    const withUnknown = async (records) => {
+      const [a] = await peers();
+      const remote = copy(a.state.sync);
+      Object.assign(remote[bucket].items, records);
+      await a.receive(remote);
+      return a;
+    };
+    const editKnown = async (a) => {
+      a.now(5000);
+      await a.edit({ [K.X_CLEANER_FEATURES]: G.XCleaner.mergeFeatures({ [knownId.split("/")[1]]: true }) });
+      await a.tick();
+    };
+
+    it("are carried over when this device uploads the same bucket", async () => {
+      const record = { value: true, stamp: [3000, 0, "N"] };
+      const a = await withUnknown({ [unknownId]: record });
+      await editKnown(a);
+      assert.deepEqual(a.state.sync[bucket].items[unknownId], record);
+      assert.equal(a.state.sync[bucket].items[knownId].value, true);
+      assert.equal(unknownId in records(a), false);
+      assert.equal("addedLater" in a.state.local[K.X_CLEANER_FEATURES], false);
+    });
+
+    it("cause no write by themselves", async () => {
+      const a = await withUnknown({ [unknownId]: { value: true, stamp: [3000, 0, "N"] } });
+      const writes = a.writes();
+      await a.tick();
+      assert.equal(a.writes(), writes);
+    });
+
+    for (const [name, record] of [
+      ["a non-boolean value", { value: "on", stamp: [3000, 0, "N"] }],
+      ["a broken stamp", { value: true, stamp: [3000, "0", "N"] }],
+      ["no value", { deleted: true, stamp: [3000, 0, "N"] }],
+    ]) {
+      it(`with ${name} are dropped`, async () => {
+        const a = await withUnknown({ [unknownId]: record });
+        await editKnown(a);
+        assert.equal(unknownId in a.state.sync[bucket].items, false);
+      });
+    }
+
+    it("never push the bucket past the per-item quota", async () => {
+      const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) =>
+        [`${K.X_CLEANER_FEATURES}/later${String(i).padStart(3, "0")}`, { value: true, stamp: [3000, 0, "N"] }]));
+      const [a] = await peers();
+      // 8KB を超える項目は実際の sync には置けないので、取得結果だけを差し替える。
+      Object.assign(a.state.sync[bucket].items, many);
+      await editKnown(a);
+      assert.equal(a.state.local[K.SETTINGS_SYNC_STATUS], "ready");
+      assert.equal(a.state.sync[bucket].items[knownId].value, true);
+      assert.ok((bucket + JSON.stringify(a.state.sync[bucket])).length <= 8192);
+      assert.ok(Object.keys(a.state.sync[bucket].items).some((id) => id.includes("/later")));
     });
   });
 

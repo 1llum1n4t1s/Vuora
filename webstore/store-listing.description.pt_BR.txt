@@ -35,10 +35,10 @@ O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar
   Mostra, na tela de gerenciamento do Assine e Economize (Subscribe & Save) da amazon.co.jp, o valor total por mês de entrega (preço unitário × quantidade). Para produtos sem preço na lista, obtém da Amazon o preço atual da assinatura e, se não for possível, calcula um total de referência com o preço unitário da entrega anterior. O valor cobrado pode mudar, e os cupons não são considerados. Se os valores de todos os produtos não estiverem disponíveis, nenhum total parcial é exibido.
 
 ・🏆 Botão para ir ao ranking da Amazon (desativada por padrão)
-  O link do «ranking dos mais vendidos» fica em um lugar diferente em cada página de produto. Esta função o reúne em um único botão no topo das informações do produto. Ao clicar, você vai para o ranking da subcategoria mais específica à qual o produto pertence.
+  O link do «ranking dos mais vendidos» fica em um lugar diferente em cada página de produto. Esta função mostra abaixo do nome do produto um link «Ranking de mais vendidos» com a posição e a categoria mais específica. Ao clicar, você vai para o ranking dessa subcategoria.
 
 ・📦 Selo de vendedor / remetente da Amazon (desativada por padrão)
-  Lê o vendedor e o remetente na página do produto e os mostra no topo das informações do produto como um selo «Vendido por: ○○ / Enviado por: ○○». Vendas diretas da Amazon aparecem em verde e as de vendedores do marketplace em laranja, o que facilita conferir quem vende antes da compra.
+  Lê o vendedor e o remetente na página do produto e os mostra em um selo abaixo do nome do produto. Venda pela Amazon (verde), vendedor de marketplace com envio pela Amazon (âmbar claro), anúncio de marketplace (âmbar) e venda direta não confirmada (cinza) são diferenciados por texto e cor, o que facilita conferir quem vende antes da compra.
 
 ・🔊 Amplificador de volume (desativada por padrão)
   Ajusta o volume da aba de 0 a 300%. Aplica-se à aba em que você abre o pop-up e, em uma aba já amplificada, é reaplicado automaticamente ao trocar de aba. Funciona em qualquer tipo de site.
@@ -50,13 +50,13 @@ O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar
   Essas subfunções podem ser usadas sozinhas mesmo com o volume em 100%. Quando deixam de ser necessárias, o processamento de áudio é liberado imediatamente.
 
 ・🎞️ Gama do vídeo (desativada por padrão)
-  Aplica correção de gama aos vídeos da página. O centro do controle deslizante (1,0) significa sem correção; movendo para a direita, as áreas escuras são clareadas e a imagem fica mais brilhante, e movendo para a esquerda, o contraste aumenta e a imagem escurece (de 0,3 a 3,0). É uma configuração comum a todas as abas, inclusive vídeos incorporados.
+  Aplica correção de gama aos vídeos da página. O controle deslizante aparece sobre o vídeo (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). O centro do controle deslizante (1,0) significa sem correção; movendo para a direita, as áreas escuras são clareadas e a imagem fica mais brilhante, e movendo para a esquerda, o contraste aumenta e a imagem escurece (de 0,3 a 3,0). É uma configuração comum a todas as abas, inclusive vídeos incorporados.
 
 ・🖥️ Remover faixas pretas do vídeo (desativada por padrão)
   Remove as faixas pretas que aparecem acima e abaixo ou nas laterais do vídeo em monitores ultrawide e similares, por zoom (ampliação mantendo a proporção) ou por esticamento, preenchendo a tela. Ao escolher a proporção ou a resolução do seu monitor, o formato de cada vídeo é detectado automaticamente.
 
-・🔄 Girar vídeo
-  Gira o vídeo em reprodução de 90 em 90 graus, para a esquerda ou para a direita. Funciona também em sites que não são o YouTube. Ao recarregar a página, ele volta ao estado original.
+・🔄 Girar vídeo (desativada por padrão)
+  Com botões sobre o vídeo, gira o vídeo em reprodução de 90 em 90 graus, para a esquerda ou para a direita (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). Ao recarregar a página ou desativar a função, ele volta ao estado original.
 
 ・🎮 Zoom da tela de jogo em vídeos (exceto YouTube) (desativada por padrão)
   Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparece no canto superior direito o botão “Tela de jogo”. Envolva a área do jogo e somente esse trecho é ampliado até ocupar todo o player. Antes de confirmar, é possível ajustá-lo pelas alças dos cantos e das bordas ou arrastando dentro dele. A área fica guardada apenas na memória até a página ser recarregada e não é salva. O zoom da tela de jogo do próprio YouTube (salvo no dispositivo por canal) continua sendo uma configuração separada.
@@ -76,7 +76,7 @@ O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar
 ■ Como usar
 
 1. Clique no ícone da barra de ferramentas para abrir o pop-up
-2. Escolha a tela desejada no seletor de categorias no topo
+2. Escolha a tela desejada na barra de ícones da borda esquerda
 3. Configure cada função com os interruptores, controles deslizantes e campos de seleção (as alterações são salvas automaticamente e aplicadas na hora)
 
 O Amplificador de volume, o Gama do vídeo, a remoção de faixas pretas, a rotação de vídeo, o zoom da tela de jogo, a velocidade e o PiP de vídeo e a Lupa ficam em «Ajustes», e as 3 funções da Amazon, em «Amazon». O pop-up reabre na última tela usada.

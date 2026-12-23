@@ -7,6 +7,7 @@ const { loadSearchFixer, trackingObserverClass } = require("./_search-fixer-harn
 const { createDocument, FakeElement } = require("./_fake-dom");
 
 const SEAM = `{
+  queueSubsThumbnailFetch, abortSubsThumbnailFetches,
   refreshChangedSubsGridCards, startSubsGridCardsObserver, get subsGridCardsObserver() { return subsGridCardsObserver; }, ensureSubsGridToolbar, scheduleSubsGridScan, applySubsGridCardFilter, drainSubsThumbnailFetchQueue, fetchAndInjectThumbnail,
   get active() { return active; }, set active(v) { active = v; }, get features() { return features; }, set features(v) { features = v; },
   get orphanCleanupRan() { return orphanCleanupRan; },
@@ -220,6 +221,20 @@ describe("ensureSubsGridToolbar", () => {
     assert.deepEqual(section.children, [fns.subsGridState.toolbar]);
   });
 
+  it("a section list left in a hidden search page is not used", () => {
+    const { fns, document } = setup();
+    const search = new FakeElement("ytd-search");
+    search.setAttribute("hidden", "");
+    const stale = new FakeElement("ytd-section-list-renderer");
+    search.append(stale);
+    const browse = new FakeElement("ytd-browse");
+    const current = new FakeElement("ytd-section-list-renderer");
+    browse.append(current);
+    document.body.append(search, browse);
+    fns.ensureSubsGridToolbar();
+    assert.deepEqual([stale.children, current.children], [[], [fns.subsGridState.toolbar]]);
+  });
+
   it("no toolbar yet, without a section list", () => {
     const { fns } = setup();
     fns.ensureSubsGridToolbar();
@@ -426,6 +441,41 @@ describe("drainSubsThumbnailFetchQueue", () => {
     }
   };
   const recordingFetch = (calls, response = () => new Promise(() => {})) => (url) => { calls.push(url); return response(url); };
+
+  /** 取得中に同じハンドルのカードが差し替わる状況を作り、応答を手元で解放する。 */
+  const replaced = async ({ disable = false } = {}) => {
+    const calls = [];
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const env = setup({ state: true, fetch: recordingFetch(calls, async (url) => {
+      await gate;
+      if (url.startsWith("/")) return { ok: true, status: 200, text: async () => `{"videoId":"${vid(1)}"}` };
+      return { ok: true, status: 200, headers: { get: () => null } };
+    }) });
+    const old = makeCard({ handle: "@alice", parent: env.document.body });
+    env.fns.queueSubsThumbnailFetch(old);
+    old.remove();
+    const next = makeCard({ handle: "@alice", parent: env.document.body });
+    env.fns.queueSubsThumbnailFetch(next);
+    if (disable) env.fns.abortSubsThumbnailFetches();
+    release();
+    await settle();
+    await settle();
+    return { env, calls, next };
+  };
+
+  it("a card that replaced the one being fetched gets the thumbnail without extra requests", async () => {
+    const { env, calls, next } = await replaced();
+    assert.deepEqual(
+      [next.querySelectorAll(`.${THUMB_CLASS}`).length, calls.length, [...env.fns.subsThumbFetchingHandles]],
+      [1, 3, []],
+    );
+  });
+
+  it("aborting drops the waiting card", async () => {
+    const { calls, next } = await replaced({ disable: true });
+    assert.deepEqual([next.querySelectorAll(`.${THUMB_CLASS}`).length, calls.length], [0, 1]);
+  });
 
   it("the extension context was lost", () => {
     const calls = [];

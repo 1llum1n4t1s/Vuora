@@ -285,6 +285,21 @@ describe("parseSubsListFromDom", () => {
     assert.deepEqual(parseCards([{ text: "No href" }]), []);
   });
 
+  it("非表示のページ要素に残ったカードと棚は数えない（カード自身の hidden は数える）", () => {
+    const doc = createDocument();
+    const search = new FakeElement("ytd-search");
+    search.setAttribute("hidden", "");
+    const staleShelf = new FakeElement("ytd-shelf-renderer");
+    search.append(staleShelf);
+    const browse = new FakeElement("ytd-browse");
+    const shelf = new FakeElement("ytd-shelf-renderer");
+    browse.append(shelf);
+    doc.body.append(search, browse);
+    channelEl(doc, { href: "/@unsubscribed", text: "Other", parent: staleShelf });
+    channelEl(doc, { href: "/@mine", text: "Mine", parent: shelf }).setAttribute("hidden", "");
+    assert.deepEqual(load().fns.parseSubsListFromDom(doc).map((c) => [c.handle, c.shelf]), [["@mine", 0]]);
+  });
+
   it("名前が空白だけのカードは捨てる", () => {
     assert.deepEqual(parseCards([{ href: "/@blank", text: " \n " }]), []);
   });

@@ -29,11 +29,19 @@
   const LOCKUP_ROW = "yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow";
   const LOCKUP_CHANNEL_LINK = 'a[href^="/@"], a[href^="/channel/"]';
 
-  /** 共通 lockup のチャンネル名。1 行目のリンク、無ければ 1 行目の文字列（コラボや関連動画）。 */
+  const CHANNEL_PAGE_RE = /^\/(?:@|channel\/|c\/|user\/)/;
+
+  /**
+   * 共通 lockup のチャンネル名。1 行目のリンク、無ければ 1 行目の文字列（コラボや関連動画）。
+   * チャンネルページのリンクの無い 1 行だけのカードは、行が再生回数と日付なのでチャンネル名なしにする。
+   */
   function readLockupChannel(card) {
-    const row = card.querySelector(LOCKUP_ROW);
+    const rows = card.querySelectorAll(LOCKUP_ROW);
+    const row = rows[0];
     if (!row) return "";
-    return (row.querySelector(LOCKUP_CHANNEL_LINK) ?? row).textContent.trim();
+    const link = row.querySelector(LOCKUP_CHANNEL_LINK);
+    if (!link && rows.length < 2 && CHANNEL_PAGE_RE.test(location.pathname)) return "";
+    return (link ?? row).textContent.trim();
   }
 
   /*

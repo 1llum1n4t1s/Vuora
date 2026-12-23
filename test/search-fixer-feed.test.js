@@ -8,6 +8,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-harness");
+const { createDocument, FakeElement } = require("./_fake-dom");
 
 const SEAM = "{ purgeFeedDistractions, removeDistractions, highlightThumbnails, get active() { return active; }, set active(v) { active = v; }, get features() { return features; }, set features(v) { features = v; }, get blockedChannelKeys() { return blockedChannelKeys; } }";
 const METADATA_LINK = /ytLockupMetadataViewModelMetadata/;
@@ -434,12 +435,12 @@ describe("removeDistractions", () => {
     const renderer = ({ shortsLink, badges = [], verified, artist, resume, chapter } = {}) => fakeNode({
       find: [
         ["ytd-thumbnail a#thumbnail[href*='/shorts/']", shortsLink ? fakeNode() : null],
-        ['badge-shape[aria-label="Verified"]', verified ? fakeNode() : null],
-        ['badge-shape[aria-label="Official Artist Channel"]', artist ? fakeNode() : null],
+        ['badge-shape[aria-label="Verified"], badge-shape[aria-label="確認済み"]', verified ? fakeNode() : null],
+        ['badge-shape[aria-label="Official Artist Channel"], badge-shape[aria-label*="公式アーティスト"]', artist ? fakeNode() : null],
         ["ytd-thumbnail-overlay-resume-playback-renderer", resume ? fakeNode() : null],
         ["ytd-expandable-metadata-renderer", chapter ? fakeNode() : null],
       ],
-      findAll: [["#badges .yt-badge-shape__text, #badges > div > p", badges.map((text) => fakeNode({ text }))]],
+      findAll: [["#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p", badges.map((text) => fakeNode({ text }))]],
     });
     const removeCard = (flags, card) => removeBy(flags, [[VIDEO_RENDERERS, [card]]]);
 
@@ -476,6 +477,44 @@ describe("removeDistractions", () => {
       gone.isConnected = false;
       removeCard(["verified"], gone);
       assert.equal(gone.removed, false);
+    });
+  });
+
+  // 2026-12-23 に日本語表示の検索結果で確かめた構造（メンバー限定の表記だけは未確認）。
+  describe("日本語表示の実ページの構造", () => {
+    const node = (tag, attrs = {}, ...children) => {
+      const el = new FakeElement(tag);
+      for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+      for (const child of children) {
+        if (typeof child === "string") el.textContent = child;
+        else el.append(child);
+      }
+      return el;
+    };
+    const badge = (label) => node("badge-shape", { class: "ytBadgeShapeHost ytBadgeShapeLive", "aria-label": label },
+      node("div", { class: "ytBadgeShapeText" }, label));
+    const removed = (flag, ...children) => {
+      const document = createDocument();
+      const card = node("ytd-video-renderer", {}, ...children);
+      document.body.append(node("div", { id: "primary" }, node("ytd-item-section-renderer", {}, card)));
+      setup([flag], { pathname: "/results", document }).fns.removeDistractions();
+      return !card.isConnected;
+    };
+
+    for (const [name, flag, child] of [
+      ["ライブ", "live", () => node("div", { id: "badges" }, badge("ライブ"))],
+      ["メンバー限定", "membersOnly", () => node("div", { id: "badges" }, badge("メンバー限定"))],
+      ["確認済み", "verified", () => node("badge-shape", { "aria-label": "確認済み" })],
+      ["公式アーティスト（nbsp）", "artist", () => node("badge-shape", { "aria-label": "公式アーティスト\u00a0チャンネル" })],
+      ["Official Artist Channel", "artist", () => node("badge-shape", { "aria-label": "Official Artist Channel" })],
+    ]) {
+      it(`${name} は ${flag} が ON なら除去する`, () => {
+        assert.equal(removed(flag, child()), true);
+      });
+    }
+
+    it("ライブのバッジは membersOnly だけが ON なら残す", () => {
+      assert.equal(removed("membersOnly", node("div", { id: "badges" }, badge("ライブ"))), false);
     });
   });
 
@@ -616,5 +655,39 @@ describe("highlightThumbnails", () => {
     doc.documentElement.classList.add("__cpa-sfx-thumb-applied");
     highlight([], doc);
     assert.equal(doc.documentElement.classList.contains("__cpa-sfx-thumb-applied"), false);
+  });
+});
+
+describe("search-fixer: bfcache からの復帰", () => {
+  it("通知を受けた後でも設定を読み直し、読み直し中の通知を優先する", async () => {
+    const { loadSearchFixer } = require("./_search-fixer-harness");
+    const { StorageKeys: K } = require("./_load-actions");
+    const gets = [];
+    const changes = [];
+    const chrome = {
+      runtime: { id: "extension", onMessage: { addListener() {} } },
+      i18n: { getMessage: (key) => key },
+      storage: { local: { get: () => new Promise((resolve) => gets.push(resolve)), set: () => Promise.resolve() }, onChanged: { addListener: (fn) => changes.push(fn) } },
+    };
+    const env = loadSearchFixer({ pathname: "/feed/trending", search: "", chrome, seam: "{ state: () => ({ active, gridItems }) }" });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const pageshow = (persisted) => { for (const fn of env.listeners.get("pageshow") ?? []) fn({ persisted }); };
+    const change = (value) => { for (const fn of changes) fn({ [K.SEARCH_FIXER_ENABLED]: { newValue: value } }, "local"); };
+    await settle();
+    gets[0]({});
+    await settle();
+    change(true);
+    pageshow(false);
+    assert.equal(gets.length, 1);
+    pageshow(true);
+    assert.equal(gets.length, 2);
+    gets[1]({ [K.SEARCH_FIXER_ENABLED]: false });
+    await settle();
+    assert.equal(env.fns.state().active, false);
+    pageshow(true);
+    change(true);
+    gets[2]({ [K.SEARCH_FIXER_ENABLED]: false });
+    await settle();
+    assert.equal(env.fns.state().active, true);
   });
 });

@@ -32,7 +32,8 @@ const offscreenFake = (initial = {}, overrides = {}) => {
       case O.ACTION_VOLUME_SET_GAIN: gains[message.tabId] = message.gain; return { ok: true, gain: message.gain };
       case O.ACTION_VOLUME_RELEASE_TAB: delete gains[message.tabId]; return { ok: true };
       case O.ACTION_VOLUME_RELEASE_ALL: for (const key of Object.keys(gains)) delete gains[key]; return { ok: true };
-      case O.ACTION_VOLUME_QUERY_ACTIVE: return { ok: true, activeCount: Object.keys(gains).length };
+      case O.ACTION_VOLUME_QUERY_ACTIVE:
+        return { ok: true, activeCount: Object.keys(gains).length, tabIds: Object.keys(gains).map(Number) };
       default: return undefined;
     }
   };
@@ -749,7 +750,8 @@ describe("automatic reapplication on tab activation", () => {
   it("a tab that is not boosted is left alone", async () => {
     const h = await load({ data: volumeSettings(), runtimeSend: offscreenFake().runtimeSend });
     await activate(h);
-    assert.deepStrictEqual(h.calls.runtimeSend, []);
+    // 送るのは復元のための一覧の問合せだけ。
+    assert.deepStrictEqual(h.calls.runtimeSend.map((message) => message.action), [O.ACTION_VOLUME_QUERY_ACTIVE]);
   });
 
   it("a boosted tab gets the stored settings", async () => {
@@ -828,6 +830,91 @@ describe("automatic reapplication on tab activation", () => {
   });
 });
 
+describe("boosted tabs restored after a service worker restart", () => {
+  // offscreen には 7 と 8 の AudioContext が残り、再起動した background はそれを知らない状態から始まる。
+  const restarted = async (overrides = {}, data = volumeSettings()) => {
+    const fake = offscreenFake({ 7: 150, 8: 150 }, overrides);
+    const h = await load({ data, runtimeSend: fake.runtimeSend });
+    h.fake = fake;
+    return h;
+  };
+  const activate = async (h, tabId) => {
+    h.listeners.tabsOnActivated.forEach((listener) => listener({ tabId, windowId: 3 }));
+    await settle();
+  };
+  const sentTabs = (h) => sentOf(h, O.ACTION_VOLUME_SET_GAIN).map((message) => [message.tabId, message.muted, message.streamId]);
+  const muteChange = async (h) => {
+    h.data[K.VOLUME_BOOSTER_MUTED_ENABLED] = true;
+    h.changed({ [K.VOLUME_BOOSTER_MUTED_ENABLED]: { oldValue: false, newValue: true } });
+    await settle();
+  };
+
+  it("a mute reaches every tab that still has a stream", async () => {
+    const h = await restarted();
+    await muteChange(h);
+    assert.deepStrictEqual(sentTabs(h).sort(), [[7, true, null], [8, true, null]]);
+    assert.deepStrictEqual(streamRequests(h), []);
+  });
+
+  it("an activation reapplies the settings to a restored tab", async () => {
+    const h = await restarted();
+    await activate(h, 7);
+    assert.deepStrictEqual(sentTabs(h), [[7, false, null]]);
+    assert.deepStrictEqual(streamRequests(h), []);
+  });
+
+  it("the list is asked for once per start (repeat)", async () => {
+    const h = await restarted();
+    await activate(h, 7);
+    await activate(h, 8);
+    await muteChange(h);
+    assert.equal(sentOf(h, O.ACTION_VOLUME_QUERY_ACTIVE).length, 1);
+  });
+
+  it("a failed query is retried on the next demand (dependency failure)", async () => {
+    let failures = 1;
+    const h = await restarted({ [O.ACTION_VOLUME_QUERY_ACTIVE]: () => {
+      if (failures-- > 0) throw new Error("no receiver");
+      return { activeCount: 1, tabIds: [7] };
+    } });
+    await activate(h, 7);
+    assert.deepStrictEqual(sentTabs(h), []);
+    await activate(h, 7);
+    assert.deepStrictEqual(sentTabs(h), [[7, false, null]]);
+  });
+
+  it("a tab whose stream was already released is not restored", async () => {
+    const h = await restarted({ [O.ACTION_VOLUME_QUERY_ACTIVE]: () => ({ activeCount: 3, tabIds: [7, 8, 9] }) });
+    delete h.fake.gains[8];
+    await muteChange(h);
+    assert.deepStrictEqual(h.run("[...boostedTabIds]"), h.run("[7]"));
+  });
+
+  it("a tab closed while being restored is not restored", async () => {
+    let h;
+    h = await restarted({ [O.ACTION_VOLUME_GET_GAIN]: (message) => {
+      if (message.tabId === 8) h.listeners.tabsOnRemoved.forEach((listener) => listener(8));
+      return { gain: 150 };
+    } });
+    await muteChange(h);
+    assert.deepStrictEqual(h.run("[...boostedTabIds]"), h.run("[7]"));
+  });
+
+  it("a release of every tab while restoring adds nothing back", async () => {
+    let h;
+    let released = false;
+    h = await restarted({ [O.ACTION_VOLUME_GET_GAIN]: () => {
+      if (!released) {
+        released = true;
+        h.changed({ [K.VOLUME_BOOSTER_ENABLED]: { oldValue: true, newValue: false } });
+      }
+      return { gain: 150 };
+    } });
+    await muteChange(h);
+    assert.deepStrictEqual(h.run("boostedTabIds.size"), 0);
+  });
+});
+
 describe("storage.onChanged for the volume booster", () => {
   it("a change in another storage area is ignored", async () => {
     const h = await load({ runtimeSend: offscreenFake().runtimeSend });
@@ -882,7 +969,8 @@ describe("storage.onChanged for the volume booster", () => {
     const h = await load({ data: volumeSettings(), runtimeSend: offscreenFake().runtimeSend });
     h.changed({ [K.VOLUME_BOOSTER_LAST_GAIN]: { oldValue: 150, newValue: 250 } });
     await settle();
-    assert.deepStrictEqual(h.calls.runtimeSend, []);
+    // 送るのは復元のための一覧の問合せだけで、音量は送らない。
+    assert.deepStrictEqual(h.calls.runtimeSend.map((message) => message.action), [O.ACTION_VOLUME_QUERY_ACTIVE]);
   });
 
   it("a release after a restart still reaches an open offscreen document", async () => {

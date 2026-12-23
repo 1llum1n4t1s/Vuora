@@ -15,7 +15,7 @@ const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-har
 
 const SEAM = `{
   findLiveChatPanelCloseButton, collapseLiveChatIfNeeded, handleLiveChatMutations, reAttachLiveChatObserver,
-  schedulePreHideRelease, attachResultsObserver,
+  schedulePreHideRelease, attachResultsObserver, isWatchPage,
   get active() { return active; }, set active(v) { active = v; },
   get features() { return features; }, set features(v) { features = v; },
   get orphanCleanupRan() { return orphanCleanupRan; },
@@ -40,6 +40,16 @@ const setup = ({ pathname = "/watch", document = fakeDocument() } = {}) => {
   env.fns.features = { hideLiveChat: true };
   return env;
 };
+
+describe("isWatchPage", () => {
+  for (const [pathname, expected] of [
+    ["/watch", true], ["/@ch/live", true], ["/live/aaaaaaaaaaa", true], ["/results", false], ["/@ch/videos", false],
+  ]) {
+    it(`${pathname} は ${expected}`, () => {
+      assert.equal(setup({ pathname }).fns.isWatchPage(), expected);
+    });
+  }
+});
 
 /** 動画下に置く「パネルを閉じる」ボタン（押した回数を数える）。 */
 const panelButton = (props = {}) => {

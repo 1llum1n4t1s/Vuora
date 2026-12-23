@@ -35,10 +35,10 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
   Zeigt im Verwaltungsbereich des Sparabos (Subscribe & Save) auf amazon.co.jp die Gesamtsumme je Liefermonat an (Einzelpreis × Menge). Für Artikel ohne Preis in der Liste wird der aktuelle Sparabo-Preis von Amazon abgerufen; ist er nicht abrufbar, wird eine Referenzsumme mit dem Einzelpreis der letzten Lieferung berechnet. Der berechnete Betrag kann abweichen, Gutscheine werden nicht berücksichtigt. Liegen nicht für alle Artikel Beträge vor, wird keine Teilsumme angezeigt.
 
 ・🏆 Amazon-Button „Zum Ranking“ (im Ausgangszustand aus)
-  Der Link zum „Bestseller-Rang“ sitzt auf jeder Produktseite an einer anderen Stelle. Diese Funktion fasst ihn zu einem einzigen Button oben in den Produktinformationen zusammen. Ein Klick führt zum Ranking der detailliertesten Unterkategorie, zu der das Produkt gehört.
+  Der Link zum „Bestseller-Rang“ sitzt auf jeder Produktseite an einer anderen Stelle. Diese Funktion zeigt unter dem Produkttitel einen Link „Bestseller-Rang“ mit Platzierung und detailliertester Kategorie an. Ein Klick führt zum Ranking dieser Unterkategorie.
 
 ・📦 Amazon-Badge Verkäufer / Versender (im Ausgangszustand aus)
-  Liest Verkäufer und Versender von der Produktseite und zeigt sie oben in den Produktinformationen als Badge „Verkauf: ○○ / Versand: ○○“ an. Direktverkauf durch Amazon wird grün, Angebote von Marktplatzverkäufern orange dargestellt, sodass Sie den Verkäufer vor dem Kauf leicht prüfen können.
+  Liest Verkäufer und Versender von der Produktseite und zeigt sie als Badge unter dem Produkttitel an. Direktverkauf durch Amazon (grün), Marktplatz-Verkäufer mit Versand durch Amazon (helles Bernstein), Marktplatz-Angebot (Bernstein) und nicht bestätigt (grau) werden durch Text und Farbe unterschieden, sodass Sie den Verkäufer vor dem Kauf leicht prüfen können.
 
 ・🔊 Lautstärkeverstärker (im Ausgangszustand aus)
   Stellt die Lautstärke des Tabs von 0 bis 300 % ein. Sie gilt für den Tab, in dem Sie das Popup öffnen; bei einem bereits verstärkten Tab wird sie beim Wechseln der Tabs automatisch erneut angewendet. Funktioniert auf jeder Art von Website.
@@ -50,13 +50,13 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
   Diese Unterfunktionen lassen sich auch bei 100 % Lautstärke allein nutzen. Wird die Audioverarbeitung nicht mehr gebraucht, wird sie sofort freigegeben.
 
 ・🎞️ Videogamma (im Ausgangszustand aus)
-  Wendet eine Gammakorrektur auf die Videos der Seite an. Die Mitte des Schiebereglers (1,0) bedeutet keine Korrektur; nach rechts werden dunkle Bereiche angehoben und das Bild heller, nach links steigt der Kontrast und das Bild wird dunkler (0,3 bis 3,0). Die Einstellung gilt gemeinsam für alle Tabs, einschließlich eingebetteter Videos.
+  Wendet eine Gammakorrektur auf die Videos der Seite an. Der Schieberegler erscheint auf dem Video (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Die Mitte des Schiebereglers (1,0) bedeutet keine Korrektur; nach rechts werden dunkle Bereiche angehoben und das Bild heller, nach links steigt der Kontrast und das Bild wird dunkler (0,3 bis 3,0). Die Einstellung gilt gemeinsam für alle Tabs, einschließlich eingebetteter Videos.
 
 ・🖥️ Schwarze Videoränder entfernen (im Ausgangszustand aus)
   Entfernt die schwarzen Ränder oben und unten bzw. an den Seiten von Videos, etwa auf Ultrawide-Monitoren, durch Zoomen (Vergrößern unter Beibehaltung des Seitenverhältnisses) oder Strecken, sodass das Video den Bildschirm ausfüllt. Wählen Sie das Seitenverhältnis oder die Auflösung Ihres Monitors, erkennt die Erweiterung die Form jedes Videos automatisch.
 
-・🔄 Video drehen
-  Dreht das laufende Video jeweils um 90 Grad nach links oder rechts. Funktioniert auch auf Websites außer YouTube. Nach dem Neuladen der Seite ist wieder der Originalzustand hergestellt.
+・🔄 Video drehen (im Ausgangszustand aus)
+  Über Schaltflächen auf dem Video drehen Sie das laufende Video jeweils um 90 Grad nach links oder rechts (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Nach dem Neuladen der Seite oder dem Ausschalten ist wieder der Originalzustand hergestellt.
 
 ・🎮 Spielbild-Zoom für Videos (außer YouTube) (im Ausgangszustand aus)
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Mit den Griffen an Ecken und Kanten sowie durch Ziehen im Inneren lässt sich der Bereich vor dem Bestätigen anpassen. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert. Der Spielbild-Zoom für YouTube selbst (pro Kanal auf dem Gerät gespeichert) bleibt wie bisher eine eigene Einstellung.
@@ -76,7 +76,7 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
 ■ Verwendung
 
 1. Klicken Sie auf das Symbol in der Symbolleiste, um das Popup zu öffnen
-2. Wählen Sie oben in der Kategorieauswahl die gewünschte Ansicht aus
+2. Wählen Sie die gewünschte Ansicht in der Symbolleiste am linken Rand aus
 3. Stellen Sie jede Funktion über ihre Schalter, Schieberegler und Auswahlfelder ein (Änderungen werden automatisch gespeichert und sofort übernommen)
 
 Lautstärkeverstärker, Videogamma, das Entfernen schwarzer Videoränder, Videodrehung, Spielbild-Zoom, Videogeschwindigkeit & PiP und Lupe finden Sie unter „Anpassen“, die 3 Amazon-Funktionen unter „Amazon“. Das Popup öffnet sich wieder in der zuletzt verwendeten Ansicht.

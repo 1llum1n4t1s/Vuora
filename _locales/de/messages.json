@@ -513,7 +513,7 @@
     "message": "Erweiterungsversion"
   },
   "eyedropperUnsupported": {
-    "message": "Die EyeDropper-API wird nicht unterstützt. Bitte Chrome 95 oder neuer verwenden."
+    "message": "Dieser Browser kann keine Farbe vom Bildschirm wählen. Die Eingabe von Farbcodes funktioniert weiterhin."
   },
   "pickerNoteActive": {
     "message": "Pipette aktiv – irgendwo auf den Bildschirm klicken (Esc bricht ab)"
@@ -822,7 +822,7 @@
     "message": "Geschätzte Summe (inkl. früherer Preise)"
   },
   "amazonTotalReferenceNote": {
-    "message": "Der abgerechnete Betrag kann abweichen"
+    "message": "Der abgerechnete Betrag kann abweichen, Gutscheine werden nicht berücksichtigt"
   },
   "amazonTotalLoading": {
     "message": "Summe wird geladen…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "Notiz hier schreiben" },
   "memoSaved": { "message": "Gespeichert" },
   "memoSaving": { "message": "Speichern…" },
+  "memoLoadError": { "message": "Die Notiz konnte nicht geladen werden. Wählen Sie dieses Feld aus, um es erneut zu versuchen." },
   "memoSaveError": { "message": "Die Notiz konnte nicht gespeichert werden. Ihr Text steht noch in diesem Feld." },
   "memoUnreadable": { "message": "Die gespeicherte Notiz kann auf diesem Gerät nicht entschlüsselt werden. Die Bearbeitung ist gesperrt, damit sie nicht überschrieben wird." },
   "memoTooLarge": { "message": "Die Notiz ist zu groß und wurde nicht gespeichert. Kürzen Sie sie, damit sie ins Limit passt." },

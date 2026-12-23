@@ -513,7 +513,7 @@
     "message": "Version de l’extension"
   },
   "eyedropperUnsupported": {
-    "message": "L’API EyeDropper n’est pas prise en charge. Utilisez Chrome 95 ou une version ultérieure."
+    "message": "Ce navigateur ne permet pas de choisir une couleur à l’écran. La saisie d’un code couleur reste disponible."
   },
   "pickerNoteActive": {
     "message": "Pipette active — cliquez n’importe où à l’écran (Échap pour annuler)"
@@ -822,7 +822,7 @@
     "message": "Total estimé (inclut des prix précédents)"
   },
   "amazonTotalReferenceNote": {
-    "message": "Le montant facturé peut varier"
+    "message": "Le montant facturé peut varier et les coupons ne sont pas pris en compte"
   },
   "amazonTotalLoading": {
     "message": "Chargement du total…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "Écrivez une note ici" },
   "memoSaved": { "message": "Enregistré" },
   "memoSaving": { "message": "Enregistrement…" },
+  "memoLoadError": { "message": "Impossible de charger la note. Sélectionnez cette zone pour réessayer." },
   "memoSaveError": { "message": "Impossible d’enregistrer la note. Votre texte reste dans cette zone." },
   "memoUnreadable": { "message": "La note enregistrée ne peut pas être déchiffrée sur cet appareil. La modification est verrouillée pour éviter de l’écraser." },
   "memoTooLarge": { "message": "La note est trop volumineuse et n’a pas été enregistrée. Raccourcissez-la pour respecter la limite." },

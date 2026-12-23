@@ -186,6 +186,10 @@ describe("SearchFixer.extractHandleFromHref", () => {
     it("ASCII と日本語の混在（URL エンコード）", () => { assert.equal(extract("/@Ailas%E8%B6%B3%E8%84%9A%E3%81%AE%E4%B8%96%E7%95%8C"), "@Ailas足脚の世界"); });
     it("韓国語", () => { assert.equal(extract("/@한국어"), "@한국어"); });
     it("中国語", () => { assert.equal(extract("/@中文ch"), "@中文ch"); });
+    it("結合文字を含む（タイ語・ヒンディー語）", () => {
+      assert.deepEqual([extract("/@กินที่นี่"), extract("/@हिन्दी")], ["@กินที่นี่", "@हिन्दी"]);
+    });
+    it("中黒（U+00B7）を含む", () => { assert.equal(extract("/@col%C2%B7legi"), "@col·legi"); });
     it("ドットとハイフンとアンダースコア", () => { assert.equal(extract("/@a.b-c_d"), "@a.b-c_d"); });
     it("60 文字のハンドル", () => { assert.equal(extract(`/@${"a".repeat(60)}`), `@${"a".repeat(60)}`); });
   });

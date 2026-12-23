@@ -133,6 +133,8 @@
     const out = [];
     const seen = new Set();
     for (const a of anchors) {
+      // SPA 遷移後も残る非表示の前ページの動画は送らない
+      if (SearchFixer.isInHiddenPage(a)) continue;
       const url = NotebookLm.normalizeWatchUrl(a.getAttribute("href"));
       if (!url || seen.has(url)) continue;
       seen.add(url);
@@ -347,6 +349,8 @@
   }
 
   function onButtonClick(ev) {
+    // 送信と送信先の保存はユーザー操作だけで起こす（ページ側の合成イベントは無視する）
+    if (!ev.isTrusted) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (sending) return;
@@ -470,7 +474,10 @@
     create.className = "__cpa-nlm-item __cpa-nlm-item--new";
     create.dataset.nlmFocusKey = "new";
     create.textContent = i18n("nlmNewNotebook", "+ Create a new notebook");
-    create.addEventListener("click", () => void send(null));
+    create.addEventListener("click", (ev) => {
+      if (!ev.isTrusted) return;
+      void send(null);
+    });
     panelEl.appendChild(create);
 
     for (const el of buildBody()) panelEl.appendChild(el);
@@ -550,7 +557,8 @@
       select.appendChild(opt);
     }
     select.value = String(accountIndex);
-    select.addEventListener("change", () => {
+    select.addEventListener("change", (ev) => {
+      if (!ev.isTrusted) return;
       accountIndex = NotebookLm.normalizeAccountIndex(select.value);
       persistAccountIndex(accountIndex);
       notebooks = null;
@@ -600,7 +608,8 @@
         count.textContent = String(nb.sources);
         item.append(name, count);
         // 既存ソース数を渡して background 側で残容量を差し引かせる（/rere RC-O）
-        item.addEventListener("click", () => {
+        item.addEventListener("click", (ev) => {
+          if (!ev.isTrusted) return;
           if (displayedNotebooks === notebooks) void send(nb.id, nb.sources);
         });
         list.appendChild(item);

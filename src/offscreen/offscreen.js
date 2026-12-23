@@ -335,7 +335,8 @@ async function volumeReleaseAll() {
 }
 
 function volumeQueryActive() {
-  return { activeCount: audioStates.size };
+  // tabIds は、再起動した background がブースト中タブを復元するために使う。
+  return { activeCount: audioStates.size, tabIds: [...audioStates.keys()] };
 }
 
 // ============================================================

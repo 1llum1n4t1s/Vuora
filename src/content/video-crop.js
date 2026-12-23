@@ -351,8 +351,8 @@
 
   function placeChip() {
     if (!chip || !chipVideo) return;
-    const rect = chipVideo.getBoundingClientRect();
-    const right = Math.min(rect.right, window.innerWidth);
+    const rect = Core.videoBox(chipVideo);
+    const right = Math.min(rect.left + rect.width, window.innerWidth);
     chip.style.setProperty("top", `${Math.max(8, Math.min(rect.top + 8, window.innerHeight - 44))}px`);
     chip.style.setProperty("right", `${Math.max(8, window.innerWidth - right + 8)}px`);
   }
@@ -381,9 +381,9 @@
     if (!pointer) return null;
     let best = null;
     for (const video of document.getElementsByTagName("video")) {
-      const rect = video.getBoundingClientRect();
+      const rect = Core.videoBox(video);
       if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT) continue;
-      if (pointer.x < rect.left || pointer.x > rect.right || pointer.y < rect.top || pointer.y > rect.bottom) continue;
+      if (pointer.x < rect.left || pointer.x > rect.left + rect.width || pointer.y < rect.top || pointer.y > rect.top + rect.height) continue;
       if (!best || rect.width * rect.height < best.area) best = { video, area: rect.width * rect.height };
     }
     return best?.video ?? null;
@@ -482,5 +482,9 @@
   // 実際にドキュメントが破棄される遷移だけ後始末する（bfcache 凍結は復帰後もそのまま使えるので温存）。
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) disable();
+  });
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void load();
   });
 })();

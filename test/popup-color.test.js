@@ -135,7 +135,7 @@ describe("sanitizeHistory", () => {
 
 describe("onPick", () => {
   const setup = ({ dropper = async () => ({ sRGBHex: "#336699" }), history = async () => {}, clipboard = async () => {},
-    disabled = false, defaultFormat = "hex", hexIncludeHash = true } = {}) => {
+    disabled = false, defaultFormat = "hex", hexIncludeHash = true, commit = async () => true } = {}) => {
     const log = { history: [], colors: [], renders: 0, clipboard: [], statuses: [], classes: [], buttonStates: [] };
     const button = {
       get disabled() { return this._disabled; },
@@ -152,7 +152,7 @@ describe("onPick", () => {
       Date: { now: () => 1234 },
       i18n: (key, ...subs) => [key, ...subs].join("|"),
       updateHistory: async (...args) => { log.history.push(copy(args)); return history(); },
-      commitPendingClear: async () => true,
+      commitPendingClear: commit,
       setCurrentColor: (...args) => log.colors.push(copy(args)),
       renderHistory: () => { log.renders++; },
       navigator: { clipboard: { writeText: async (text) => { log.clipboard.push(text); return clipboard(); } } },
@@ -229,6 +229,15 @@ describe("onPick", () => {
     assert.equal(note.textContent, "pickerHistorySaveFailed");
     assert.deepEqual(log.classes.at(-1), ["add", "is-error"]);
     assert.equal(button.disabled, false);
+  });
+
+  it("the pending clear cannot be committed", async () => {
+    const { context, log, note } = setup({ commit: async () => false });
+
+    await context.onPick();
+
+    assert.deepEqual([log.history, log.colors], [[], [["#336699"]]]);
+    assert.equal(note.textContent, "pickerNoteRetake");
   });
 
   it("the user cancels the picker", async () => {

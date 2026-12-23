@@ -10,8 +10,9 @@
     exportButton.disabled = value;
     importButton.disabled = value;
   };
+  // フラグは popup.js が初期化中に消すので同期で読み、通知は表示言語の読み込みを待ってから出す。
   if (sessionStorage.getItem("settingsImportSuccess")) {
-    say("settingsImportSuccess");
+    Promise.resolve(globalThis.Localizer?.ready).catch(() => {}).then(() => say("settingsImportSuccess"));
   }
   exportButton.addEventListener("click", async () => {
     busy(true);

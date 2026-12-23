@@ -286,6 +286,13 @@ describe("checkI18nWatchdog", () => {
     assert.deepStrictEqual(env.warnings, []);
   });
 
+  it("個別リールやタグのリンクだけでは入口があるとみなさない", () => {
+    const env = prepare({ reels: true, explore: true });
+    env.mount(link("/reels/SC/"), link("/explore/tags/cat/"));
+    env.checkI18nWatchdog();
+    assert.deepStrictEqual(warnedKeys(env), ["reels", "explore"]);
+  });
+
   it("a Japanese aria-label alone also counts as present", () => {
     const env = prepare({ reels: true });
     env.mount(tree("div", { "aria-label": "リール" }));
@@ -1093,6 +1100,69 @@ describe("checkUrlRedirect", () => {
     assert.deepStrictEqual(env.hrefs, ["/"]);
   });
 
+  describe("発行済みの遷移を繰り返し発行しない", () => {
+    const start = (t, options) => {
+      t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+      return createEnv(options);
+    };
+    const flagFor = (feature, pathname, time) => ({ [C.REDIRECT_FLAG_KEY]: C.buildRedirectFlag(feature, pathname, time) });
+
+    it("同じ path の間は約10秒再発行せず、期限後は再試行する", (t) => {
+      const env = start(t, { pathname: "/reels/" });
+      env.update(true, { reels: true });
+      t.mock.timers.tick(300);
+      env.checkUrlRedirect();
+      t.mock.timers.tick(9600);
+      env.checkUrlRedirect();
+      const before = env.redirects.length;
+      t.mock.timers.tick(100);
+      env.checkUrlRedirect();
+      assert.deepStrictEqual([before, env.redirects], [1, ["/", "/"]]);
+    });
+
+    it("path が変わったら解除する", (t) => {
+      const env = start(t, { pathname: "/reels/" });
+      env.update(true, { reels: true });
+      env.location.pathname = "/p/SC/";
+      env.checkUrlRedirect();
+      env.location.pathname = "/reels/";
+      env.checkUrlRedirect();
+      assert.deepStrictEqual(env.redirects, ["/", "/"]);
+    });
+
+    it("early が直前に発行した遷移は重ねて発行せず、期限後は再試行する", (t) => {
+      const env = start(t, { pathname: "/reels/", initialSession: flagFor("reels", "/reels/", 999_500) });
+      env.update(true, { reels: true });
+      env.checkUrlRedirect();
+      const before = [...env.redirects];
+      t.mock.timers.tick(9500);
+      env.checkUrlRedirect();
+      assert.deepStrictEqual([before, env.redirects], [[], ["/"]]);
+    });
+
+    for (const [name, initialSession] of [
+      ["古い flag", flagFor("reels", "/reels/", 1_000_000 - 10_000)],
+      ["別の path の flag", flagFor("reels", "/reels", 999_500)],
+      ["別の機能の flag", flagFor("explore", "/explore/", 999_500)],
+    ]) {
+      it(`${name}は発行を止めない`, (t) => {
+        const env = start(t, { pathname: "/reels/", initialSession });
+        env.update(true, { reels: true });
+        assert.deepStrictEqual(env.redirects, ["/"]);
+      });
+    }
+
+    it("sessionStorage が使えなくても1回だけ飛ばす", (t) => {
+      const env = start(t);
+      env.update(true, { reels: true });
+      Object.defineProperty(env.window, "sessionStorage", { get() { throw new Error("denied"); } });
+      env.location.pathname = "/reels/";
+      env.checkUrlRedirect();
+      env.checkUrlRedirect();
+      assert.deepStrictEqual(env.redirects, ["/"]);
+    });
+  });
+
   it("a context that became invalid removes the classes and timers", () => {
     const env = createEnv();
     env.mount(articleWith());
@@ -1139,6 +1209,35 @@ describe("instagram-cleaner.css", () => {
   it("keeps the notice and the blocked note buttons at 44px with a double focus ring", () => {
     assert.match(css, /\.__cpa-ig-notice-btn\s*\{[^}]*min-height: 44px/);
     assert.match(css, /\.__cpa-ig-notice-btn:focus-visible\s*\{[^}]*outline:[^}]*box-shadow/);
+  });
+
+  describe("Reels・Explore のリンクを隠す範囲", () => {
+    // :has() を使う SVG の保険ルールはテスト用 DOM が解釈しないので対象外。
+    const hidden = (feature, href, attributes = {}) => {
+      const prefix = `html.__cpa-ig-${feature} `;
+      const selectors = css.replace(/\/\*[\s\S]*?\*\//g, "").split(/[{}]/)
+        .flatMap((chunk) => chunk.split(",")).map((selector) => selector.trim())
+        .filter((selector) => selector.startsWith(prefix) && !selector.includes(":has("))
+        .map((selector) => selector.slice(prefix.length));
+      const anchor = tree("a", { href, ...attributes });
+      return selectors.some((selector) => anchor.matches(selector));
+    };
+
+    for (const href of ["/reels/", "/reels", "/reels/?utm=1", "/reels?utm=1"]) {
+      it(`Reels の入口 ${href} は隠す`, () => assert.equal(hidden("reels", href), true));
+    }
+    it("プロフィールのリールタブは隠す", () => {
+      assert.equal(hidden("reels", "/someone/reels/", { role: "link" }), true);
+    });
+    for (const href of ["/reels/SC/", "/reel/SC/", "/reels/audio/1/", "/explore/tags/reels/"]) {
+      it(`開けるリンク ${href} は Reels で隠さない`, () => assert.equal(hidden("reels", href, { role: "link" }), false));
+    }
+    for (const href of ["/explore/", "/explore", "/explore/?q=1", "/explore?q=1"]) {
+      it(`Explore の入口 ${href} は隠す`, () => assert.equal(hidden("explore", href), true));
+    }
+    for (const href of ["/explore/tags/cat/", "/explore/locations/1/x/", "/explore/search/"]) {
+      it(`開けるリンク ${href} は Explore で隠さない`, () => assert.equal(hidden("explore", href, { role: "link" }), false));
+    }
   });
 
   it("never hides every video on the page", () => {

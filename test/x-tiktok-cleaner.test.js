@@ -9,8 +9,11 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const G = require("./_load-actions.js");
 const { loadContentScript, FakeNode, createFakeDocument } = require("./_content-harness.js");
+const { tree } = require("./_instagram-dom.js");
 
 const TAB_SELECTOR = '[role="tablist"] [role="tab"]';
 
@@ -251,6 +254,59 @@ describe("x-cleaner.js", () => {
       assert.deepStrictEqual(tabs.map((tab) => tab.clicks), [0, 0]);
     });
 
+    const select = (h, tabs, index) => {
+      tabs.forEach((tab, i) => tab.setAttribute("aria-selected", String(i === index)));
+      h.observers[0].callback();
+      h.runFrames();
+    };
+    const visit = (h, pathname) => {
+      h.location.pathname = pathname;
+      h.observers[0].callback();
+      h.runFrames();
+    };
+
+    it("自動で切り替えた後に利用者が「おすすめ」へ戻したら、ホームを離れて戻っても切り替えない", () => {
+      const { h, tabs } = setup();
+      h.runFrames();
+      select(h, tabs, 1);
+      select(h, tabs, 0);
+      visit(h, "/explore");
+      visit(h, "/home");
+      assert.deepStrictEqual(tabs.map((tab) => tab.clicks), [0, 1]);
+    });
+
+    it("「フォロー中」表示から利用者が「おすすめ」を選んだ印は文書の寿命の間続く", () => {
+      const { h, tabs } = setup({ forYou: false, following: true });
+      h.runFrames();
+      select(h, tabs, 0);
+      visit(h, "/explore");
+      visit(h, "/home");
+      assert.deepStrictEqual(tabs.map((tab) => tab.clicks), [0, 0]);
+    });
+
+    it("ホームを離れて戻ったとき X が「おすすめ」で描き直したら切り替える", () => {
+      const { h, tabs } = setup({ forYou: false, following: true });
+      h.runFrames();
+      visit(h, "/explore");
+      tabs[0].setAttribute("aria-selected", "true");
+      tabs[1].setAttribute("aria-selected", "false");
+      visit(h, "/home");
+      assert.deepStrictEqual(tabs.map((tab) => tab.clicks), [0, 1]);
+    });
+
+    it("遷移直後に残る前ページの選択済みタブは、利用者の操作と数えない", () => {
+      const h = xEnv();
+      h.setTabs(new FakeTab(false), new FakeTab(true));
+      h.update(on("followingTabDefault"));
+      h.runFrames();
+      const tabs = [new FakeTab(true), new FakeTab(false)];
+      h.setTabs(...tabs);
+      visit(h, "/home");
+      visit(h, "/explore");
+      visit(h, "/home");
+      assert.equal(tabs[1].clicks > 0, true);
+    });
+
     it("neither tab selected (a pinned list is open) does not click", () => {
       const { h, tabs } = setup({ forYou: false, following: false });
       h.runFrames();
@@ -324,6 +380,27 @@ describe("x-cleaner.js", () => {
       assert.equal(h.observers[0].disconnected, false);
     });
   });
+});
+
+describe("x-cleaner.css の投稿内 Grok ボタン", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "content", "x-cleaner.css"), "utf8");
+  const prefix = "html.__cpa-x-grok article ";
+  const selectors = css.replace(/\/\*[\s\S]*?\*\//g, "").split(/[{}]/)
+    .flatMap((chunk) => chunk.split(",")).map((selector) => selector.trim())
+    .filter((selector) => selector.startsWith(prefix))
+    .map((selector) => selector.slice("html.__cpa-x-grok ".length));
+  const hidden = (label, tag = "button") => {
+    const el = tree(tag, { "aria-label": label });
+    tree("article", {}, [el]);
+    return selectors.some((selector) => el.matches(selector));
+  };
+
+  for (const label of ["Grok actions", "Grokのアクション", "Acciones de Grok", "Grok 操作"]) {
+    it(`UI 言語のラベル「${label}」を隠す`, () => assert.equal(hidden(label), true));
+  }
+  for (const label of ["Follow @GrokFan", "@Grok をフォロー", "Unfollow @grok", "More", "grok"]) {
+    it(`別のボタン「${label}」は隠さない`, () => assert.equal(hidden(label), false));
+  }
 });
 
 describe("tiktok-cleaner.js", () => {

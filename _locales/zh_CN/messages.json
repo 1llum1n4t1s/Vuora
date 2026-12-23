@@ -513,7 +513,7 @@
     "message": "扩展版本"
   },
   "eyedropperUnsupported": {
-    "message": "不支持 EyeDropper API。请使用 Chrome 95 或更高版本。"
+    "message": "此浏览器无法从屏幕取色。仍可输入颜色代码。"
   },
   "pickerNoteActive": {
     "message": "吸管已启动——点击屏幕任意位置（按 Esc 取消）"
@@ -822,7 +822,7 @@
     "message": "预估合计（含上次价格）"
   },
   "amazonTotalReferenceNote": {
-    "message": "实际扣款金额可能变动"
+    "message": "实际扣款金额可能变动，且不包含优惠券"
   },
   "amazonTotalLoading": {
     "message": "正在加载合计…"
@@ -1823,6 +1823,7 @@
   "memoPlaceholder": { "message": "在此输入备忘录" },
   "memoSaved": { "message": "已保存" },
   "memoSaving": { "message": "正在保存…" },
+  "memoLoadError": { "message": "无法加载备忘录。选择此输入框即可重试。" },
   "memoSaveError": { "message": "无法保存备忘录。您输入的内容仍保留在此输入框中。" },
   "memoUnreadable": { "message": "无法在此设备上解密已保存的备忘录。为避免被覆盖，已锁定编辑。" },
   "memoTooLarge": { "message": "备忘录过大，未能保存。请缩短内容以符合上限。" },

@@ -53,8 +53,10 @@
   /** @type {Set<string>} 警告済み機能キー */
   const i18nWarned = new Set();
   const I18N_WATCHDOG_SELECTORS = Object.freeze({
-    reels: 'a[href="/reels/"], a[href^="/reels/"], [aria-label="Reels"], [aria-label="リール"]',
-    explore: 'a[href="/explore/"], a[href^="/explore/"], [aria-label="Explore"], [aria-label="発見"]',
+    reels: 'a[href="/reels/"], a[href="/reels"], a[href^="/reels/?"], a[href^="/reels?"], ' +
+      'a[href$="/reels/"][role="link"]:not([href^="/explore/"]), [aria-label="Reels"], [aria-label="リール"]',
+    explore: 'a[href="/explore/"], a[href="/explore"], a[href^="/explore/?"], a[href^="/explore?"], ' +
+      '[aria-label="Explore"], [aria-label="発見"]',
     threads: 'a[href*="threads.net"], a[href*="threads.com"], [aria-label="Threads"], [aria-label="スレッド"]',
   });
 
@@ -735,6 +737,11 @@
     urlGuardTimer = null;
   }
 
+  /** @type {string|null} 直前に判定したパス */
+  let guardedPath = null;
+  /** @type {number|null} このパスでリダイレクトを発行した時刻 */
+  let redirectIssuedAt = null;
+
   function checkUrlRedirect() {
     // zombie guard (/rere レビュー B1-D3 / D-4 横展開 PATTERN SYNC):
     // 通常は dirty sweep / fallback が zombie 検知して stopUrlGuard を呼ぶが、
@@ -749,16 +756,27 @@
     // visibility 復帰時は visibilitychange リスナーで即時再評価する。
     if (document.hidden) return;
     const path = location.pathname;
+    const now = Date.now();
+    if (path !== guardedPath) {
+      // 最初の判定だけ、early が同じ文書で発行済みの遷移を引き継ぐ。パスが変われば解除する。
+      redirectIssuedAt = guardedPath === null
+        ? InstagramCleaner.redirectIssuedTime(readSession(InstagramCleaner.REDIRECT_FLAG_KEY), path, now)
+        : null;
+      guardedPath = path;
+    }
     // ⚠️ MUST SYNC with `src/content/instagram-early.js` の REELS_RE / EXPLORE_RE / STORIES_RE:
     // document_start と document_idle の両経路で同じ URL 判定（InstagramCleaner.redirectFeatureForPath）をする。
     const feature = InstagramCleaner.redirectFeatureForPath(path);
     if (!feature || !f(feature)) return;
     // 「今回だけ開く」で許可された間は、その機能のリダイレクトを行わない（ループ防止）。
-    if (InstagramCleaner.isRedirectAllowed(readSession(InstagramCleaner.REDIRECT_ALLOW_KEY), feature, Date.now())) return;
+    if (InstagramCleaner.isRedirectAllowed(readSession(InstagramCleaner.REDIRECT_ALLOW_KEY), feature, now)) return;
+    // 再発行は進行中の遷移を取り消すため、遅い回線でも着地できるように間隔を空ける。
+    if (redirectIssuedAt !== null && now - redirectIssuedAt < InstagramCleaner.REDIRECT_RETRY_MS) return;
+    redirectIssuedAt = now;
     // 着地後に理由を通知するため、飛ばす直前に機能名と元のパスだけを保存する。
     writeSession(
       InstagramCleaner.REDIRECT_FLAG_KEY,
-      InstagramCleaner.buildRedirectFlag(feature, path, Date.now())
+      InstagramCleaner.buildRedirectFlag(feature, path, now)
     );
     // instagram-early.js (document_start redirect) と同じく `replace` を使う。
     // `assign` だと history に残り、ユーザーが「戻る」ボタンで Reels に戻った瞬間に

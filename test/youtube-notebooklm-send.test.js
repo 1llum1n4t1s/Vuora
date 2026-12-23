@@ -25,6 +25,28 @@ const readyWatch = async () => {
   return env;
 };
 
+describe("ページ側の合成操作", () => {
+  const focusKey = (env, key) => env.fns.panelEl.find((e) => e.dataset.nlmFocusKey === key);
+
+  it("a synthetic click on the button does not open the panel", async () => {
+    const env = await readyWatch();
+    env.fns.btnEl.click({ isTrusted: false });
+    assert.equal(env.fns.panelEl, null);
+  });
+
+  it("synthetic clicks on the create button and a notebook send nothing", async () => {
+    const env = await readyWatch();
+    env.fns.btnEl.click();
+    await env.settle();
+    env.fns.notebooks = [{ id: "n1", name: "n", sources: 1, emoji: "📓" }];
+    env.fns.renderPanelList();
+    focusKey(env, "new").click({ isTrusted: false });
+    focusKey(env, "notebook:n1").click({ isTrusted: false });
+    await env.settle();
+    assert.equal(env.sent(SEND).length, 0);
+  });
+});
+
 describe("send", () => {
   it("before the feature is active", async () => {
     const env = loadNotebookLm();

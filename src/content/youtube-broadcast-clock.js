@@ -241,6 +241,12 @@
 
   function render() {
     if (!overlayEl || !overlayTimeEl || !trackedVideo || !broadcastInfo) return;
+    // 広告中の currentTime は広告のものなので時刻を出さない
+    const player = trackedVideo.closest?.(".html5-video-player");
+    if (player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"))) {
+      if (overlayTimeEl.textContent !== "—") overlayTimeEl.textContent = "—";
+      return;
+    }
     const epoch = BroadcastClock.computeBroadcastEpochMs(broadcastInfo.startMs, trackedVideo.currentTime);
     const text = BroadcastClock.formatTimestamp(epoch);
     // 等幅フォント (Cascadia Mono / Code 等) は全角スペース U+3000 を可視グリフ (点線枠) で

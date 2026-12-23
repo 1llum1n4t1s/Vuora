@@ -387,8 +387,26 @@
     return { layer, refresh: render, destroy };
   }
 
+  /**
+   * 操作チップの位置・大きさの判定に使う動画の枠。回転（video-rotate.js）・ゲーム画面拡大の間は見かけの矩形が
+   * 枠と食い違うため、変形前の配置から求める（90 度回した動画が「小さい動画」と扱われて、元に戻すボタンを
+   * 出せなくなるのを防ぐ）。video-crop.js / video-tools.js / video-adjust-overlay.js が共有する。
+   */
+  function videoBox(video) {
+    const rect = video.getBoundingClientRect();
+    const parent = video.offsetParent;
+    if (!parent || !(video.hasAttribute("data-cpa-game-crop") || window.__cpaVideoRotate?.angle(video))) return rect;
+    const root = parent === document.body && getComputedStyle(parent).position === "static";
+    const base = root ? { left: -window.scrollX, top: -window.scrollY } : parent.getBoundingClientRect();
+    const left = base.left + (root ? 0 : parent.clientLeft - parent.scrollLeft) + video.offsetLeft;
+    const top = base.top + (root ? 0 : parent.clientTop - parent.scrollTop) + video.offsetTop;
+    const width = video.offsetWidth;
+    const height = video.offsetHeight;
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  }
+
   globalThis.__cpaCrop = Object.freeze({
-    MIN_SIZE, MAX_ENTRIES, SNAP_PX, HANDLE_HIT_PX,
+    MIN_SIZE, MAX_ENTRIES, SNAP_PX, HANDLE_HIT_PX, videoBox,
     normalizeRegion, regionFromPoints, normalizeStore, computeView,
     resizeRegion, moveRegion, snapValue, snapMoved, hitTest, createEditor,
   });

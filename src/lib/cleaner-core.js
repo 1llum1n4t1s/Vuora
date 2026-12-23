@@ -28,6 +28,16 @@
   window.__cpaCleanerCoreLoaded = true;
 
   /**
+   * bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため、復帰時に呼び直す。
+   * @param {() => void} restore
+   */
+  function onBfcacheRestore(restore) {
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && chrome?.runtime?.id) restore();
+    });
+  }
+
+  /**
    * master + features 2 キーの設定購読 3 経路をセットアップする。
    * @param {Object} config
    * @param {string} config.masterKey       master トグルの storage key
@@ -42,6 +52,12 @@
     const { masterKey, featuresKey, applyAction, mergeFeatures, onUpdate } = config;
     let masterNotified = false;
     let featuresNotified = false;
+    /** 直近に通知した値（復帰時に変化の無いキーを通知し直さない）。 */
+    const last = {};
+    const notify = (patch) => {
+      Object.assign(last, patch);
+      onUpdate(patch);
+    };
 
     // 経路 1: 初期 storage.get — master / features 両方を通知
     // 選んだ表示言語の読み込みを待ってから適用し、最初の描画から同じ言語で表示する。
@@ -52,9 +68,22 @@
         const patch = {};
         if (!masterNotified) patch.active = stored[masterKey] === true;
         if (!featuresNotified) patch.features = mergeFeatures(stored[featuresKey]);
-        if ("active" in patch || "features" in patch) onUpdate(patch);
+        if ("active" in patch || "features" in patch) notify(patch);
       })
       .catch(() => {});
+
+    onBfcacheRestore(() => {
+      masterNotified = false;
+      featuresNotified = false;
+      chrome.storage.local.get([masterKey, featuresKey]).then((stored) => {
+        const patch = {};
+        const active = stored[masterKey] === true;
+        const features = mergeFeatures(stored[featuresKey]);
+        if (!masterNotified && active !== last.active) patch.active = active;
+        if (!featuresNotified && JSON.stringify(features) !== JSON.stringify(last.features)) patch.features = features;
+        if ("active" in patch || "features" in patch) notify(patch);
+      }).catch(() => {});
+    });
 
     // 経路 2: background からの APPLY_*_CS — enabled / features 両方を通知
     chrome.runtime.onMessage.addListener((request, sender) => {
@@ -63,7 +92,7 @@
       const data = request.data ?? {};
       masterNotified = true;
       featuresNotified = true;
-      onUpdate({
+      notify({
         active: data.enabled === true,
         features: mergeFeatures(data.features),
       });
@@ -81,33 +110,46 @@
         featuresNotified = true;
         patch.features = mergeFeatures(changes[featuresKey].newValue);
       }
-      if ("active" in patch || "features" in patch) onUpdate(patch);
+      if ("active" in patch || "features" in patch) notify(patch);
     });
   }
 
   /** 単一 boolean の直接通知。読み取り失敗時は現在の状態を保持する。 */
   function subscribeBoolean({ masterKey, applyAction, onUpdate }) {
     let notified = false;
+    let last;
+    const notify = (value) => {
+      last = value;
+      onUpdate(value);
+    };
     // 選んだ表示言語の読み込みを待ってから適用し、最初の描画から同じ言語で表示する。
     Promise.resolve(globalThis.Localizer?.ready).catch(() => {})
       .then(() => chrome.storage.local.get(masterKey))
       .then((stored) => {
-        if (!notified) onUpdate(stored[masterKey] === true);
+        if (!notified) notify(stored[masterKey] === true);
       })
       .catch(() => {});
+
+    onBfcacheRestore(() => {
+      notified = false;
+      chrome.storage.local.get(masterKey).then((stored) => {
+        const value = stored[masterKey] === true;
+        if (!notified && value !== last) notify(value);
+      }).catch(() => {});
+    });
 
     chrome.runtime.onMessage.addListener((request, sender) => {
       if (!SenderCheck.isFromBackground(sender)) return;
       if (request?.action !== applyAction) return;
       notified = true;
-      onUpdate(request.data?.enabled === true);
+      notify(request.data?.enabled === true);
     });
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== "local") return;
       if (masterKey in changes) {
         notified = true;
-        onUpdate(changes[masterKey].newValue === true);
+        notify(changes[masterKey].newValue === true);
       }
     });
   }
@@ -120,8 +162,10 @@
   function subscribeStored({ keys, changeKeys = keys, applyAction, onStored }) {
     let inFlight = false;
     let queued = false;
+    /** 直近に適用できた保存値（復帰時に同じなら適用し直さない）。 */
+    let applied;
 
-    async function readSettingsAndApply() {
+    async function readSettingsAndApply(restoring = false) {
       if (!chrome?.runtime?.id) return;
       if (inFlight) {
         queued = true;
@@ -133,7 +177,11 @@
         try { await globalThis.Localizer?.ready; } catch { /* 標準の言語で続ける */ }
         const stored = await chrome.storage.local.get(keys);
         if (!chrome?.runtime?.id) return;
+        const signature = JSON.stringify(stored);
+        if (restoring && signature === applied) return;
+        applied = undefined;
         onStored(stored);
+        applied = signature;
       } catch {
         // 次の storage.onChanged / APPLY で再試行する。
       } finally {
@@ -146,6 +194,7 @@
     }
 
     readSettingsAndApply();
+    onBfcacheRestore(() => { readSettingsAndApply(true); });
     try {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (!chrome?.runtime?.id) return;

@@ -131,6 +131,11 @@
     };
     v.addEventListener("loadedmetadata", reapply, { signal: metaListenerCtrl.signal });
     v.addEventListener("__cpa-game-crop-hold", reapply, { signal: metaListenerCtrl.signal });
+    // 拡大の開始は capture で先に外す。回転（video-rotate.js）が拡大中の transform を当てる前に戻し、
+    // 黒帯除去の値を回転側が「元の値」として退避しないようにする。
+    v.addEventListener("__cpa-game-crop-hold", () => {
+      if (v.hasAttribute("data-cpa-game-crop")) revertVideo(v);
+    }, { capture: true, signal: metaListenerCtrl.signal });
   }
 
   function scanAndApply() {
@@ -152,8 +157,16 @@
     });
   }
 
+  /** 拡張の更新・無効化の後は変更通知が届かず、DOM も変わらないページでは気づけないため、
+   *  補正中だけ利用者の操作とタブの切り替えで context 失効を確かめる（video-rotate.js と PATTERN SYNC）。 */
+  const ORPHAN_PROBES = ["pointermove", "visibilitychange"];
+  function probeOrphan() {
+    if (!chrome.runtime?.id) teardownOrphan();
+  }
+
   function ensureObserver() {
     if (observer) return;
+    for (const type of ORPHAN_PROBES) document.addEventListener(type, probeOrphan, { capture: true, passive: true });
     observer = new MutationObserver((records) => {
       if (!chrome.runtime?.id) {
         teardownOrphan();
@@ -185,6 +198,7 @@
   }
 
   function disconnectObserver() {
+    for (const type of ORPHAN_PROBES) document.removeEventListener(type, probeOrphan, true);
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -289,6 +303,14 @@
     if (e.persisted) return;
     disconnectObserver();
     revertAll();
+  });
+
+  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されない。復帰時に読み直し、
+  // 「通知済み」の印を消してから取得する（取得中に届いた通知はそちらを優先する）。
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    updatedSettings.clear();
+    readSettingsAndApply();
   });
 
   readSettingsAndApply();
