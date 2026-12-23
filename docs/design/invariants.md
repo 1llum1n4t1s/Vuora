@@ -2,7 +2,7 @@
 
 [DESIGN.md](../../DESIGN.md) から分割した詳細です。
 
-1. 12個のマスタートグルは未設定時を含めて OFF とし、カラーピッカー・メモ帳（popup タブとして常時利用可）以外のサイト変更を自動有効化しません。
+1. 12 機能の 15 個のマスタートグルは未設定時を含めて OFF とし、カラーピッカー・メモ帳（popup タブとして常時利用可）以外のサイト変更を自動有効化しません。
 2. `manifest.json` と `manifest.firefox.json` の共通 content scripts は drift テストで一致させ、ブラウザ差は音量処理・Firefox 固有権限・background 定義に限定します。
 3. background の message handler は `SenderCheck` で popup または content script の由来を検証します。
 4. DOM 監視は rAF coalesce と observer の再入防止を行い、extension context 失効時は observer、timer、listener、注入 DOM、inline style、Blob URL を片付けます。
