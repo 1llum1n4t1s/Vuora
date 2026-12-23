@@ -10,6 +10,7 @@
 ## 暫定セキュリティ修正
 
 - css-what は web-ext > addons-linter > cheerio 経由の 6.2.2 に GHSA-4x64-245j-54h4 / GHSA-2xp8-p559-r942 / GHSA-9j36-46c5-8qff があり、cheerio-select 2 系が ^6 のままなので 8.1.0 以降へ override（web-ext lint で互換を確認済み。上流が 8 系へ上がったら撤去）。
+- domutils 3.2.2（GHSA-42h4-gpjh-8xhf など 6 件）と parse5 7.3.0（GHSA-wp8c-jm64-5g84）も同じ cheerio 1.2.0 経由で、cheerio の要求が ^3 / ^7 のままなので 4.1.2 / 8.1.1 以降へ override。domutils 4 は cheerio 系が使う `isTag` などを公開しなくなったため、`patches/domutils@4.1.2.patch` で domhandler から再 export する（`bun run test:dependencies` で検証。cheerio が対応版へ上がったら override とパッチを撤去）。
 - minimatch は 11.0.8 以降、multimatch は named import 対応の 8 系へ override。cross-spawn は 7.1.1 未満（Windows の引数注入）を 7.1.2 以降へ override（eslint が ^7 を要求するので 8 系へは上げない）。
 - semver は web-ext > update-notifier（と package-json、jsonwebtoken）の bun.lock の依存記録が 7.8.5 固定のまま上がらず（実際の要求は ^7.x）、GHSA-rfgr-cjwv-66j6 があるため、7.8.6 以降へ override（override なしで lock が 7.8.6 以上に解決されたら撤去）。
 - ESLint 設定の ESM 経路は @eslint/eslintrc@3.3.7 と @eslint/config-array@0.21.2 の最小 import patch で互換性を保つ。

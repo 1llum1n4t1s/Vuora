@@ -172,6 +172,20 @@ describe("deepmerge", () => {
   }
 });
 
+// cheerio 1.2 系は domutils 4 で外れた isTag などを使う。patches/domutils の再 export が無いと select が例外になる。
+describe("addons-linter cheerio (domutils 4 / parse5 8)", () => {
+  const cheerio = addonsRequire("cheerio");
+
+  it("selects elements and decodes text in HTML", () => {
+    const $ = cheerio.load('<div id="a"><p>1 &amp; 2</p><script src="x.js"></script></div><div><a href="#">l</a></div>');
+    assert.deepStrictEqual([$("script").attr("src"), $("#a p:first-child").text(), $("div:has(a)").length], ["x.js", "1 & 2", 1]);
+  });
+
+  it("selects elements in XML", () => {
+    assert.equal(cheerio.load("<r><i>1</i><i>&lt;</i></r>", { xml: true })("i").eq(1).text(), "<");
+  });
+});
+
 describe("web-ext multimatch (minimatch 11)", () => {
   const multimatchOf = async () => (await importFile(webExtRequire.resolve("multimatch"))).default;
 
