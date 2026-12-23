@@ -21,6 +21,7 @@ const SEAM = `{
   get foreignOriginCache() { return foreignOriginCache; }
 }`;
 const BTN = "__cpa-sfx-block-btn";
+const NOTE = "__cpa-sfx-block-note";
 const CACHE_PREFIX = SearchFixer.FOREIGN_CACHE_PREFIX;
 const NOW = 1_700_000_000_000;
 const WEEK = SearchFixer.FOREIGN_CACHE_TTL_MS;
@@ -191,7 +192,7 @@ describe("applyChannelBlocklist", () => {
     return card;
   };
   const listingDoc = (cards, buttons = []) => fakeDocument({
-    findAll: [[`.${BTN}`, buttons], [/#primary ytd-item-section-renderer ytd-video-renderer, /, cards]],
+    findAll: [[`.${BTN}, .${NOTE}`, buttons], [/#primary ytd-item-section-renderer ytd-video-renderer, /, cards]],
     createElement: () => fakeNode({ dataset: {}, addEventListener() {} }),
   });
 
@@ -324,6 +325,48 @@ describe("onBlockButtonClick", () => {
   it("送信が例外でも、例外にせず理由を警告に残す", async () => {
     const calls = await warned(async () => { throw new Error("boom"); });
     assert.deepEqual(calls.map(([, err]) => err.message), ["boom"]);
+  });
+
+  describe("失敗の表示", () => {
+    /** 失敗した応答のあと、ボタンの隣に入った要素を返す。beforeReply は応答を待つ間に起きた変化。 */
+    const failedClick = async (error, beforeReply = () => {}) => {
+      const log = warnings();
+      const inserted = [];
+      const btn = { dataset: { cpaChannelKey: "@k" }, isConnected: true, nextElementSibling: null, insertAdjacentElement: (where, el) => inserted.push([where, el]) };
+      const chrome = { runtime: { id: "x", sendMessage: async () => { beforeReply({ btn, chrome }); return { ok: false, error }; } } };
+      const env = setup([], { chrome, document: fakeDocument({ createElement: () => fakeNode({ className: "" }) }) });
+      try {
+        await env.fns.onBlockButtonClick({ preventDefault() {}, stopPropagation() {}, currentTarget: btn });
+      } finally {
+        log.restore();
+      }
+      return inserted.map(([where, el]) => [where, el.className, el.attrs.role, el.textContent]);
+    };
+
+    it("上限なら、上限の案内をボタンの直後に出す", async () => {
+      assert.deepEqual(await failedClick("channel-limit"), [["afterend", NOTE, "alert", "sfBlockChannelLimit"]]);
+    });
+
+    it("それ以外の失敗なら、やり直しの案内を出す", async () => {
+      assert.deepEqual(await failedClick("storage-failed"), [["afterend", NOTE, "alert", "sfBlockChannelFailed"]]);
+    });
+
+    it("カードが別のチャンネルに使い回されたら、出ていた案内を消す", () => {
+      const env = setup([], {});
+      const note = fakeNode({ classes: [NOTE] });
+      const btn = fakeNode({ dataset: { cpaChannelKey: "@k" }, nextElementSibling: note });
+      const channelName = fakeNode({ parentElement: fakeNode({ find: [[`:scope > .${BTN}`, btn]] }) });
+      env.fns.ensureBlockButton({ key: "@k", name: "K", channelName });
+      assert.equal(note.removed, false);
+      env.fns.ensureBlockButton({ key: "@other", name: "O", channelName });
+      assert.equal(note.removed, true);
+    });
+
+    for (const [name, change] of [
+      ["ボタンが外れた", ({ btn }) => { btn.isConnected = false; }],
+      ["別のチャンネルに使い回された", ({ btn }) => { btn.dataset.cpaChannelKey = "@other"; }],
+      ["拡張機能が失効した", ({ chrome }) => { chrome.runtime.id = undefined; }],
+    ]) it(`待つ間に${name}ら出さない`, async () => assert.deepEqual(await failedClick("channel-limit", change), []));
   });
 
   it("成功した応答では警告を残さない", async () => {

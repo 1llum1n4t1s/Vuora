@@ -159,7 +159,7 @@ describe("collectUrls", () => {
     const env = loadNotebookLm();
     const card = (id, hidden) => ({
       getAttribute: () => `/watch?v=${id}`,
-      closest: (selector) => (selector === "ytd-search, ytd-browse" ? { hasAttribute: (name) => hidden && name === "hidden" } : null),
+      closest: (selector) => (selector.split(", ").includes("ytd-browse") ? { hasAttribute: (name) => hidden && name === "hidden" } : null),
     });
     env.cards = [card(idOf(1), true), card(idOf(2), false)];
     assert.deepEqual(env.fns.collectUrls("channel"), [urlOf(idOf(2))]);

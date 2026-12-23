@@ -461,11 +461,11 @@ const SearchFixer = Object.freeze({
   },
 
   /**
-   * YouTube の SPA 遷移で hidden のまま残る、別ページの要素（ytd-search / ytd-browse）の配下かどうか。
+   * YouTube の SPA 遷移で hidden のまま残る、別ページの要素（検索・一覧・視聴・ショート）の配下かどうか。
    * 見るのはページ要素の hidden だけ（カード自身の hidden は検索絞り込みで付く）。ページ要素が無ければ false。
    */
   isInHiddenPage(el) {
-    return el?.closest?.("ytd-search, ytd-browse")?.hasAttribute("hidden") === true;
+    return el?.closest?.("ytd-search, ytd-browse, ytd-watch-flexy, ytd-shorts")?.hasAttribute("hidden") === true;
   },
 
   /** leftnav 注入に使える YouTube チャンネル URLだけを返す。 */

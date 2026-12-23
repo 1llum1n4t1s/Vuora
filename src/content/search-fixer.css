@@ -689,6 +689,12 @@ ytd-channel-renderer:hover .__cpa-sfx-block-btn,
 .__cpa-sfx-block-btn:focus-visible {
   opacity: 1;
 }
+.__cpa-sfx-block-note {
+  margin-left: 6px;
+  color: var(--yt-spec-text-primary, #0f0f0f);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .__cpa-sfx-block-btn:hover {
   background: rgba(128, 128, 128, 0.25);
 }

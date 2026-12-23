@@ -622,6 +622,11 @@ describe("isVolumeBoosterActive", () => {
     assert.equal(await active(h), true);
   });
 
+  it("no answer is not taken as nothing boosted", async () => {
+    const h = await load({ runtimeSend: () => undefined });
+    assert.equal(await active(h), true);
+  });
+
   it("a document that is being created but does not exist yet", async () => {
     const h = await load({ runtimeSend: offscreenFake().runtimeSend });
     h.run('offscreenState = "CREATING"');
@@ -715,6 +720,7 @@ describe("ensureOffscreenDocument", () => {
     const gate = deferred();
     let h;
     h = await loadBackground({
+      runtimeSend: offscreenFake().runtimeSend,
       getContexts: () => (h && h.calls.closeDocument > 0 ? [] : EXISTING_CONTEXT),
       closeDocument: () => gate.promise,
     });
@@ -883,6 +889,56 @@ describe("boosted tabs restored after a service worker restart", () => {
     assert.deepStrictEqual(sentTabs(h), [[7, false, null]]);
   });
 
+  it("a context list that failed at the start is asked for again (dependency failure)", async () => {
+    let failures = 1;
+    const fake = offscreenFake({ 7: 150, 8: 150 });
+    const h = await loadBackground({
+      data: volumeSettings(), runtimeSend: fake.runtimeSend,
+      getContexts: () => {
+        if (failures-- > 0) throw new Error("not ready");
+        return EXISTING_CONTEXT;
+      },
+    });
+    await muteChange(h);
+    assert.deepStrictEqual(sentTabs(h).sort(), [[7, true, null], [8, true, null]]);
+  });
+
+  for (const [name, reply] of [["throws", () => { throw new Error("no receiver"); }], ["gets no answer", () => undefined]]) {
+    it(`a gain check that ${name} is retried on the next demand (dependency failure)`, async () => {
+      let failures = 1;
+      const h = await restarted({ [O.ACTION_VOLUME_GET_GAIN]: () => (failures-- > 0 ? reply() : { gain: 150 }) });
+      await activate(h, 7);
+      await activate(h, 7);
+      assert.deepStrictEqual(sentTabs(h), [[7, false, null]]);
+      assert.deepStrictEqual(h.run("[...boostedTabIds].sort()"), h.run("[7, 8]"));
+    });
+  }
+
+  it("a tab whose check fails does not hold back the other tabs, and is retried", async () => {
+    let failures = 1;
+    const h = await restarted({ [O.ACTION_VOLUME_GET_GAIN]: async (message) => {
+      if (message.tabId === 8 && failures-- > 0) throw new Error("no receiver");
+      await new Promise(setImmediate);
+      return { gain: 150 };
+    } });
+    await muteChange(h);
+    await settle();
+    assert.deepStrictEqual(sentTabs(h), [[7, true, null]]);
+    await activate(h, 8);
+    await settle();
+    assert.deepStrictEqual(sentTabs(h), [[7, true, null], [8, true, null]]);
+  });
+
+  it("a demand while the document is still being created is retried later", async () => {
+    const h = await restarted();
+    h.run('offscreenState = "CREATING"');
+    await activate(h, 7);
+    assert.deepStrictEqual(sentTabs(h), []);
+    h.run('offscreenState = "OPEN"');
+    await activate(h, 7);
+    assert.deepStrictEqual(sentTabs(h), [[7, false, null]]);
+  });
+
   it("a tab whose stream was already released is not restored", async () => {
     const h = await restarted({ [O.ACTION_VOLUME_QUERY_ACTIVE]: () => ({ activeCount: 3, tabIds: [7, 8, 9] }) });
     delete h.fake.gains[8];
@@ -980,10 +1036,41 @@ describe("storage.onChanged for the volume booster", () => {
     assert.equal(sentOf(h, O.ACTION_VOLUME_RELEASE_ALL).length, 1);
   });
 
+  for (const [name, reply] of [["throws", () => { throw new Error("no receiver"); }], ["gets no answer", () => undefined]]) {
+    it(`a release that ${name} is sent once more while the document exists (dependency failure)`, async () => {
+      const h = await load({ runtimeSend: offscreenFake({ 7: 150 }, { [O.ACTION_VOLUME_RELEASE_ALL]: reply }).runtimeSend });
+      h.changed({ [K.VOLUME_BOOSTER_ENABLED]: { oldValue: true, newValue: false } });
+      await settle();
+      assert.equal(sentOf(h, O.ACTION_VOLUME_RELEASE_ALL).length, 2);
+    });
+  }
+
+  it("a restore that runs while the release is sent again leaves no tab behind", async () => {
+    let h;
+    let first = true;
+    const fake = offscreenFake({ 7: 150 }, { [O.ACTION_VOLUME_RELEASE_ALL]: async () => {
+      if (first) {
+        first = false;
+        h.listeners.tabsOnActivated.forEach((listener) => listener({ tabId: 7, windowId: 3 }));
+        await settle();
+        throw new Error("no receiver");
+      }
+      delete fake.gains[7];
+      return { ok: true };
+    } });
+    h = await load({ data: volumeSettings(), runtimeSend: fake.runtimeSend });
+    h.changed({ [K.VOLUME_BOOSTER_ENABLED]: { oldValue: true, newValue: false } });
+    await settle();
+    await settle();
+    assert.equal(sentOf(h, O.ACTION_VOLUME_RELEASE_ALL).length, 2);
+    assert.equal(h.run("boostedTabIds.size"), 0);
+  });
+
   it("a release that cannot reach the offscreen document is ignored", async () => {
     const h = await loadBackground({ runtimeSend: () => { throw new Error("no receiver"); } });
     h.changed({ [K.VOLUME_BOOSTER_ENABLED]: { oldValue: true, newValue: false } });
     await settle();
+    assert.equal(sentOf(h, O.ACTION_VOLUME_RELEASE_ALL).length, 1);
     assert.deepStrictEqual(h.pendingTimers(IDLE), []);
   });
 

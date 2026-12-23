@@ -181,8 +181,10 @@ describe("onMessage", () => {
       const full = Array.from({ length: 500 }, (_, i) => ({ key: `@ch${i}`, name: `Ch ${i}` }));
       const h = await loadBackground(stored(full));
       const result = await h.send(request("add", "@extra"), senders.content());
-      assert.deepStrictEqual(result, succeeded({ channels: full }));
+      assert.deepStrictEqual(result, failed("channel-limit", true));
       assert.deepStrictEqual(h.data[K.SEARCH_FIXER_BLOCKED_CHANNELS], full);
+      // 登録済みのチャンネルなら、上限でも成功のまま。
+      assert.deepStrictEqual(await h.send(request("add", "@ch0"), senders.content()), succeeded({ channels: full }));
     });
 
     it("the same add sent twice lists the channel once", async () => {

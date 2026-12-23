@@ -307,6 +307,60 @@ describe("x-cleaner.js", () => {
       assert.equal(tabs[1].clicks > 0, true);
     });
 
+    it("URL だけ先に変わって残る前ページのタブは押さず、描き直された「フォロー中」を押す", () => {
+      const h = xEnv({ pathname: "/explore" });
+      const stale = [new FakeTab(true), new FakeTab(false)];
+      h.setTabs(...stale);
+      h.update(on("followingTabDefault"));
+      h.runFrames();
+      visit(h, "/home");
+      assert.equal(stale[1].clicks, 0);
+      const tabs = [new FakeTab(true), new FakeTab(false)];
+      h.setTabs(...tabs);
+      h.observers[0].callback();
+      h.runFrames();
+      assert.deepStrictEqual([stale[1].clicks, tabs[1].clicks], [0, 1]);
+    });
+
+    for (const pathname of ["/compose/post", "/intent/post"]) {
+      it(`${pathname} を直接開いて閉じたら、背後にあったホームのタブを待たずに押す`, () => {
+        const { h, tabs } = setup({ pathname });
+        h.runFrames();
+        visit(h, "/home");
+        assert.equal(tabs[1].clicks, 1);
+      });
+    }
+
+    it("記事の一覧（/compose/articles）のタブは、別ページのタブとして押さない", () => {
+      const { h, tabs } = setup({ pathname: "/compose/articles" });
+      h.runFrames();
+      visit(h, "/home");
+      assert.equal(tabs[1].clicks, 0);
+    });
+
+    it("ホームを離れた直後に残るホームのタブは、別ページのタブと数えない", () => {
+      const { h, tabs } = setup();
+      h.runFrames();
+      visit(h, "/explore");
+      visit(h, "/home");
+      assert.equal(tabs[1].clicks, 2);
+    });
+
+    it("X が前ページのタブ要素をホームでも使い回したら、待ってから押す", (t) => {
+      let now = 1000;
+      t.mock.method(Date, "now", () => now);
+      const h = xEnv({ pathname: "/explore" });
+      const tabs = [new FakeTab(true), new FakeTab(false)];
+      h.setTabs(...tabs);
+      h.update(on("followingTabDefault"));
+      h.runFrames();
+      visit(h, "/home");
+      assert.equal(h.pendingTimeouts().includes(3000), true);
+      now += 3000;
+      h.runTimeouts();
+      assert.equal(tabs[1].clicks, 1);
+    });
+
     it("neither tab selected (a pinned list is open) does not click", () => {
       const { h, tabs } = setup({ forYou: false, following: false });
       h.runFrames();

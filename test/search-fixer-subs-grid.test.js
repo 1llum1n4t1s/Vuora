@@ -221,9 +221,9 @@ describe("ensureSubsGridToolbar", () => {
     assert.deepEqual(section.children, [fns.subsGridState.toolbar]);
   });
 
-  it("a section list left in a hidden search page is not used", () => {
+  for (const page of ["ytd-search", "ytd-watch-flexy"]) it(`a section list left in a hidden ${page} is not used`, () => {
     const { fns, document } = setup();
-    const search = new FakeElement("ytd-search");
+    const search = new FakeElement(page);
     search.setAttribute("hidden", "");
     const stale = new FakeElement("ytd-section-list-renderer");
     search.append(stale);

@@ -236,9 +236,11 @@
     let success = false;
     let showLens = null;
     try {
-      // 画面内のレンズは、撮影の間だけ隠して描画を待つ（拡大画像にレンズ自身が写り込むのを防ぐ）。
-      if (isLensOnScreen()) {
-        showLens = hideLens();
+      // 撮影の間だけレンズを隠す（拡大画像にレンズ自身が写り込むのを防ぐ）。起動直後は画面外にあるが、
+      // 撮影中のマウス移動で画面内へ入るので同じく隠す。描画待ちは、いま画面内に見えているときだけ要る。
+      const wasOnScreen = isLensOnScreen();
+      showLens = hideLens();
+      if (wasOnScreen) {
         await waitForPaint();
         if (!isActive || mySeq !== captureSeq) return false;
       }
@@ -432,7 +434,7 @@
   /**
    * ルーペを有効化する。
    *
-   * 1. DOM 構築 + リスナー登録（初回 capture 前にレンズを出して「読み込み中」表示）
+   * 1. DOM 構築 + リスナー登録（レンズは初回 capture の応答後に見せる。失敗時は「読み込み中」表示になる）
    * 2. background に capture 要求 → DataURL → Blob URL → applyBackgroundImage
    *
    * @param {number} zoom 倍率（validateZoom で正規化済の値を想定）

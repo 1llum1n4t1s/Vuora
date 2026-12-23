@@ -291,11 +291,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       const stored = await chrome.storage.local.get(key);
       let channels = SearchFixer.normalizeBlockedChannels(stored[key]);
       if (request.operation === "remove") channels = channels.filter((item) => item.key !== entry.key);
-      else if (!channels.some((item) => item.key === entry.key) && channels.length < SearchFixer.BLOCKED_CHANNELS_MAX) channels.push(entry);
+      else if (!channels.some((item) => item.key === entry.key)) {
+        if (channels.length >= SearchFixer.BLOCKED_CHANNELS_MAX) throw new Error("channel-limit");
+        channels.push(entry);
+      }
       await chrome.storage.local.set({ [key]: channels });
       return channels;
     }).then((channels) => sendResponse({ ok: true, channels }))
-      .catch(() => sendResponse({ ok: false, error: "storage-failed" }));
+      .catch((error) => sendResponse({ ok: false, error: error?.message === "channel-limit" ? "channel-limit" : "storage-failed" }));
     return true;
   } else if (request.action === "SAVE_NOTEBOOK_ACCOUNT") {
     if (!isFromYouTubeContentScript(sender, true)) { sendResponse({ ok: false, error: "sender-rejected" }); return false; }
@@ -1035,15 +1038,30 @@ async function releaseAllVolumeBoosterTabsDirect() {
   // /rere B2-002 修正: SW 再起動直後 hydrate IIFE 未完了 → offscreenState='CLOSED' のまま
   // この関数に到達する race window があった。hydrate 完了を待ってから判定する
   // ことで offscreen 残存 AudioContext のリークを防ぐ。
-  await offscreenHydratePromise.catch(() => {});
+  await hydrateOffscreenState().catch(() => {});
   // boostedTabIds は SW 再起動後に部分集合になり得るため、個別 release の対象一覧には使わない。
   // offscreen の RELEASE_ALL を正として、既知・未知を問わず全 state と初期化中 state を解放する。
   boostedTabIds.clear();
-  try {
+  const release = async () => {
     const res = await chrome.runtime.sendMessage({
       target: Offscreen.TARGET,
       action: Offscreen.ACTION_VOLUME_RELEASE_ALL,
     });
+    if (!res) throw new Error("no-response");
+    return res;
+  };
+  try {
+    const res = await release().catch(async (err) => {
+      // offscreen が残っているのに届かなかったときだけ、1 回送り直す（OFF にした音量が残るのを防ぐ）。
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: ["OFFSCREEN_DOCUMENT"],
+        documentUrls: [chrome.runtime.getURL(Offscreen.PATH)],
+      });
+      if (contexts.length === 0) throw err;
+      return release();
+    });
+    // 送り直しの間に走った復元が、解放前のタブを足していることがある。
+    boostedTabIds.clear();
     // hydrate の getContexts だけが一時失敗していた場合も、応答があれば実体は OPEN と確定する。
     if (res?.ok && offscreenState === "CLOSED") offscreenState = "OPEN";
   } catch {
@@ -1573,22 +1591,28 @@ function scheduleOffscreenClose() {
 // SW 再起動直後に `storage.onChanged` で master OFF を検知する → `releaseAllVolumeBoosterTabs`
 // が走るが、hydrate 完了前なら `offscreenState === "CLOSED"` のまま fallback 経路に入らず
 // offscreen に残存 AudioContext がリークする経路があった。
-const offscreenHydratePromise = (async () => {
-  try {
+// 確認に失敗した場合は次の呼び出しで確かめ直す。失敗を「offscreen なし」と扱うと、残っているブースト中タブへ
+// 設定変更・ミュート・全解放が届かなくなる。
+let offscreenHydratePromise = null;
+function hydrateOffscreenState() {
+  offscreenHydratePromise ??= (async () => {
     const url = chrome.runtime.getURL(Offscreen.PATH);
     const contexts = await chrome.runtime.getContexts({
       contextTypes: ["OFFSCREEN_DOCUMENT"],
       documentUrls: [url],
     });
-    if (contexts.length > 0) {
+    // 確認中に作成・終了が始まっていれば、その処理が決めた状態を優先する。
+    if (contexts.length > 0 && offscreenState === "CLOSED") {
       offscreenState = "OPEN";
       scheduleOffscreenClose();
     }
-  } catch {
-    // 起動直後の getContexts 失敗は無視。次に setVolumeBoosterGain 等が呼ばれた時点で
-    // ensureOffscreenDocument が状態を再評価する。
-  }
-})();
+  })().catch((err) => {
+    offscreenHydratePromise = null;
+    throw err;
+  });
+  return offscreenHydratePromise;
+}
+hydrateOffscreenState().catch(() => { /* 次に必要になった時点で確かめ直す */ });
 
 // SW が再起動すると boostedTabIds は空になるが、offscreen には AudioContext が残る。自動反映（タブ切替・設定変更）の
 // 前に一度だけ offscreen の一覧から復元する。応答はそのまま使わず、タブごとの操作キュー内で現在の state を確かめ、
@@ -1596,21 +1620,33 @@ const offscreenHydratePromise = (async () => {
 let volumeRestorePromise = null;
 function restoreBoostedVolumeTabs() {
   volumeRestorePromise ??= (async () => {
-    await offscreenHydratePromise;
-    if (offscreenState !== "OPEN") return;
+    await hydrateOffscreenState();
+    if (offscreenState === "CLOSED") return;
+    // 作成・終了の途中では残っているタブを確かめられないので、次の自動反映でやり直す。
+    if (offscreenState !== "OPEN") throw new Error(`offscreen-${offscreenState}`);
     const generation = volumeReleaseGeneration;
     const res = await chrome.runtime.sendMessage({
       target: Offscreen.TARGET,
       action: Offscreen.ACTION_VOLUME_QUERY_ACTIVE,
     });
-    const tabIds = (res?.tabIds ?? []).filter((id) => Number.isInteger(id) && id > 0);
-    await Promise.all(tabIds.map((tabId) => enqueueVolumeTabOperation(tabId, async () => {
-      const current = await getVolumeBoosterGainDirect(tabId);
+    if (!Array.isArray(res?.tabIds)) throw new Error("no-response");
+    const tabIds = res.tabIds.filter((id) => Number.isInteger(id) && id > 0);
+    // 1 つのタブの失敗で、ほかのタブの復元を待たずに終わらせない。
+    const results = await Promise.allSettled(tabIds.map((tabId) => enqueueVolumeTabOperation(tabId, async () => {
+      // 通信の失敗を「解放済み」と取り違えないよう、例外と無応答はそのまま失敗にする。
+      const current = await chrome.runtime.sendMessage({
+        target: Offscreen.TARGET,
+        action: Offscreen.ACTION_VOLUME_GET_GAIN,
+        tabId,
+      });
+      if (!current) throw new Error("no-response");
       if (Number.isFinite(current.gain) && !removedVolumeBoosterTabIds.has(tabId) &&
           generation === volumeReleaseGeneration) {
         boostedTabIds.add(tabId);
       }
     })));
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
   })().catch((err) => {
     // 次の自動反映でやり直す。
     volumeRestorePromise = null;
@@ -1652,7 +1688,9 @@ async function isVolumeBoosterActive() {
       target: Offscreen.TARGET,
       action: Offscreen.ACTION_VOLUME_QUERY_ACTIVE,
     });
-    return Number(res?.activeCount ?? 0) > 0;
+    // 無応答は「ブーストなし」と区別し、下の通信失敗と同じく active 扱いにする。
+    if (!res) return true;
+    return Number(res.activeCount ?? 0) > 0;
   } catch {
     // 通信失敗時は safe side で active 扱い（offscreen 健在だが SW 再起動直後など）。
     // false を返すとブースト中タブが残っているのに offscreen を close してしまうリスクあり。

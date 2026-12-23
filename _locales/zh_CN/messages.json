@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "在搜索结果中隐藏此频道"
   },
+  "sfBlockChannelLimit": {
+    "message": "屏蔽列表已满。请在扩展程序弹出窗口中取消屏蔽不再需要的频道。"
+  },
+  "sfBlockChannelFailed": {
+    "message": "无法屏蔽此频道。请重试。"
+  },
   "sfShowCommentsButton": {
     "message": "显示评论"
   },

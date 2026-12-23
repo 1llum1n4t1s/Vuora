@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "在搜尋結果中隱藏此頻道"
   },
+  "sfBlockChannelLimit": {
+    "message": "封鎖清單已滿。請在擴充功能彈出視窗中解除封鎖不再需要的頻道。"
+  },
+  "sfBlockChannelFailed": {
+    "message": "無法封鎖此頻道。請再試一次。"
+  },
   "sfShowCommentsButton": {
     "message": "顯示留言"
   },

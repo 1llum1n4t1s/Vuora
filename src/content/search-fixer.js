@@ -1004,9 +1004,11 @@
    * 注入済みボタンを全撤去する（onSettingsChanged の master OFF / ページ離脱経路からも呼ばれる）。
    */
   const BLOCK_BTN_CLASS = "__cpa-sfx-block-btn";
+  const BLOCK_NOTE_CLASS = "__cpa-sfx-block-note";
+  const BLOCK_NOTE_MS = 8000;
 
   function removeAllBlockButtons() {
-    document.querySelectorAll(`.${BLOCK_BTN_CLASS}`).forEach((el) => el.remove());
+    document.querySelectorAll(`.${BLOCK_BTN_CLASS}, .${BLOCK_NOTE_CLASS}`).forEach((el) => el.remove());
   }
 
   /**
@@ -1058,8 +1060,26 @@
       btn.addEventListener("click", onBlockButtonClick);
       info.channelName.insertAdjacentElement("afterend", btn);
     }
+    // カードが別のチャンネルに使い回されたら、前のチャンネルの失敗表示を残さない。
+    if (btn.dataset.cpaChannelKey !== info.key) removeBlockNote(btn);
     btn.dataset.cpaChannelKey = info.key;
     btn.dataset.cpaChannelName = info.name;
+  }
+
+  function removeBlockNote(btn) {
+    const note = btn.nextElementSibling;
+    if (note?.classList.contains(BLOCK_NOTE_CLASS)) note.remove();
+  }
+
+  /** ブロックできなかった理由を、押したボタンの隣に少しの間だけ出す。 */
+  function showBlockNote(btn, message) {
+    removeBlockNote(btn);
+    const note = document.createElement("span");
+    note.className = BLOCK_NOTE_CLASS;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    btn.insertAdjacentElement("afterend", note);
+    setTimeout(() => note.remove(), BLOCK_NOTE_MS);
   }
 
   /** 登録ボタン click: 追記を background の共通キューへ送り、他の更新と直列化する。 */
@@ -1071,6 +1091,7 @@
     const key = btn?.dataset?.cpaChannelKey;
     const name = btn?.dataset?.cpaChannelName || key;
     if (!key) return;
+    removeBlockNote(btn);
     try {
       const result = await chrome.runtime.sendMessage({
         action: "UPDATE_BLOCKED_CHANNELS", operation: "add", key, name,
@@ -1080,6 +1101,11 @@
     } catch (err) {
       // popup 側 (removeBlockedChannel の logStorageError) と同様、書き込み失敗の手がかりを console に残す
       console.warn("[WebViewingAssist] チャンネルブロックリストの保存に失敗:", err);
+      // 待つ間に機能 OFF・カードの使い回し・拡張の更新があれば、別のチャンネルの隣に出さない。
+      if (!chrome.runtime?.id || !btn.isConnected || btn.dataset.cpaChannelKey !== key) return;
+      showBlockNote(btn, err?.message === "channel-limit"
+        ? chrome.i18n.getMessage("sfBlockChannelLimit") || "The block list is full. Unblock channels you no longer need in the extension popup."
+        : chrome.i18n.getMessage("sfBlockChannelFailed") || "Couldn't block this channel. Try again.");
     }
   }
 

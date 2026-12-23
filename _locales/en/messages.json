@@ -420,6 +420,8 @@
   "feat_sf_channelBlocklist_label": { "message": "Channel blocklist" },
   "feat_sf_channelBlocklist_desc": { "message": "Remove videos from blocked channels across all of YouTube — search results, home, subscriptions, trending, and more (an extended version of Home's official \"Don't recommend channel\"). Register with the 🚫 button next to a channel name in search results; unblock from the list below." },
   "sfBlockChannelBtnTitle": { "message": "Hide this channel from search results" },
+  "sfBlockChannelLimit": { "message": "The block list is full. Unblock channels you no longer need in the extension popup." },
+  "sfBlockChannelFailed": { "message": "Couldn't block this channel. Try again." },
   "sfShowCommentsButton": { "message": "Show comments" },
   "sfHideCommentsButton": { "message": "Hide comments" },
   "sfBlockedChannelsTitle": { "message": "Blocked channels" },

@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "Masquer cette chaîne dans les résultats de recherche"
   },
+  "sfBlockChannelLimit": {
+    "message": "La liste de blocage est pleine. Débloquez les chaînes inutiles dans la fenêtre de l'extension."
+  },
+  "sfBlockChannelFailed": {
+    "message": "Impossible de bloquer cette chaîne. Réessayez."
+  },
   "sfShowCommentsButton": {
     "message": "Afficher les commentaires"
   },

@@ -536,6 +536,17 @@ describe("再撮影にレンズ自身を写さない", () => {
     assert.deepStrictEqual([atConversion, visibility(h)], [["", ""], ["", ""]]);
   });
 
+  it("初回は画面外でも隠して送り、応答したら戻す", async () => {
+    const h = await loadLoupe();
+    assert.deepStrictEqual([visibility(h), h.captures.length], [["hidden", "important"], 1]);
+    h.documentListeners.get("mousemove")({ clientX: 500, clientY: 400 });
+    h.runFrames();
+    assert.deepStrictEqual(visibility(h), ["hidden", "important"]);
+    h.respond(0, okCapture());
+    await settle();
+    assert.deepStrictEqual(visibility(h), ["", ""]);
+  });
+
   it("描画の通知が来なくても、上限の時間で送る", async () => {
     const h = await recapturing();
     assert.deepStrictEqual([...h.timers.values()].map((timer) => timer.ms), [100]);

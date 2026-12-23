@@ -36,6 +36,16 @@
   let tabSwitchDone = false;
   /** @type {Element | null} 今のホーム表示で選択を確認した「フォロー中」タブ。遷移直後に残る前ページのタブと区別するため要素で持つ */
   let followingSeen = null;
+  /** ホーム以外で見たタブ。URL が /home に変わった直後は前のページのタブが残るので、ホームのタブと区別する */
+  const otherPageTabs = new WeakSet();
+  /** ホームで確認したタブ（離れた直後に残っていても、他のページのタブとして数えない） */
+  const homeTabs = new WeakSet();
+  /** パスが変わったことに気づいた時刻 */
+  let pathChangedAt = 0;
+  /** @type {number | null} 前のページのタブが残ったままのときの再確認用 */
+  let staleTabTimer = null;
+  /** 前のページのタブと同じ要素を、ホームのタブとして扱うまでの時間（X が要素を使い回した場合の備え） */
+  const STALE_TAB_WAIT_MS = 3000;
   /** 利用者が「おすすめ」に戻したか。文書の寿命の間は切り替えない */
   let userChoseForYou = false;
   /** @type {MutationObserver | null} タブ描画待ちの observer（followingTabDefault ON のときだけ張る） */
@@ -108,6 +118,10 @@
       clearTimeout(scanTimer);
       scanTimer = null;
     }
+    if (staleTabTimer !== null) {
+      clearTimeout(staleTabTimer);
+      staleTabTimer = null;
+    }
     try { observer?.disconnect(); } catch { /* 切断済みなら無視 */ }
     observer = null;
     // 監視していない間の選択変更は追えないので、確認済みの状態は持ち越さない。
@@ -157,13 +171,35 @@
       tabSwitchPath = path;
       tabSwitchDone = false;
       followingSeen = null;
+      pathChangedAt = Date.now();
     }
-    if (userChoseForYou || !XCleaner.isHomePath(path)) return;
+    if (userChoseForYou) return;
 
     const tabs = document.querySelectorAll('[role="tablist"] [role="tab"]');
+    if (!XCleaner.isHomePath(path)) {
+      // 投稿画面（/compose/…）は背後の画面に重なる。直接開くと背後がホームなので、別ページのタブとして数えない。
+      // /compose/articles は自分のタブを持つ独立したページなので含めない。
+      if (/^\/(?:compose|intent)\/(?:post|tweet)(?:\/|$)/.test(path)) return;
+      for (const tab of tabs) if (!homeTabs.has(tab)) otherPageTabs.add(tab);
+      return;
+    }
     const forYou = tabs[XCleaner.TAB_INDEX.FOR_YOU];
     const following = tabs[XCleaner.TAB_INDEX.FOLLOWING];
     if (!forYou || !following) return;  // まだ描画されていない → 次の走査に任せる
+    if (otherPageTabs.has(following)) {
+      // 前のページのタブがまだ残っている。押さずに、描き直しを待つ。
+      const rest = STALE_TAB_WAIT_MS - (Date.now() - pathChangedAt);
+      if (rest > 0) {
+        staleTabTimer ??= setTimeout(() => {
+          staleTabTimer = null;
+          switchToFollowingTab();
+        }, rest);
+        return;
+      }
+      otherPageTabs.delete(following);
+    }
+    homeTabs.add(forYou);
+    homeTabs.add(following);
 
     // すでに「フォロー中」なら何もしない（X は最後に見たタブを覚えているのでこの分岐が普通）
     if (following.getAttribute("aria-selected") === "true") {

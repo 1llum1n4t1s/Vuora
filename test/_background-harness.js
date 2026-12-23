@@ -178,7 +178,8 @@ const loadBackground = async (options = {}) => {
   for (const file of SOURCE_FILES) compile(file).runInContext(context);
   compile("background/background.js").runInContext(context);
   await vm.runInContext("Localizer.ready", context).catch(() => {});
-  await vm.runInContext("offscreenHydratePromise", context);
+  // 起動時の確認が失敗した場合、本体は次に必要になったときにやり直す。
+  await vm.runInContext("offscreenHydratePromise", context)?.catch(() => {});
   await settle();
   // 起動時の他の書込み・ログ・送信は対象外。以降に起きたものだけを観測する。
   writes.length = 0; removals.length = 0; warnings.length = 0;

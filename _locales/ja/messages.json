@@ -419,6 +419,8 @@
   "feat_sf_channelBlocklist_label": { "message": "チャンネルブロックリスト" },
   "feat_sf_channelBlocklist_desc": { "message": "登録したチャンネルの動画を検索結果・ホーム・登録チャンネル・急上昇など YouTube 全体から除去（ホームの公式「このチャンネルは表示しない」の拡張版）。登録は検索結果のチャンネル名横に表示される 🚫 ボタンから、解除は下の一覧から行う" },
   "sfBlockChannelBtnTitle": { "message": "このチャンネルを検索結果に表示しない" },
+  "sfBlockChannelLimit": { "message": "ブロックの登録数が上限に達しています。拡張機能の画面で、不要なチャンネルのブロックを解除してください。" },
+  "sfBlockChannelFailed": { "message": "ブロックできませんでした。もう一度お試しください。" },
   "sfShowCommentsButton": { "message": "コメントを表示" },
   "sfHideCommentsButton": { "message": "コメントを非表示" },
   "sfBlockedChannelsTitle": { "message": "除外中のチャンネル" },

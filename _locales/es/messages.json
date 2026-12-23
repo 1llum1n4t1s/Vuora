@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "Ocultar este canal de los resultados de búsqueda"
   },
+  "sfBlockChannelLimit": {
+    "message": "La lista de bloqueo está llena. Desbloquee en la ventana de la extensión los canales que ya no necesite."
+  },
+  "sfBlockChannelFailed": {
+    "message": "No se pudo bloquear el canal. Inténtelo de nuevo."
+  },
   "sfShowCommentsButton": {
     "message": "Mostrar comentarios"
   },

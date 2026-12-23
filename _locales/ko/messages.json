@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "검색 결과에서 이 채널 숨기기"
   },
+  "sfBlockChannelLimit": {
+    "message": "차단 목록이 가득 찼습니다. 확장 프로그램 팝업에서 필요 없는 채널의 차단을 해제하세요."
+  },
+  "sfBlockChannelFailed": {
+    "message": "채널을 차단하지 못했습니다. 다시 시도하세요."
+  },
   "sfShowCommentsButton": {
     "message": "댓글 표시"
   },

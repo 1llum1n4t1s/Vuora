@@ -16,7 +16,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(setIm
 
 class FakeElement {
   constructor() {
-    this.style = {};
+    this.style = { setProperty() {}, removeProperty() {}, getPropertyValue: () => "", getPropertyPriority: () => "" };
     this.children = [];
     this.id = "";
     this.removed = false;

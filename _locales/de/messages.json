@@ -960,6 +960,12 @@
   "sfBlockChannelBtnTitle": {
     "message": "Diesen Kanal in Suchergebnissen ausblenden"
   },
+  "sfBlockChannelLimit": {
+    "message": "Die Sperrliste ist voll. Entsperren Sie im Popup der Erweiterung nicht mehr benötigte Kanäle."
+  },
+  "sfBlockChannelFailed": {
+    "message": "Der Kanal konnte nicht gesperrt werden. Versuchen Sie es erneut."
+  },
   "sfShowCommentsButton": {
     "message": "Kommentare anzeigen"
   },

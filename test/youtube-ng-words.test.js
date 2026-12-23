@@ -133,6 +133,18 @@ describe("一覧と終了画面のカード", () => {
     }
   });
 
+  it("チャンネルページの「メンバー限定」のバッジだけの行は、2 行目と数えない", () => {
+    const h = setup();
+    h.location.pathname = "/@name/videos";
+    const date = element();
+    date.textContent = "5 日前";
+    const badge = element({ "yt-badge-view-model": "メンバー限定" });
+    const { card, unit } = addCard(h, 0, { title: "配信" }, true);
+    card.keyed.set("yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow", [date, badge]);
+    h.apply(["日前"]);
+    assert.equal(unit.classList.contains(HIDDEN), false);
+  });
+
   it("再生リストパネルの再生中の項目は隠さない", () => {
     const h = setup();
     const playing = addCard(h, 3, { title: "apex", channel: "再生中" });

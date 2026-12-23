@@ -27,6 +27,7 @@
   const ENDED_RESCAN_MS = [0, 300, 1000];
 
   const LOCKUP_ROW = "yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow";
+  const LOCKUP_ROW_TEXT = ".ytContentMetadataViewModelMetadataText";
   const LOCKUP_CHANNEL_LINK = 'a[href^="/@"], a[href^="/channel/"]';
 
   const CHANNEL_PAGE_RE = /^\/(?:@|channel\/|c\/|user\/)/;
@@ -34,9 +35,11 @@
   /**
    * 共通 lockup のチャンネル名。1 行目のリンク、無ければ 1 行目の文字列（コラボや関連動画）。
    * チャンネルページのリンクの無い 1 行だけのカードは、行が再生回数と日付なのでチャンネル名なしにする。
+   * 「メンバー限定」などのバッジだけの行は数えない（実機: 1 行目が「5 日前」、2 行目がバッジ）。
    */
   function readLockupChannel(card) {
-    const rows = card.querySelectorAll(LOCKUP_ROW);
+    const rows = [...card.querySelectorAll(LOCKUP_ROW)].filter((row) =>
+      !row.querySelector("yt-badge-view-model") || row.querySelector(LOCKUP_ROW_TEXT));
     const row = rows[0];
     if (!row) return "";
     const link = row.querySelector(LOCKUP_CHANNEL_LINK);
