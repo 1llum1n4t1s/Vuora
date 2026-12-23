@@ -332,7 +332,7 @@ describe("restoreSettingUi", () => {
     ["amazonRankingJumpEnabled", "$amazonRankingJumpToggle"], ["amazonMerchantInfoEnabled", "$amazonMerchantInfoToggle"],
     ["instagramCleanerEnabled", "$instagramCleanerToggle"], ["tiktokCleanerEnabled", "$tiktokCleanerToggle"],
     ["xCleanerEnabled", "$xCleanerToggle"], ["videoGammaEnabled", "$videoGammaToggle"],
-    ["videoFillEnabled", "$videoFillToggle"], ["videoCropEnabled", "$videoCropToggle"], ["videoToolsEnabled", "$videoToolsToggle"], ["loupeEnabled", "$loupeToggle"],
+    ["videoFillEnabled", "$videoFillToggle"], ["videoCropEnabled", "$videoCropToggle"], ["videoToolsEnabled", "$videoToolsToggle"], ["videoRotateEnabled", "$videoRotateToggle"], ["loupeEnabled", "$loupeToggle"],
   ];
   const FEATURE_KEYS = [
     ["searchFixerFeatures", "featureInputs", G.SearchFixer], ["instagramCleanerFeatures", "igFeatureInputs", G.InstagramCleaner],
@@ -340,7 +340,7 @@ describe("restoreSettingUi", () => {
   ];
   const REFRESHES = ["updateCleanerCountBadge", "updateCleanerDimState", "updateIgCleanerCountBadge",
     "updateIgCleanerDimState", "updateTtCleanerCountBadge", "updateTtCleanerDimState", "updateXCleanerCountBadge",
-    "updateXCleanerDimState", "updateVideoGammaRowVisibility", "updateVideoFillRowVisibility", "updateLoupeRowVisibility",
+    "updateXCleanerDimState", "updateVideoFillRowVisibility", "updateLoupeRowVisibility",
     "refreshCategoryStatus"];
 
   const setup = () => {
@@ -348,13 +348,12 @@ describe("restoreSettingUi", () => {
     const elements = new Map();
     const element = (id, props = {}) => { const el = { checked: false, value: "", disabled: false, ...props }; elements.set(id, el); return el; };
     const globals = {
-      WikipediaReader: G.WikipediaReader, VideoGamma: G.VideoGamma, VideoFill: G.VideoFill, SearchFixer: G.SearchFixer,
+      WikipediaReader: G.WikipediaReader, VideoFill: G.VideoFill, SearchFixer: G.SearchFixer,
       InstagramCleaner: G.InstagramCleaner, TikTokCleaner: G.TikTokCleaner, XCleaner: G.XCleaner,
       document: { getElementById: (id) => elements.get(id) ?? null },
       wikipediaAppearanceSetters: new Map(), videoFillMode: "zoom",
-      updateVideoGammaLabel: (value) => calls.push(["updateVideoGammaLabel", value]),
       updateVideoFillModeSegment: (value) => calls.push(["updateVideoFillModeSegment", value]),
-      $gridItemsSelect: { value: "" }, $videoGammaSlider: { value: "" }, $videoFillTargetSelect: { value: "" },
+      $gridItemsSelect: { value: "" }, $videoFillTargetSelect: { value: "" },
     };
     for (const [, name] of MASTERS) globals[name] = { checked: true };
     for (const [, name] of FEATURE_KEYS) globals[name] = new Map();
@@ -502,23 +501,6 @@ describe("restoreSettingUi", () => {
       context.restoreSettingUi("searchFixerGridItems", 99, null);
 
       assert.equal(context.$gridItemsSelect.value, "0");
-    });
-
-    it("videoGammaValue moves the slider and label", () => {
-      const { context, calls } = setup();
-
-      context.restoreSettingUi("videoGammaValue", 1, null);
-
-      assert.equal(context.$videoGammaSlider.value, "100");
-      assert.deepEqual(calls.filter(([name]) => name === "updateVideoGammaLabel"), [["updateVideoGammaLabel", 1]]);
-    });
-
-    it("videoGammaValue out of range is clamped", () => {
-      const { context, calls } = setup();
-
-      context.restoreSettingUi("videoGammaValue", 999, null);
-
-      assert.deepEqual(calls.filter(([name]) => name === "updateVideoGammaLabel"), [["updateVideoGammaLabel", 3]]);
     });
 
     it("videoFillMode is stored and the segment follows", () => {

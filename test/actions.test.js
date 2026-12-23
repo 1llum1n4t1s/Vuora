@@ -1319,7 +1319,7 @@ describe("SettingsSchema", () => {
 
   for (const field of [
     "searchFixerEnabled", "amazonDeliveryTotalEnabled", "amazonRankingJumpEnabled", "amazonMerchantInfoEnabled",
-    "instagramCleanerEnabled", "tiktokCleanerEnabled", "videoGammaEnabled", "videoFillEnabled", "videoCropEnabled", "videoToolsEnabled", "loupeEnabled",
+    "instagramCleanerEnabled", "tiktokCleanerEnabled", "videoGammaEnabled", "videoFillEnabled", "videoCropEnabled", "videoToolsEnabled", "videoRotateEnabled", "loupeEnabled",
   ]) {
     it(`has ${field}`, () => {
       assert.equal(fields.has(field), true);
@@ -1376,8 +1376,11 @@ describe("popup.js storage.local.get list (F-OPS-2)", () => {
     assert.notEqual(mainGet, "");
   });
 
-  it("includes every SettingsSchema storageKey", () => {
-    const missing = G.SettingsSchema.filter((entry) => nameOf.has(entry.storageKey) && !referenced.has(nameOf.get(entry.storageKey)))
+  // ガンマ値は popup に入力欄がなく、動画上のオーバーレイだけが変える（popup は触れた項目だけを送るので、既定値で上書きしない）。
+  const overlayOnly = new Set([G.StorageKeys.VIDEO_GAMMA_VALUE]);
+
+  it("includes every SettingsSchema storageKey the popup can change", () => {
+    const missing = G.SettingsSchema.filter((entry) => !overlayOnly.has(entry.storageKey) && nameOf.has(entry.storageKey) && !referenced.has(nameOf.get(entry.storageKey)))
       .map((entry) => `StorageKeys.${nameOf.get(entry.storageKey)} (${entry.field})`);
     assert.deepStrictEqual(missing, []);
   });

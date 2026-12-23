@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { VideoRotate, Actions } = require("./_load-actions");
+const { VideoRotate, Actions, StorageKeys } = require("./_load-actions");
 
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-rotate.js"), "utf8"));
 
@@ -26,21 +26,27 @@ const makeVideo = ({ width = 1280, height = 720, playing = true, inline = {} } =
       setProperty: (k, v, p) => values.set(k, [v, p]), removeProperty: (k) => values.delete(k) } };
 };
 
-const fixture = (videos) => {
+const fixture = (videos, { enabled = true } = {}) => {
   let message;
+  let changed;
   const events = {};
-  const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => { message = fn; } } } };
+  const chrome = { runtime: { id: "extension", onMessage: { addListener: (fn) => { message = fn; } } },
+    storage: { local: { get: () => new Promise(() => {}) }, onChanged: { addListener: (fn) => { changed = fn; } } } };
   const document = { getElementsByTagName: () => videos };
   const win = { innerWidth: 1280, innerHeight: 720, addEventListener: (name, fn) => { events[name] = fn; } };
   const context = vm.createContext({ window: win,
-    document, chrome, VideoRotate, Actions,
+    document, chrome, VideoRotate, Actions, StorageKeys,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
   script.runInContext(context);
+  const send = (data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_ROTATE_CS) => message({ action, data }, sender);
+  if (enabled) send({ enabled: true });
   return {
-    send(op, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_ROTATE_CS) { message({ action, data: { op } }, sender); },
+    send,
+    change(newValue) { changed({ [StorageKeys.VIDEO_ROTATE_ENABLED]: { newValue } }, "local"); },
     pagehide(persisted = false) { events.pagehide({ persisted }); },
-    // YouTube のオーバーレイのチップ（youtube-rotate-chip.js）が呼ぶ、同じ isolated world の公開口。
-    api: win.__cpaVideoRotate,
+    // 操作チップ（video-adjust-core.js）が呼ぶ、同じ isolated world の公開口。
+    rotate: (op, video) => win.__cpaVideoRotate.rotate(op, video),
+    angle: (video) => win.__cpaVideoRotate.angle(video),
   };
 };
 
@@ -49,97 +55,114 @@ const styleOf = (video) => ({ rotate: video.values.get("rotate"), scale: video.v
 describe("動画の回転（video-rotate.js）", () => {
   it("再生中の動画を右へ回すと、rotate と枠に収める scale を inline !important で当てる", () => {
     const video = makeVideo();
-    fixture([video]).send("right");
+    fixture([video]).rotate("right");
     assert.deepStrictEqual(styleOf(video), { rotate: ["90deg", "important"], scale: ["0.5625", "important"] });
   });
 
   it("180 度は scale を当てない", () => {
     const video = makeVideo();
     const f = fixture([video]);
-    f.send("right");
-    f.send("right");
+    f.rotate("right");
+    f.rotate("right");
     assert.deepStrictEqual(styleOf(video), { rotate: ["180deg", "important"], scale: undefined });
   });
 
   it("左へ回すと 270 度になる", () => {
     const video = makeVideo();
-    fixture([video]).send("left");
+    fixture([video]).rotate("left");
     assert.equal(video.values.get("rotate")[0], "270deg");
   });
 
   it("4 回右へ回すと元の inline 値（無ければプロパティごと）へ戻る", () => {
     const video = makeVideo({ inline: { rotate: "5deg" } });
     const f = fixture([video]);
-    for (let i = 0; i < 4; i++) f.send("right");
+    for (let i = 0; i < 4; i++) f.rotate("right");
     assert.deepStrictEqual(styleOf(video), { rotate: ["5deg", "important"], scale: undefined });
   });
 
   it("reset で元に戻す", () => {
     const video = makeVideo();
     const f = fixture([video]);
-    f.send("right");
-    f.send("reset");
+    f.rotate("right");
+    f.rotate("reset");
     assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: undefined });
   });
 
   it("別の機能が scale を上書きしていたら、元へ戻すときにその値を残す", () => {
     const video = makeVideo();
     const f = fixture([video]);
-    f.send("right");
+    f.rotate("right");
     video.values.set("scale", ["2", "important"]);
-    f.send("reset");
+    f.rotate("reset");
     assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: ["2", "important"] });
   });
 
   it("再生中の動画があれば、停止中の動画には触れない", () => {
     const playing = makeVideo();
     const paused = makeVideo({ playing: false });
-    fixture([paused, playing]).send("right");
+    fixture([paused, playing]).rotate("right");
     assert.deepStrictEqual([playing.values.has("rotate"), paused.values.has("rotate")], [true, false]);
   });
 
   it("再生中の動画が無いときは、表示領域の 25% 以上ある最大の動画を回す", () => {
     const large = makeVideo({ playing: false });
     const small = makeVideo({ playing: false, width: 320, height: 180 });
-    fixture([small, large]).send("right");
+    fixture([small, large]).rotate("right");
     assert.deepStrictEqual([large.values.has("rotate"), small.values.has("rotate")], [true, false]);
   });
 
   it("小さな停止中の動画だけなら何もしない", () => {
     const small = makeVideo({ playing: false, width: 320, height: 180 });
-    fixture([small]).send("right");
+    fixture([small]).rotate("right");
     assert.equal(small.values.has("rotate"), false);
   });
 
-  it("background 以外の送信元と別のアクションは無視する", () => {
+  it("設定が OFF の間は回さない", () => {
     const video = makeVideo();
-    const f = fixture([video]);
-    f.send("right", { fromBackground: false });
-    f.send("right", { fromBackground: true }, "other");
+    fixture([video], { enabled: false }).rotate("right");
     assert.equal(video.values.has("rotate"), false);
   });
 
-  it("公開口（チップ用）からも回せ、未知の操作は無視する", () => {
+  it("保存した設定の変更で有効になり、OFF にすると元に戻す", () => {
     const video = makeVideo();
-    const f = fixture([video]);
-    f.api.rotate("up");
+    const f = fixture([video], { enabled: false });
+    f.change(true);
+    f.rotate("right");
+    assert.deepStrictEqual([video.values.get("rotate")[0], f.angle(video)], ["90deg", 90]);
+    f.change(false);
+    assert.deepStrictEqual([video.values.has("rotate"), f.angle(video)], [false, 0]);
+  });
+
+  it("background 以外の送信元・別のアクション・真偽値でない値では有効にしない", () => {
+    const video = makeVideo();
+    const f = fixture([video], { enabled: false });
+    f.send({ enabled: true }, { fromBackground: false });
+    f.send({ enabled: true }, { fromBackground: true }, "other");
+    f.send({ enabled: "true" });
+    f.rotate("right");
     assert.equal(video.values.has("rotate"), false);
-    f.api.rotate("right");
-    assert.equal(video.values.get("rotate")[0], "90deg");
-    f.api.rotate("reset");
-    assert.equal(video.values.has("rotate"), false);
+  });
+
+  it("動画を指定すると、再生中かどうかに関係なくその動画だけを回し、戻す", () => {
+    const playing = makeVideo();
+    const paused = makeVideo({ playing: false });
+    const f = fixture([playing, paused]);
+    f.rotate("right", paused);
+    f.rotate("right", playing);
+    f.rotate("reset", paused);
+    assert.deepStrictEqual([playing.values.has("rotate"), paused.values.has("rotate")], [true, false]);
   });
 
   it("未知の操作は無視する", () => {
     const video = makeVideo();
-    fixture([video]).send("up");
+    fixture([video]).rotate("up");
     assert.equal(video.values.has("rotate"), false);
   });
 
   it("ページ破棄の遷移で元へ戻し、bfcache 凍結では触れない", () => {
     const video = makeVideo();
     const f = fixture([video]);
-    f.send("right");
+    f.rotate("right");
     f.pagehide(true);
     assert.equal(video.values.has("rotate"), true);
     f.pagehide(false);
@@ -149,7 +172,7 @@ describe("動画の回転（video-rotate.js）", () => {
   describe("ゲーム画面拡大との重なり", () => {
     it("拡大が始まると回転を外し、終わると当て直す", () => {
       const video = makeVideo();
-      fixture([video]).send("right");
+      fixture([video]).rotate("right");
       video.hold(true);
       assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: undefined });
       video.hold(false);
@@ -160,7 +183,7 @@ describe("動画の回転（video-rotate.js）", () => {
       const video = makeVideo();
       const f = fixture([video]);
       video.hold(true);
-      f.send("right");
+      f.rotate("right");
       assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: undefined });
       video.hold(false);
       assert.deepStrictEqual(styleOf(video), { rotate: ["90deg", "important"], scale: ["0.5625", "important"] });
@@ -172,7 +195,7 @@ describe("動画の回転（video-rotate.js）", () => {
       video.values.set("scale", ["2", "important"]);
       video.values.set("clip-path", ["inset(0px 640px 360px 0px)", "important"]);
       video.hold(true);
-      f.send("right");
+      f.rotate("right");
       assert.deepStrictEqual(video.values.get("transform"),
         ["translate(320px, 180px) rotate(90deg) scale(0.5625) translate(-320px, -180px)", "important"]);
       assert.equal(video.values.get("rotate"), undefined);
@@ -187,7 +210,7 @@ describe("動画の回転（video-rotate.js）", () => {
       const video = makeVideo();
       const f = fixture([video]);
       video.hold(true);
-      f.send("right");
+      f.rotate("right");
       assert.equal(video.values.has("transform"), false);
     });
 
@@ -196,10 +219,10 @@ describe("動画の回転（video-rotate.js）", () => {
       const f = fixture([video]);
       video.hold(true);
       video.values.set("scale", ["2", "important"]);
-      f.send("right");
+      f.rotate("right");
       video.values.delete("scale");
       video.hold(false);
-      f.send("reset");
+      f.rotate("reset");
       assert.deepStrictEqual(styleOf(video), { rotate: undefined, scale: undefined });
     });
   });

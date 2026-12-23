@@ -186,7 +186,7 @@
     "message": "Gamma vidéo"
   },
   "videoGammaMasterDesc": {
-    "message": "Applique une correction gamma aux vidéos de la page. Éclaircit les vidéos sombres et adoucit celles qui sont trop lumineuses."
+    "message": "Affiche un curseur gamma sur les vidéos (1.0 = aucune correction ; permet d’éclaircir ou d’assombrir). La valeur est commune à tous les onglets et la désactivation supprime la correction."
   },
   "videoGammaSubLabel": {
     "message": "Valeur gamma"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "Remettre à 1.0"
   },
-  "videoGammaResetAria": {
-    "message": "Remettre le gamma à 1.0"
-  },
   "videoRotateName": {
     "message": "Faire pivoter la vidéo"
   },
   "videoRotateDesc": {
-    "message": "Fait pivoter la vidéo en cours de lecture par pas de 90°. Fonctionne aussi hors de YouTube. Un rechargement de la page rétablit l'orientation d'origine."
+    "message": "Affiche sur les vidéos des boutons pour les faire pivoter de 90° à gauche ou à droite et les rétablir. Recharger la page ou désactiver cette option rétablit la vidéo."
   },
   "videoRotateLeft": {
     "message": "Gauche 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "Vitesse et PiP"
+  },
+  "applyOkVideoRotate": {
+    "message": "Rotation de la vidéo"
   },
   "applyOkLoupe": {
     "message": "Loupe"
@@ -1403,7 +1403,7 @@
     "message": "Contrôle de la latence des directs"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "Choisissez comment rattraper un direct et quelles informations afficher."
+    "message": "Affiche sur le lecteur les informations du direct et le rattrapage du retard. Réglez les détails avec le bouton des paramètres sur la vidéo."
   },
   "feat_sf_playbackQuality_label": {
     "message": "Sélecteur de qualité"
@@ -1421,7 +1421,7 @@
     "message": "Sélecteur de volume du lecteur"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "Ajoute un sélecteur de volume du lecteur et personnalise les commandes de volume natives."
+    "message": "Affiche un sélecteur de volume sur le lecteur. Masquez les commandes natives avec le bouton des paramètres sur la vidéo."
   },
   "ypcWatchSettings": {
     "message": "Réglages de la page vidéo"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "Masquer l’icône de volume native"
-  },
-  "yp_latencyNote": {
-    "message": "Les informations peuvent s’afficher même avec l’ajustement automatique de la vitesse désactivé. L’ajustement de la vitesse ne s’applique que pendant la lecture d’un direct."
-  },
-  "yp_buttonNote": {
-    "message": "Change la qualité, le volume et la vitesse de lecture depuis une rangée de sélecteurs en incrustation. Les vitesses vont de 0,25x à 2x. Attribuez des raccourcis dans les paramètres des extensions de votre navigateur."
   },
   "ypcQuality": {
     "message": "Qualité"

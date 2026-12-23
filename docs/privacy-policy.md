@@ -49,6 +49,7 @@
 - **`videoFillTarget`**（文字列）: 動画の黒帯除去の目標モニター縦横比プリセット id。
 - **`videoCropEnabled`**（真偽値）: YouTube 以外の動画のゲーム画面拡大のマスタートグル。デフォルト OFF。
 - **`videoToolsEnabled`**（真偽値）: YouTube 以外の動画の再生速度・ピクチャー・イン・ピクチャー（PiP）ボタンのマスタートグル。デフォルト OFF。再生速度は保存しません。
+- **`videoRotateEnabled`**（真偽値）: 動画上に回転ボタンを表示するマスタートグル。デフォルト OFF。回転の角度は保存しません。
 - **`colorPickerHistory`**（配列・最大 20 件）: カラーピッカーで採取した色の履歴。各要素は `{ hex, ts }` の形式で、`hex` は `#RRGGBB`、`ts` は採取時刻のタイムスタンプ。
 - **`colorPickerDefaultFormat`**（文字列・`"hex"` / `"rgb"` / `"hsl"` のいずれか）: カラーピッカーで採取した色のクリップボード既定形式。
 - **`colorPickerHexHash`**（真偽値・デフォルト true）: HEX 形式でコピーする際に先頭の `#` を含めるかどうか。

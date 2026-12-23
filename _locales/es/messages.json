@@ -186,7 +186,7 @@
     "message": "Gamma de video"
   },
   "videoGammaMasterDesc": {
-    "message": "Aplica corrección gamma a los videos de la página. Aclara los videos oscuros y suaviza los demasiado brillantes."
+    "message": "Muestra un control deslizante de gamma sobre los vídeos (1.0 = sin corrección; permite aclarar u oscurecer). El valor se comparte entre todas las pestañas y al desactivarlo se quita la corrección."
   },
   "videoGammaSubLabel": {
     "message": "Valor gamma"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "Restablecer a 1.0"
   },
-  "videoGammaResetAria": {
-    "message": "Restablecer gamma a 1.0"
-  },
   "videoRotateName": {
     "message": "Girar vídeo"
   },
   "videoRotateDesc": {
-    "message": "Gira el vídeo en reproducción de 90° en 90°. También funciona fuera de YouTube. Al recargar la página vuelve a su estado original."
+    "message": "Muestra sobre los vídeos botones para girarlos 90° a la izquierda o a la derecha y restablecerlos. Al recargar la página o desactivar esta opción, el vídeo vuelve a su estado original."
   },
   "videoRotateLeft": {
     "message": "Izquierda 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "Velocidad y PiP"
+  },
+  "applyOkVideoRotate": {
+    "message": "Girar vídeo"
   },
   "applyOkLoupe": {
     "message": "Lupa"
@@ -1403,7 +1403,7 @@
     "message": "Control de latencia en vivo"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "Elija cómo ponerse al día con un directo y qué información mostrar."
+    "message": "Muestra en el reproductor información del directo y el ajuste para ponerse al día. Cambie los detalles con el botón de ajustes sobre el vídeo."
   },
   "feat_sf_playbackQuality_label": {
     "message": "Selector de calidad"
@@ -1421,7 +1421,7 @@
     "message": "Selector de volumen del reproductor"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "Añade un selector de volumen del reproductor y personaliza los controles de volumen nativos."
+    "message": "Muestra un selector de volumen en el reproductor. Los controles nativos se ocultan con el botón de ajustes sobre el vídeo."
   },
   "ypcWatchSettings": {
     "message": "Ajustes de la página de video"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "Ocultar el icono de volumen nativo"
-  },
-  "yp_latencyNote": {
-    "message": "La información puede mostrarse con el ajuste automático de velocidad desactivado. El ajuste de velocidad solo se aplica durante la reproducción en vivo."
-  },
-  "yp_buttonNote": {
-    "message": "Cambie la calidad, el volumen y la velocidad de reproducción con selectores superpuestos en una sola fila. Las velocidades van de 0,25x a 2x. Asigne atajos en los ajustes de extensiones de su navegador."
   },
   "ypcQuality": {
     "message": "Calidad"

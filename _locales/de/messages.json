@@ -186,7 +186,7 @@
     "message": "Videogamma"
   },
   "videoGammaMasterDesc": {
-    "message": "Gammakorrektur auf alle Videos der Seite anwenden. Hellt dunkle Videos auf und dämpft zu helle."
+    "message": "Zeigt auf Videos einen Gamma-Regler an (1.0 = keine Korrektur; heller oder dunkler einstellbar). Der Wert gilt für alle Tabs; beim Ausschalten wird die Korrektur entfernt."
   },
   "videoGammaSubLabel": {
     "message": "Gammawert"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "Auf 1.0 zurücksetzen"
   },
-  "videoGammaResetAria": {
-    "message": "Gamma auf 1.0 zurücksetzen"
-  },
   "videoRotateName": {
     "message": "Video drehen"
   },
   "videoRotateDesc": {
-    "message": "Dreht das laufende Video in 90°-Schritten. Funktioniert auch außerhalb von YouTube. Nach dem Neuladen der Seite ist wieder die ursprüngliche Ausrichtung da."
+    "message": "Zeigt auf Videos Tasten zum Drehen um 90° nach links oder rechts und zum Zurücksetzen an. Neuladen der Seite oder Ausschalten stellt das Video wieder her."
   },
   "videoRotateLeft": {
     "message": "Links 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "Tempo & PiP"
+  },
+  "applyOkVideoRotate": {
+    "message": "Video drehen"
   },
   "applyOkLoupe": {
     "message": "Lupe"
@@ -1403,7 +1403,7 @@
     "message": "Live-Latenzsteuerung"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "Festlegen, wie zum Livestream aufgeholt wird und welche Informationen angezeigt werden."
+    "message": "Zeigt im Player Live-Informationen und die Aufholfunktion an. Details lassen sich über die Einstellungstaste auf dem Video ändern."
   },
   "feat_sf_playbackQuality_label": {
     "message": "Qualitätsauswahl"
@@ -1421,7 +1421,7 @@
     "message": "Lautstärkeauswahl des Players"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "Eine Lautstärkeauswahl für den Player hinzufügen und die nativen Lautstärkeregler anpassen."
+    "message": "Zeigt im Player eine Lautstärkeauswahl an. Die nativen Regler lassen sich über die Einstellungstaste auf dem Video ausblenden."
   },
   "ypcWatchSettings": {
     "message": "Einstellungen der Videoseite"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "Natives Lautstärkesymbol ausblenden"
-  },
-  "yp_latencyNote": {
-    "message": "Informationen lassen sich auch ohne automatische Geschwindigkeitsanpassung anzeigen. Die Geschwindigkeitsanpassung gilt nur während der Live-Wiedergabe."
-  },
-  "yp_buttonNote": {
-    "message": "Qualität, Lautstärke und Wiedergabegeschwindigkeit in einer Reihe von Overlay-Auswahlen ändern. Geschwindigkeiten reichen von 0,25x bis 2x. Tastenkürzel in den Erweiterungseinstellungen des Browsers zuweisen."
   },
   "ypcQuality": {
     "message": "Qualität"

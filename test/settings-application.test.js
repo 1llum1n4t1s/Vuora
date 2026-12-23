@@ -676,8 +676,8 @@ describe("popup controls", () => {
     ["$amazonRankingJumpToggle", "amazonRankingJumpEnabled"], ["$amazonMerchantInfoToggle", "amazonMerchantInfoEnabled"],
     ["$instagramCleanerToggle", "instagramCleanerEnabled"], ["$tiktokCleanerToggle", "tiktokCleanerEnabled"],
     ["$xCleanerToggle", "xCleanerEnabled"], ["$videoGammaToggle", "videoGammaEnabled"],
-    ["$videoFillToggle", "videoFillEnabled"], ["$videoCropToggle", "videoCropEnabled"], ["$videoToolsToggle", "videoToolsEnabled"], ["$loupeToggle", "loupeEnabled"],
-    ["$videoGammaSlider", "videoGammaValue"], ["$videoFillTargetSelect", "videoFillTarget"],
+    ["$videoFillToggle", "videoFillEnabled"], ["$videoCropToggle", "videoCropEnabled"], ["$videoToolsToggle", "videoToolsEnabled"], ["$videoRotateToggle", "videoRotateEnabled"], ["$loupeToggle", "loupeEnabled"],
+    ["$videoFillTargetSelect", "videoFillTarget"],
     ["$gridItemsSelect", "searchFixerGridItems"],
   ];
 
@@ -693,11 +693,11 @@ describe("popup controls", () => {
     // apply は関数宣言なので acorn で切り出す。change 登録は文なので、下の indexOf の切り出しで同じ文脈へ流し込む。
     const context = loadPopupFunctions(["apply"], {
       StorageKeys: K, Actions: G.Actions, SearchFixer: G.SearchFixer,
-      VideoGamma: G.VideoGamma, VideoFill: G.VideoFill,
+      VideoFill: G.VideoFill,
       stored: { [K.SETTINGS_SYNC_APPLIED]: "opened-at" }, applySeq: 0, applyErrorSeq: 0,
       settingOperations: new Map(), settingNotifications: new Map(), pendingSettingsOperations: new Set(),
       chrome: { runtime: { async sendMessage(message) { sent.push(copy(message)); return { ok: true }; } } },
-      currentVideoGammaValue: () => 1.2, videoFillMode: "stretch",
+      videoFillMode: "stretch",
       setTimeout() {}, buildOkMessage() {}, showStatus() {},
     });
     const bindingStart = source.indexOf('  $searchFixerToggle.addEventListener("change"');

@@ -36,6 +36,7 @@ const expectedDefinitions = (entry) => {
   if (entry.js.includes("src/content/video-gamma.js")) return [core, "src/lib/actions-video.js"];
   if (entry.js.includes("src/content/loupe.js")) return [core, "src/lib/actions-loupe.js"];
   if (entry.js.includes(volumeConsumer)) return [core, "src/lib/actions-volume.js", "src/lib/audio-pipeline.js"];
+  if (entry.js.includes("src/content/video-adjust-core.js")) return [core, "src/lib/actions-video.js", "src/lib/actions.js"];
   return [core, "src/lib/actions.js"];
 };
 const expectedGlobals = (entry) => {

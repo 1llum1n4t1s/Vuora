@@ -850,20 +850,6 @@ body {
 
 /* スライダー中央位置マーカー。行全体ではなく、スライダーを直接包む行の疑似要素に付ける
  * （行全体の中央・下端だと、ボタンや他の行を含むときにスライダーの中央と合わない）。 */
-.slider-mark-row {
-  position: relative;
-}
-.slider-mark-row::after {
-  content: "";
-  position: absolute;
-  /* つまみ（24px）の幅はスライダーの両端で打ち消し合う。 */
-  left: calc(12px + (100% - 24px) * 0.5);
-  bottom: 0;
-  width: 1px;
-  height: 6px;
-  background: var(--rule-strong);
-  pointer-events: none;
-}
 .volume-slider-row {
   position: relative;
 }
@@ -941,33 +927,6 @@ body {
   background: var(--warn);
   border-color: var(--warn);
   color: var(--bg-card);
-}
-
-/* 動画の回転。スイッチを持たない操作の行なので、.toggle-row（マスタートグルの数え方に使う）は流用せず、
- * 同じ面・同じ余白で並べる。ボタンは 2 行目へ回して、説明文の幅を取らない。 */
-.rotate-row {
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  align-items: start;
-  gap: 12px;
-  background: var(--bg-card);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-  margin-bottom: 8px;
-}
-
-.rotate-actions {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.rotate-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* 通知の置き場。Undo 帯と #statusMsg を縦に並べて下端に貼り付ける（帯の高さが変わっても重ならない）。
@@ -2489,8 +2448,6 @@ kagayoi-support-footer {
 .feature-row:has(input:disabled):hover { background: transparent; }
 /* 無効行の文字色は、マスター OFF 時と同じ規則（.cleaner-disabled 付近）で扱う。透かしは使わない。 */
 .fr-dep-note { color: var(--ink); }
-.player-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
-.player-settings-row select { width: 100px; background: var(--bg); color: inherit; border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 4px; }
 
 /* Wikipedia の外観設定を文字・レイアウト・表示にまとめる。 */
 .wikipedia-options { border: 1px solid transparent; border-radius: var(--radius-md); padding: 0; margin: 12px 0 0; min-width: 0; }
@@ -2569,7 +2526,6 @@ kagayoi-support-footer {
   .range:disabled::-moz-range-thumb, .eq-slider:disabled::-moz-range-thumb { background-color: GrayText; }
   .range:focus-visible, .eq-slider:focus-visible,
   .wikipedia-option input[type="range"]:focus-visible { outline-color: CanvasText; }
-  .slider-mark-row::after { forced-color-adjust: none; background: CanvasText; }
 
   .switch-track::before { background: CanvasText; }
   .switch input:checked + .switch-track { background: Highlight; border-color: Highlight; }

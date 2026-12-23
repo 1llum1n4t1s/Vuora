@@ -20,7 +20,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 | 📷 **Instagram cleaner** | Hide Reels / Explore / Stories tray / Threads promotion etc. + video seek bar + image download (**12 sub-features**) |
 | 🎵 **TikTok cleaner** | Hide comments / suggested accounts + image download (**3 sub-features**) |
 | 🔊 **Volume Booster** | Amplify tab audio 0–300%. Distortion guard / night mode / wall-thump guard (bass cut) / mute + **10-band graphic equalizer (with presets)** |
-| 🎞️ **Video Gamma** | Adjust `<video>` brightness via slider (center 1.0 = no correction, left for darker, right for brighter) |
+| 🎞️ **Video Gamma** | Adjust `<video>` brightness with a slider shown on the video (center 1.0 = no correction, left for darker, right for brighter) |
 | 🖥️ **Remove video black bars** | Removes letterbox/pillarbox bars on ultrawide screens (zoom or stretch mode) |
 | 🔍 **Loupe** | Cursor-following circular magnifier — perfect for pausing a video and inspecting fine details |
 | 📖 **Wikipedia reading settings** | Rebuild Wikipedia articles around search, contents and reading. Adjust width, body and heading typefaces (including seven bundled fonts), size, line spacing and editor-inspired themes; use sticky contents, collapse article information, hide Appearance and reclaim its space, enlarge loaded images, and preview links and references. Switching off restores the original structure. No external viewer or new article fetches |

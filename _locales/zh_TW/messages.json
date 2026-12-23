@@ -186,7 +186,7 @@
     "message": "影片 Gamma"
   },
   "videoGammaMasterDesc": {
-    "message": "對頁面上的影片套用 Gamma 校正。讓偏暗的影片變亮，並柔化過亮的影片。"
+    "message": "在影片上顯示 Gamma 滑桿（1.0 表示不校正，可調亮或調暗）。數值由所有分頁共用，關閉後校正也會取消。"
   },
   "videoGammaSubLabel": {
     "message": "Gamma 值"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "重設為 1.0"
   },
-  "videoGammaResetAria": {
-    "message": "將 Gamma 重設為 1.0"
-  },
   "videoRotateName": {
     "message": "旋轉影片"
   },
   "videoRotateDesc": {
-    "message": "每次將正在播放的影片旋轉 90°。在 YouTube 以外的網站上也能使用。重新載入頁面後會恢復原狀。"
+    "message": "在影片上顯示向左 90°、向右 90° 和還原按鈕。重新載入頁面或關閉此項後會恢復原狀。"
   },
   "videoRotateLeft": {
     "message": "向左 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "倍速與子母畫面"
+  },
+  "applyOkVideoRotate": {
+    "message": "旋轉影片"
   },
   "applyOkLoupe": {
     "message": "放大鏡"
@@ -1403,7 +1403,7 @@
     "message": "直播延遲控制"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "選擇追上直播的方式與要顯示的資訊。"
+    "message": "在播放器上顯示直播資訊與追上直播的調速功能。詳細設定可透過影片上的設定按鈕變更。"
   },
   "feat_sf_playbackQuality_label": {
     "message": "畫質選擇器"
@@ -1421,7 +1421,7 @@
     "message": "播放器音量選擇器"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "新增播放器音量選擇器，並自訂原生音量控制項。"
+    "message": "在播放器上顯示音量選擇器。可透過影片上的設定按鈕隱藏原生音量控制項。"
   },
   "ypcWatchSettings": {
     "message": "影片頁面設定"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "隱藏原生音量圖示"
-  },
-  "yp_latencyNote": {
-    "message": "即使關閉自動調整速度，仍可顯示資訊。速度調整僅在直播播放期間生效。"
-  },
-  "yp_buttonNote": {
-    "message": "在同一列覆蓋層選擇器中變更畫質、音量與播放速度。播放速度範圍為 0.25x 至 2x。請在瀏覽器的擴充功能設定中指派快速鍵。"
   },
   "ypcQuality": {
     "message": "畫質"

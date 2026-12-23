@@ -206,11 +206,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // $gridItemsSelect は buildFeatureCategories で menu_ui カテゴリ先頭に動的挿入されるため、
   // ここでは取得せず、buildFeatureCategories の後で参照する。
   const $videoGammaToggle = document.getElementById("videoGammaToggle");
-  const $videoGammaRow = document.getElementById("videoGammaRow");
-  const $videoGammaSlider = document.getElementById("videoGammaSlider");
-  const $videoGammaValueLabel = document.getElementById("videoGammaValueLabel");
-  const $videoGammaResetBtn = document.getElementById("videoGammaResetBtn");
-  const $videoRotateRow = document.getElementById("videoRotateRow");
+  const $videoRotateToggle = document.getElementById("videoRotateToggle");
   const $videoFillToggle = document.getElementById("videoFillToggle");
   const $videoFillRow = document.getElementById("videoFillRow");
   const $videoFillModeSegment = document.getElementById("videoFillModeSegment");
@@ -319,7 +315,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     StorageKeys.SETTINGS_SYNC_APPLIED,
     StorageKeys.SEARCH_FIXER_ENABLED,
     StorageKeys.SEARCH_FIXER_FEATURES,
-    StorageKeys.YOUTUBE_PLAYER_SETTINGS,
     StorageKeys.SEARCH_FIXER_GRID_ITEMS,
     StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS,
     StorageKeys.SEARCH_FIXER_NG_WORDS,
@@ -346,12 +341,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     StorageKeys.VOLUME_BOOSTER_EQ_PREAMP,
     StorageKeys.VOLUME_BOOSTER_EQ_PRESET,
     StorageKeys.VIDEO_GAMMA_ENABLED,
-    StorageKeys.VIDEO_GAMMA_VALUE,
     StorageKeys.VIDEO_FILL_ENABLED,
     StorageKeys.VIDEO_FILL_MODE,
     StorageKeys.VIDEO_FILL_TARGET,
     StorageKeys.VIDEO_CROP_ENABLED,
     StorageKeys.VIDEO_TOOLS_ENABLED,
+    StorageKeys.VIDEO_ROTATE_ENABLED,
     StorageKeys.LOUPE_ENABLED,
     StorageKeys.LOUPE_ZOOM,
     StorageKeys.LOUPE_SIZE,
@@ -363,7 +358,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     StorageKeys.INSTALL_SENTINEL,
   ]);
 
-  buildPlayerSettings(stored);
 
   // P0-#3 storage 破損検知: onInstalled で必ず書き込まれる sentinel が消えていれば、
   // chrome.storage.local がリセット・破損した可能性。本番ユーザーへ telemetry 送信は行わず
@@ -407,16 +401,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let volumeMuted = stored[StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED] === true;
   updateMuteBtnVisual();
 
-  // 動画ガンマ補正の初期値設定
+  // 映像の初期値設定（ガンマ値・回転などの操作は動画上のオーバーレイが持つ）
   $videoGammaToggle.checked = stored[StorageKeys.VIDEO_GAMMA_ENABLED] === true;
-  $videoGammaSlider.min = String(VideoGamma.SLIDER_MIN);
-  $videoGammaSlider.max = String(VideoGamma.SLIDER_MAX);
-  $videoGammaSlider.step = String(VideoGamma.SLIDER_STEP);
-  const storedGamma = VideoGamma.clampValue(stored[StorageKeys.VIDEO_GAMMA_VALUE]);
-  $videoGammaSlider.value = String(VideoGamma.valueToSlider(storedGamma));
-  updateVideoGammaLabel(storedGamma);
-  updateVideoGammaRowVisibility();
-
   $videoFillToggle.checked = stored[StorageKeys.VIDEO_FILL_ENABLED] === true;
   videoFillMode = VideoFill.normalizeMode(stored[StorageKeys.VIDEO_FILL_MODE]);
   updateVideoFillModeSegment(videoFillMode);
@@ -425,6 +411,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   $videoCropToggle.checked = stored[StorageKeys.VIDEO_CROP_ENABLED] === true;
   $videoToolsToggle.checked = stored[StorageKeys.VIDEO_TOOLS_ENABLED] === true;
+  $videoRotateToggle.checked = stored[StorageKeys.VIDEO_ROTATE_ENABLED] === true;
 
   // ルーペの初期値設定
   $loupeToggle.checked = stored[StorageKeys.LOUPE_ENABLED] === true;
@@ -747,7 +734,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       case PopupTabs.TUNE: {
         const parts = [];
         if ($volumeBoosterToggle.checked) parts.push(i18n("categoryStatusVolume", $volumeValue.textContent));
-        const video = countOn([$videoGammaToggle, $videoFillToggle, $videoCropToggle, $videoToolsToggle, $loupeToggle]);
+        const video = countOn([$videoGammaToggle, $videoFillToggle, $videoCropToggle, $videoToolsToggle, $videoRotateToggle, $loupeToggle]);
         if (video > 0) parts.push(i18n("categoryStatusVideo", String(video)));
         return parts.join(" · ");
       }
@@ -904,11 +891,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (changes[StorageKeys.SEARCH_FIXER_NG_WORDS]) {
       applyStoredNgWords(changes[StorageKeys.SEARCH_FIXER_NG_WORDS].newValue);
     }
+    if (changes[StorageKeys.VIDEO_GAMMA_ENABLED]) {
+      $videoGammaToggle.checked = changes[StorageKeys.VIDEO_GAMMA_ENABLED].newValue === true;
+    }
     if (changes[StorageKeys.VIDEO_CROP_ENABLED]) {
       $videoCropToggle.checked = changes[StorageKeys.VIDEO_CROP_ENABLED].newValue === true;
     }
     if (changes[StorageKeys.VIDEO_TOOLS_ENABLED]) {
       $videoToolsToggle.checked = changes[StorageKeys.VIDEO_TOOLS_ENABLED].newValue === true;
+    }
+    if (changes[StorageKeys.VIDEO_ROTATE_ENABLED]) {
+      $videoRotateToggle.checked = changes[StorageKeys.VIDEO_ROTATE_ENABLED].newValue === true;
     }
     if (changes[StorageKeys.LOUPE_ENABLED]) {
       $loupeToggle.checked = changes[StorageKeys.LOUPE_ENABLED].newValue === true;
@@ -951,43 +944,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     apply({ xCleanerEnabled: $xCleanerToggle.checked });
   });
 
-  // 動画ガンマ補正: master toggle / slider / 1.0 戻すボタン
-  $videoGammaToggle.addEventListener("change", () => {
-    updateVideoGammaRowVisibility();
-    apply({ videoGammaEnabled: $videoGammaToggle.checked });
-  });
-  $videoGammaSlider.addEventListener("input", () => {
-    invalidateSettingOperation("videoGammaValue");
-    updateVideoGammaLabel(currentVideoGammaValue());
-  });
-  $videoGammaSlider.addEventListener("change", () => apply({ videoGammaValue: currentVideoGammaValue() }));
-  $videoGammaResetBtn.addEventListener("click", () => {
-    $videoGammaSlider.value = String(VideoGamma.SLIDER_DEFAULT);
-    updateVideoGammaLabel(VideoGamma.DEFAULT);
-    apply({ videoGammaValue: currentVideoGammaValue() });
-  });
-
-  // 動画の回転: 保存しない一過性の操作。アクティブタブの再生中の動画を 90 度ずつ回す（background が全フレームへ中継）。
-  $videoRotateRow.addEventListener("click", async (e) => {
-    const btn = e.target.closest(".rotate-btn");
-    if (!btn || !$videoRotateRow.contains(btn)) return;
-    const op = VideoRotate.normalizeOp(btn.dataset.op);
-    if (!op) return;
-    const tab = await getActiveHttpTab();
-    if (!document.body?.isConnected) return;
-    if (!tab) {
-      showStatus(i18n("volumeErrorUnsupportedPage"), "error");
-      return;
-    }
-    try {
-      const res = await chrome.runtime.sendMessage({ action: Actions.VIDEO_ROTATE, data: { tabId: tab.id, op } });
-      if (!document.body?.isConnected) return;
-      if (!res?.ok) showStatus(i18n("volumeErrorCommunication"), "error");
-    } catch {
-      if (!document.body?.isConnected) return;
-      showStatus(i18n("volumeErrorCommunication"), "error");
-    }
-  });
+  // 動画ガンマ補正・動画の回転: 動画上のオーバーレイへの表示だけを切り替える
+  $videoGammaToggle.addEventListener("change", () => apply({ videoGammaEnabled: $videoGammaToggle.checked }));
+  $videoRotateToggle.addEventListener("change", () => apply({ videoRotateEnabled: $videoRotateToggle.checked }));
 
   // 動画黒帯除去: master toggle / モードセグメント / 拡大率スライダー
   $videoFillToggle.addEventListener("change", () => {
@@ -1522,7 +1481,6 @@ document.addEventListener("DOMContentLoaded", async () => {
    * 機能行の長い説明を <details> へ移した「詳細」ブロックを作る。
    * 説明の短い版は `${prefix}${key}_desc`、残りは `${prefix}${key}_more`。後者が無ければ null。
    * <label> の中に置くとクリックが入力へ伝わるため、行の直後（兄弟）に置く。
-   * 見た目は YouTube の詳細設定と同じ `player-settings` に揃える。
    */
   function _buildFeatureMore(item, messageKeyPrefix) {
     const text = i18n(`${messageKeyPrefix}${item.key}_more`);
@@ -1536,83 +1494,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     note.textContent = text;
     details.append(summary, note);
     return details;
-  }
-
-  // 詳細値は部分パッチだけを保存し、他の画面・同期による編集を維持する。
-  function buildPlayerSettings(stored) {
-    const spec = SearchFixer.PLAYER_CONTROLS;
-    let settings = spec.normalizeSettings(stored[StorageKeys.YOUTUBE_PLAYER_SETTINGS]);
-    let settingsRevision = 0;
-    const bindings = [];
-    const failedInputs = new Set();
-    const status = document.createElement("p"); status.className = "fr-desc"; status.setAttribute("role", "status");
-    const groups = { liveLatency: "latency", playerVolume: "volume" };
-    const addNumericOption = (input, key, value) => {
-      if (Array.from(input.options).some((option) => option.value === String(value))) return;
-      const option = document.createElement("option");
-      option.value = String(value);
-      option.textContent = `${value}${key === "playbackRate" ? "x" : ""}`;
-      input.append(option);
-    };
-    const refresh = () => { for (const { input, group, key } of bindings) {
-      const value = settings[group][key];
-      // 同期・バックアップで復元された既存の値も、選択肢へ残して表示する。
-      if (typeof value === "number") addNumericOption(input, key, value);
-      if (input.type === "checkbox") input.checked = value;
-      else input.value = value;
-    } };
-    const add = (parent, group, key) => {
-      const fallback = settings[group][key];
-      const label = document.createElement("label"); label.className = "player-settings-row";
-      const text = document.createElement("span");
-      text.textContent = i18n("yp_" + key);
-      const input = document.createElement(typeof fallback === "boolean" ? "input" : "select");
-      if (typeof fallback === "number") {
-        input.required = true;
-        for (const value of spec.NUMERIC_CHOICES[key]) addNumericOption(input, key, value);
-      } else input.type = "checkbox";
-      let requestSequence = 0;
-      let appliedSequence = 0;
-      let statusSequence = 0;
-      input.addEventListener("change", async () => {
-        if (!input.checkValidity()) { input.reportValidity(); refresh(); return; }
-        const value = input.type === "checkbox" ? input.checked : typeof fallback === "number" ? Number(input.value) : input.value;
-        const patch = { [group]: { [key]: value } };
-        const requestRevision = settingsRevision;
-        const sequence = ++requestSequence;
-        let saveFailed = false;
-        try { const response = await chrome.runtime.sendMessage({ action: "APPLY_YOUTUBE_PLAYER_SETTINGS", data: patch, syncGeneration: stored[StorageKeys.SETTINGS_SYNC_APPLIED] ?? null });
-          if (!response?.ok) throw new Error("save-failed");
-          // 保存通知・同期は優先する。同じ入力の古い成功応答だけを除き、別入力は双方反映する。
-          if (settingsRevision === requestRevision && sequence > appliedSequence) {
-            settings = spec.mergeSettings(settings, patch);
-            appliedSequence = sequence;
-          }
-        } catch { saveFailed = true; }
-        // 入力ごとに最後の応答の成否を保持し、他の入力の成功で失敗を隠さない。
-        if (sequence > statusSequence) {
-          statusSequence = sequence;
-          if (saveFailed) failedInputs.add(input);
-          else failedInputs.delete(input);
-          status.textContent = failedInputs.size ? i18n("applyError") : "";
-        }
-        refresh();
-      });
-      bindings.push({ input, group, key }); label.append(text, input); parent.append(label);
-    };
-    for (const [feature, group] of Object.entries(groups)) {
-      const toggle = featureInputs.get(feature); if (!toggle) continue;
-      const details = document.createElement("details"); details.className = "player-settings";
-      const summary = document.createElement("summary"); summary.textContent = i18n("yp_details"); details.append(summary);
-      const note = document.createElement("p"); note.className = "fr-desc"; note.textContent = i18n(group === "latency" ? "yp_latencyNote" : "yp_buttonNote"); details.append(note);
-      for (const [key, value] of Object.entries(settings[group])) {
-        if (!Array.isArray(value)) add(details, group, key);
-      }
-      toggle.closest(".feature-row").after(details);
-    }
-    featureInputs.get("playerVolume")?.closest(".feature-row").after(status);
-    chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes[StorageKeys.YOUTUBE_PLAYER_SETTINGS]) { settingsRevision += 1; settings = spec.normalizeSettings(changes[StorageKeys.YOUTUBE_PLAYER_SETTINGS].newValue); refresh(); } });
-    refresh();
   }
 
   /**
@@ -2296,7 +2177,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       amazonRankingJumpEnabled: $amazonRankingJumpToggle, amazonMerchantInfoEnabled: $amazonMerchantInfoToggle,
       instagramCleanerEnabled: $instagramCleanerToggle, tiktokCleanerEnabled: $tiktokCleanerToggle,
       xCleanerEnabled: $xCleanerToggle, videoGammaEnabled: $videoGammaToggle,
-      videoFillEnabled: $videoFillToggle, videoCropEnabled: $videoCropToggle, videoToolsEnabled: $videoToolsToggle, loupeEnabled: $loupeToggle,
+      videoFillEnabled: $videoFillToggle, videoCropEnabled: $videoCropToggle, videoToolsEnabled: $videoToolsToggle, videoRotateEnabled: $videoRotateToggle, loupeEnabled: $loupeToggle,
       wikipediaEnabled: document.getElementById("wikipediaToggle"),
     };
     const features = {
@@ -2315,17 +2196,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else if (key === "wikipediaAppearance") {
       wikipediaAppearanceSetters.get(child)?.(WikipediaReader.normalizeAppearance(value)[child]);
     } else if (key === "searchFixerGridItems") $gridItemsSelect.value = String(SearchFixer.clampGridItems(value));
-    else if (key === "videoGammaValue") {
-      const gamma = VideoGamma.clampValue(value);
-      $videoGammaSlider.value = String(VideoGamma.valueToSlider(gamma)); updateVideoGammaLabel(gamma);
-    } else if (key === "videoFillMode") {
+    else if (key === "videoFillMode") {
       videoFillMode = VideoFill.normalizeMode(value); updateVideoFillModeSegment(videoFillMode);
     } else if (key === "videoFillTarget") $videoFillTargetSelect.value = VideoFill.normalizeTarget(value);
     updateCleanerCountBadge(); updateCleanerDimState();
     updateIgCleanerCountBadge(); updateIgCleanerDimState();
     updateTtCleanerCountBadge(); updateTtCleanerDimState();
     updateXCleanerCountBadge(); updateXCleanerDimState();
-    updateVideoGammaRowVisibility(); updateVideoFillRowVisibility(); updateLoupeRowVisibility();
+    updateVideoFillRowVisibility(); updateLoupeRowVisibility();
     document.getElementById("wikipediaOptions").disabled = !document.getElementById("wikipediaToggle").checked;
     refreshCategoryStatus();
   }
@@ -2346,6 +2224,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       [$videoFillToggle, "applyOkVideoFill"],
       [$videoCropToggle, "applyOkVideoCrop"],
       [$videoToolsToggle, "applyOkVideoTools"],
+      [$videoRotateToggle, "applyOkVideoRotate"],
       [$loupeToggle, "applyOkLoupe"],
     ]) {
       if (checkbox.checked) parts.push(i18n(messageKey));
@@ -2353,22 +2232,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (parts.length === 0) return i18n("applyOkAllStopped");
     // ✓ 記号は通知の ::before が出すので本文には付けない。
     return parts.join(i18n("applyOkSeparator"));
-  }
-
-  // ----- 動画ガンマ補正 ヘルパー -----
-  function currentVideoGammaValue() {
-    return VideoGamma.sliderToValue($videoGammaSlider.value);
-  }
-
-  function updateVideoGammaLabel(value) {
-    const v = VideoGamma.clampValue(value);
-    $videoGammaValueLabel.textContent = v.toFixed(2);
-    // スライダーの内部値はつまみの位置なので、画面と同じ値を読み上げさせる（音量・レンズサイズも同じ）。
-    $videoGammaSlider.setAttribute("aria-valuetext", $videoGammaValueLabel.textContent);
-  }
-
-  function updateVideoGammaRowVisibility() {
-    $videoGammaRow.classList.toggle("hidden", !$videoGammaToggle.checked);
   }
 
   // ----- 動画黒帯除去 ヘルパー -----
@@ -2604,7 +2467,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function updateVolumeBoosterDimState() {
     const off = !$volumeBoosterToggle.checked;
-    // OFF のあいだは詳細設定を畳み、代わりに 1 行の案内を出す（#videoGammaRow と同じ .hidden 方式）。
+    // OFF のあいだは詳細設定を畳み、代わりに 1 行の案内を出す（#videoFillRow と同じ .hidden 方式）。
     $volumeRow.classList.toggle("hidden", off);
     $volumeOffNote.hidden = !off;
     $volumeRow.classList.toggle("volume-disabled", off);

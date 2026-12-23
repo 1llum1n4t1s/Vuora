@@ -183,10 +183,9 @@ const VideoFill = Object.freeze({
 });
 
 /**
- * 動画の 90 度回転（video-rotate content script と popup / background が共有する純粋関数）。
+ * 動画の 90 度回転（動画の回転の content script が共有する純粋関数）。
  *
- * 回転は設定として保存しない一過性の操作で、popup の「左へ / 右へ / 元に戻す」ボタンから
- * 再生中の `<video>` に CSS 個別プロパティ `rotate` を当てる。90 度 / 270 度のときは、回転後の
+ * 回転は設定として保存しない一過性の操作で、動画上の「左へ / 右へ / 元に戻す」ボタンから `<video>` に CSS 個別プロパティ `rotate` を当てる。90 度 / 270 度のときは、回転後の
  * 映像が動画要素の枠からはみ出さないよう `scale` で縮めるか広げる倍率を `fitScale` で求める。
  */
 const VideoRotate = Object.freeze({

@@ -3,15 +3,17 @@
 /**
  * 動画の 90 度回転 content script。
  *
- * 全 http(s) ページの全フレームに注入され、popup の「左へ / 右へ / 元に戻す」ボタンの操作
- * （popup → background → このスクリプト）を受けて、再生中の `<video>` を 90 度ずつ回転する。
- * 回転は設定として保存しない一過性の操作で、ページを読み込み直すと元に戻る。
+ * 全 http(s) ページの全フレームに注入され、動画上の「左へ / 右へ / 元に戻す」ボタン
+ * （YouTube は youtube-video-adjust.js、それ以外は video-adjust-overlay.js）の操作を受けて、`<video>` を 90 度ずつ回転する。
+ * 角度は保存しない一過性の状態で、ページを読み込み直すと元に戻る。
+ * ボタンを出す設定（`videoRotateEnabled`、既定 OFF）が OFF の間は回さず、OFF にした時点で元に戻す
+ * （ボタンが消えて戻せなくなるのを防ぐ）。
  *
  * 設計メモ:
  *   - 回転は CSS 個別プロパティ `rotate`、枠に収める縮尺は `scale` を inline `!important` で当てる。
  *     黒帯除去（video-fill）が使う `transform` とは別プロパティなので、互いの値を上書きしない。
  *     元の inline 値は退避し、元に戻すとき（自分が当てた値のままの場合だけ）復元する。
- *   - 対象は「そのフレームで再生中の見えている動画」。再生中が無いときは、すでに回転済みの動画、
+ *   - 対象は、操作で動画が指定されればその動画、なければ「そのフレームで再生中の見えている動画」。再生中が無いときは、すでに回転済みの動画、
  *     それも無ければ表示領域の 25% 以上を占める最大の動画を対象にする（小さな動画は触らない）。
  *   - 90 度 / 270 度のときは映像の縦横が入れ替わるため、動画要素の枠に映像を収める倍率を
  *     `VideoRotate.fitScale` で求めて当てる。枠の大きさ（フルスクリーン切替など）と動画の実寸
@@ -44,6 +46,9 @@
   let resizeObserver = null;
   /** 拡大中の動画の style 属性（拡大の値）の変化を見る。 */
   let styleObserver = null;
+  let enabled = false;
+  /** 変更通知を受け取った後は、遅れて返った初回の保存値を使わない。 */
+  let settingReceived = false;
 
   function isVisible(video) {
     if (!video.isConnected) return false;
@@ -236,32 +241,48 @@
     styleObserver = null;
   }
 
-  function handle(op) {
+  function handle(op, target) {
     prune();
     if (op === VideoRotate.OP_RESET) {
-      for (const video of Array.from(rotated.keys())) applyAngle(video, 0);
+      for (const video of target ? [target] : Array.from(rotated.keys())) applyAngle(video, 0);
       return;
     }
-    for (const video of pickTargets()) {
+    for (const video of target ? [target] : pickTargets()) {
       applyAngle(video, VideoRotate.nextAngle(rotated.get(video)?.angle ?? 0, op));
     }
   }
 
-  // background からの操作だけを受け付ける。返信はしない（全フレームが同じ通知を受けるため）。
+  function setEnabled(value) {
+    enabled = value === true;
+    if (!enabled) revertAll();
+  }
+
+  // background からの即時通知（操作したタブへ storage の変更通知より先に届く）。返信はしない。
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;
     if (req?.action !== Actions.APPLY_VIDEO_ROTATE_CS) return;
-    const op = VideoRotate.normalizeOp(req.data?.op);
-    if (op) handle(op);
+    if (typeof req.data?.enabled !== "boolean") return;
+    settingReceived = true;
+    setEnabled(req.data.enabled);
   });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !(StorageKeys.VIDEO_ROTATE_ENABLED in changes)) return;
+    settingReceived = true;
+    setEnabled(changes[StorageKeys.VIDEO_ROTATE_ENABLED].newValue);
+  });
+  chrome.storage.local.get(StorageKeys.VIDEO_ROTATE_ENABLED)
+    .then((stored) => { if (!settingReceived) setEnabled(stored[StorageKeys.VIDEO_ROTATE_ENABLED]); })
+    .catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
 
-  // 同じ isolated world の YouTube 用チップ（youtube-rotate-chip.js）が呼ぶ操作の入口。
+  // 同じ isolated world の操作チップ（video-adjust-core.js）が呼ぶ操作の入口。
   // ページ側の JS からは見えず、検証済みの操作名だけを受け付ける。
   window.__cpaVideoRotate = Object.freeze({
-    rotate(op) {
+    rotate(op, video = null) {
       const normalized = VideoRotate.normalizeOp(op);
-      if (normalized) handle(normalized);
+      if (enabled && normalized) handle(normalized, video);
     },
+    /** 動画の現在の角度（回していなければ 0）。 */
+    angle: (video) => rotated.get(video)?.angle ?? 0,
   });
 
   // 実際にドキュメントが破棄される遷移だけ後始末する（bfcache 凍結は復帰後もそのまま使えるので温存）。

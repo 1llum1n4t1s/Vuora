@@ -456,23 +456,22 @@ describe("onMessage", () => {
     const request = (data, extra = {}) => ({ action: "APPLY_YOUTUBE_PLAYER_SETTINGS", data, syncGeneration: null, ...extra });
     const patch = { latency: { playbackRate: 1.2 } };
 
-    it("a change from the popup while the master is OFF", async () => {
+    it("a change from the popup", async () => {
       const h = await loadBackground();
-      assert.deepStrictEqual(await h.send(request(patch), senders.popup()), succeeded());
-      assert.deepStrictEqual(h.data[K.YOUTUBE_PLAYER_SETTINGS], G.SearchFixer.PLAYER_CONTROLS.mergeSettings(undefined, patch));
+      assert.deepStrictEqual(await h.send(request(patch), senders.popup()), REJECTED);
     });
 
     it("the same change sent twice writes the same settings twice", async () => {
-      const h = await loadBackground();
-      await h.send(request(patch), senders.popup());
-      const second = await h.send(request(patch), senders.popup());
+      const h = await loadBackground({ data: { [K.SEARCH_FIXER_ENABLED]: true } });
+      await h.send(request(patch), senders.content());
+      const second = await h.send(request(patch), senders.content());
       assert.deepStrictEqual(second, succeeded());
       assert.deepStrictEqual(h.writes, Array(2).fill({ [K.YOUTUBE_PLAYER_SETTINGS]: G.SearchFixer.PLAYER_CONTROLS.mergeSettings(undefined, patch) }));
     });
 
     it("a storage write that fails", async () => {
-      const h = await loadBackground({ failSet: failWhenWriting(K.YOUTUBE_PLAYER_SETTINGS) });
-      assert.deepStrictEqual(await h.send(request(patch), senders.popup()), failed("write failed", true));
+      const h = await loadBackground({ data: { [K.SEARCH_FIXER_ENABLED]: true }, failSet: failWhenWriting(K.YOUTUBE_PLAYER_SETTINGS) });
+      assert.deepStrictEqual(await h.send(request(patch), senders.content()), failed("write failed", true));
       assert.deepStrictEqual(h.writes, []);
     });
 
@@ -486,49 +485,53 @@ describe("onMessage", () => {
       assert.deepStrictEqual(await h.send(request(patch), senders.content()), failed("feature-disabled", true));
     });
 
-    it("a sender that is neither the popup nor YouTube", async () => {
+    it("a sender that is not YouTube", async () => {
       const h = await loadBackground();
       assert.deepStrictEqual(await h.send(request(patch), senders.content({ url: "https://example.com/" })), REJECTED);
     });
 
     it("a stale sync generation", async () => {
-      const h = await loadBackground({ data: { [K.SETTINGS_SYNC_APPLIED]: "gen-2" } });
-      assert.deepStrictEqual(await h.send(request(patch, { syncGeneration: "gen-1" }), senders.popup()), failed("stale-settings", true));
+      const h = await loadBackground({ data: { [K.SEARCH_FIXER_ENABLED]: true, [K.SETTINGS_SYNC_APPLIED]: "gen-2" } });
+      assert.deepStrictEqual(await h.send(request(patch, { syncGeneration: "gen-1" }), senders.content()), failed("stale-settings", true));
     });
 
     it("a change merges into the stored settings", async () => {
-      const h = await loadBackground({ data: { [K.YOUTUBE_PLAYER_SETTINGS]: { latency: { smooth: false } } } });
-      await h.send(request(patch), senders.popup());
+      const h = await loadBackground({ data: { [K.SEARCH_FIXER_ENABLED]: true, [K.YOUTUBE_PLAYER_SETTINGS]: { latency: { smooth: false } } } });
+      await h.send(request(patch), senders.content());
       assert.deepStrictEqual(h.data[K.YOUTUBE_PLAYER_SETTINGS],
         G.SearchFixer.PLAYER_CONTROLS.mergeSettings({ latency: { smooth: false } }, patch));
     });
   });
 });
 
-describe("VIDEO_ROTATE", () => {
-  const request = (data) => ({ action: A.VIDEO_ROTATE, data });
+describe("VIDEO_GAMMA_SET_VALUE", () => {
+  const request = (value) => ({ action: A.VIDEO_GAMMA_SET_VALUE, data: { value } });
+  const enabled = { [K.VIDEO_GAMMA_ENABLED]: true };
+  const anySite = () => senders.content({ url: "https://example.com/" });
 
-  it("a sender that is not the popup", async () => {
-    const h = await loadBackground();
-    assert.deepStrictEqual(await h.send(request({ tabId: 7, op: "right" }), senders.content()), REJECTED);
-    assert.deepStrictEqual(h.calls.tabsSend, []);
+  it("a sender that is not a content script", async () => {
+    const h = await loadBackground({ data: enabled });
+    assert.deepStrictEqual(await h.send(request(1.5), senders.popup()), REJECTED);
+    assert.deepStrictEqual(h.writes, []);
   });
 
-  it("relays a valid operation to every frame of the tab", async () => {
-    const h = await loadBackground();
-    assert.deepStrictEqual(await h.send(request({ tabId: 7, op: "right" }), senders.popup()), succeeded());
-    assert.deepStrictEqual(h.calls.tabsSend, [{ tabId: 7, message: { action: A.APPLY_VIDEO_ROTATE_CS, data: { op: "right" } } }]);
+  it("saves only the value, clamped to the range", async () => {
+    const h = await loadBackground({ data: enabled });
+    assert.deepStrictEqual(await h.send(request(99), anySite()), succeeded());
+    assert.deepStrictEqual(h.writes, [{ [K.VIDEO_GAMMA_VALUE]: G.VideoGamma.MAX }]);
   });
 
-  it("an unknown operation or a tab id that is not an integer", async () => {
-    const h = await loadBackground();
-    assert.deepStrictEqual(await h.send(request({ tabId: 7, op: "up" }), senders.popup()), failed("invalid-request", true));
-    assert.deepStrictEqual(await h.send(request({ tabId: "7", op: "left" }), senders.popup()), failed("invalid-request", true));
-    assert.deepStrictEqual(h.calls.tabsSend, []);
-  });
+  for (const value of ["1.5", null, Number.NaN, Infinity]) {
+    it(`the value ${String(value)} (${typeof value})`, async () => {
+      const h = await loadBackground({ data: enabled });
+      assert.deepStrictEqual(await h.send(request(value), anySite()), failed("invalid-request"));
+      assert.deepStrictEqual(h.writes, []);
+    });
+  }
 
-  it("a tab without the content script", async () => {
-    const h = await loadBackground({ tabs: { sendMessage: async () => { throw new Error("Receiving end does not exist."); } } });
-    assert.deepStrictEqual(await h.send(request({ tabId: 7, op: "reset" }), senders.popup()), failed("Receiving end does not exist.", true));
+  it("a master that is OFF", async () => {
+    const h = await loadBackground();
+    assert.deepStrictEqual(await h.send(request(1.5), anySite()), failed("feature-disabled", true));
+    assert.deepStrictEqual(h.writes, []);
   });
 });

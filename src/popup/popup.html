@@ -75,10 +75,6 @@
       <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
       <path d="M21 3v5h-5" />
     </symbol>
-    <symbol id="ic-rotate-ccw" viewBox="0 0 24 24">
-      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5" />
-    </symbol>
     <symbol id="ic-search" viewBox="0 0 24 24">
       <circle cx="11" cy="11" r="6" />
       <path d="M15.4 15.4L20 20" />
@@ -377,33 +373,13 @@
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-film"></use></svg>
         <span class="tr-text">
           <span class="tr-name" data-i18n="videoGammaMaster">動画ガンマ補正</span>
-          <span class="tr-desc" data-i18n="videoGammaMasterDesc">ページ上の動画にガンマ補正を適用。暗い動画を明るくしたり、明るすぎる動画のコントラストを抑えるのに便利</span>
+          <span class="tr-desc" data-i18n="videoGammaMasterDesc">動画の上にガンマ値のスライダーを表示します（1.0 で補正なし。暗い動画を明るく、明るすぎる動画を暗くできます）。値は全タブ共通で、OFF にすると補正も解除されます</span>
         </span>
         <span class="switch">
           <input type="checkbox" id="videoGammaToggle" />
           <span class="switch-track" aria-hidden="true"></span>
         </span>
       </label>
-
-      <!-- マスタートグル ON 時のみ表示するガンマスライダー。中央 (1.0) = 補正なしを罫でマーク。 -->
-      <div class="sub-block hidden" id="videoGammaRow">
-        <div class="sub-head">
-          <span class="sub-label">
-            <span aria-hidden="true">γ</span>&nbsp;<span id="videoGammaSliderLabel" data-i18n="videoGammaSubLabel">ガンマ値</span>
-          </span>
-          <span class="sub-value" id="videoGammaValueLabel">1.00</span>
-        </div>
-        <div class="tr-desc" data-i18n="videoGammaSubDesc">1.0 で補正なし。1.0 未満で暗部を持ち上げて明るく、1.0 超でコントラストを上げて暗く</div>
-        <div class="slider-mark-row">
-          <input type="range" id="videoGammaSlider" class="range" aria-labelledby="videoGammaSliderLabel" />
-        </div>
-        <div class="volume-actions">
-          <button type="button" id="videoGammaResetBtn" class="ghost-btn"
-                  data-i18n="videoGammaResetBtn"
-                  data-i18n-attr="aria-label:videoGammaResetAria"
-                  aria-label="ガンマ値を 1.0 に戻す">1.0 に戻す</button>
-        </div>
-      </div>
 
       <!-- 動画黒帯除去（ワイド表示）マスタートグル -->
       <label class="toggle-row" id="videoFillToggleRow">
@@ -469,25 +445,18 @@
         </span>
       </label>
 
-      <!-- 動画の回転。保存しない一過性の操作なのでマスタートグルは持たない（再生中の動画を 90 度ずつ回す） -->
-      <div class="rotate-row" id="videoRotateRow" role="group" aria-labelledby="videoRotateName">
+      <!-- 動画の回転ボタンのマスタートグル（角度は保存せず、操作は動画上のオーバーレイで行う） -->
+      <label class="toggle-row" id="videoRotateToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-rotate-cw"></use></svg>
         <span class="tr-text">
-          <span class="tr-name" id="videoRotateName" data-i18n="videoRotateName">動画の回転</span>
-          <span class="tr-desc" data-i18n="videoRotateDesc">再生中の動画を 90 度ずつ回転します。YouTube 以外のサイトでも使えます。ページを読み込み直すと元に戻ります</span>
+          <span class="tr-name" data-i18n="videoRotateName">動画の回転</span>
+          <span class="tr-desc" data-i18n="videoRotateDesc">動画の上に「左へ 90°・右へ 90°・元に戻す」のボタンを表示します。ページを読み込み直すか、OFF にすると元に戻ります</span>
         </span>
-        <div class="rotate-actions">
-          <button type="button" class="ghost-btn rotate-btn" id="videoRotateLeftBtn" data-op="left">
-            <svg class="ic ic--inline" aria-hidden="true" focusable="false"><use href="#ic-rotate-ccw"></use></svg>
-            <span data-i18n="videoRotateLeft">左へ 90°</span>
-          </button>
-          <button type="button" class="ghost-btn rotate-btn" id="videoRotateRightBtn" data-op="right">
-            <svg class="ic ic--inline" aria-hidden="true" focusable="false"><use href="#ic-rotate-cw"></use></svg>
-            <span data-i18n="videoRotateRight">右へ 90°</span>
-          </button>
-          <button type="button" class="ghost-btn rotate-btn" id="videoRotateResetBtn" data-op="reset" data-i18n="videoRotateReset">元に戻す</button>
-        </div>
-      </div>
+        <span class="switch">
+          <input type="checkbox" id="videoRotateToggle" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
 
       <!-- ルーペ機能マスタートグル -->
       <label class="toggle-row" id="loupeToggleRow">

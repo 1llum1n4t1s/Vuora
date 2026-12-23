@@ -332,6 +332,14 @@
       .catch(() => {});
   }
 
+  // 同じ isolated world の操作チップ（video-adjust-core.js）が、スライダーを動かしている間の値を試す入口。
+  // このフレームだけに反映し、保存と他のフレーム・タブへの反映は保存後の変更通知に任せる。
+  window.__cpaVideoGamma = Object.freeze({
+    preview(value) {
+      if (!orphaned && currentEnabled) applyStoredSettings({ [StorageKeys.VIDEO_GAMMA_VALUE]: value });
+    },
+  });
+
   // background からの部分通知は、有効なキーだけ更新する。
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;

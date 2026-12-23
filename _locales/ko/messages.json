@@ -186,7 +186,7 @@
     "message": "영상 감마"
   },
   "videoGammaMasterDesc": {
-    "message": "페이지의 영상에 감마 보정을 적용합니다. 어두운 영상은 밝게, 지나치게 밝은 영상은 부드럽게 만듭니다."
+    "message": "동영상 위에 감마 슬라이더를 표시합니다(1.0은 보정 없음, 밝게 또는 어둡게 조정 가능). 값은 모든 탭에 공통으로 적용되며, 끄면 보정도 해제됩니다."
   },
   "videoGammaSubLabel": {
     "message": "감마 값"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "1.0으로 초기화"
   },
-  "videoGammaResetAria": {
-    "message": "감마를 1.0으로 초기화"
-  },
   "videoRotateName": {
     "message": "동영상 회전"
   },
   "videoRotateDesc": {
-    "message": "재생 중인 동영상을 한 번에 90°씩 회전합니다. YouTube 이외의 사이트에서도 사용할 수 있습니다. 페이지를 새로 고치면 원래대로 돌아갑니다."
+    "message": "동영상 위에 왼쪽 90°, 오른쪽 90°, 되돌리기 버튼을 표시합니다. 페이지를 새로 고치거나 이 기능을 끄면 원래대로 돌아갑니다."
   },
   "videoRotateLeft": {
     "message": "왼쪽 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "재생 속도 · PiP"
+  },
+  "applyOkVideoRotate": {
+    "message": "동영상 회전"
   },
   "applyOkLoupe": {
     "message": "돋보기"
@@ -1403,7 +1403,7 @@
     "message": "라이브 지연 제어"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "라이브 스트림을 따라잡는 방식과 표시할 정보를 선택합니다."
+    "message": "플레이어에 라이브 정보와 따라잡기 속도 조정을 표시합니다. 자세한 설정은 동영상 위의 설정 버튼에서 변경할 수 있습니다."
   },
   "feat_sf_playbackQuality_label": {
     "message": "화질 선택기"
@@ -1421,7 +1421,7 @@
     "message": "플레이어 볼륨 선택기"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "플레이어 볼륨 선택기를 추가하고 기본 볼륨 컨트롤을 사용자 지정합니다."
+    "message": "플레이어에 볼륨 선택기를 표시합니다. 기본 볼륨 컨트롤 숨기기는 동영상 위의 설정 버튼에서 설정합니다."
   },
   "ypcWatchSettings": {
     "message": "영상 페이지 설정"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "기본 볼륨 아이콘 숨기기"
-  },
-  "yp_latencyNote": {
-    "message": "자동 속도 조정이 꺼져 있어도 정보를 표시할 수 있습니다. 속도 조정은 라이브 재생 중에만 적용됩니다."
-  },
-  "yp_buttonNote": {
-    "message": "화질, 볼륨, 재생 속도를 오버레이 선택기 한 줄에서 바꿉니다. 재생 속도는 0.25x~2x입니다. 단축키는 브라우저의 확장 프로그램 설정에서 지정하세요."
   },
   "ypcQuality": {
     "message": "화질"

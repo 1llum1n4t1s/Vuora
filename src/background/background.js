@@ -182,6 +182,7 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     [StorageKeys.VIDEO_FILL_TARGET]: VideoFill.DEFAULT_TARGET,
     [StorageKeys.VIDEO_CROP_ENABLED]: false,
     [StorageKeys.VIDEO_TOOLS_ENABLED]: false,
+    // VIDEO_ROTATE_ENABLED も補完しない。後から更新した端末が false を新しい時刻の編集として同期し、他端末の ON を消す。
     [StorageKeys.LOUPE_ENABLED]: false,
     [StorageKeys.LOUPE_ZOOM]: Loupe.DEFAULT_ZOOM,
     [StorageKeys.LOUPE_SIZE]: Loupe.SIZE_DEFAULT,
@@ -366,13 +367,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: String(error.message) }));
     return true;
   } else if (request.action === "APPLY_YOUTUBE_PLAYER_SETTINGS") {
-    const fromPopup = SenderCheck.isFromPopup(sender);
-    if (!fromPopup && !isFromYouTubeContentScript(sender, false, true)) { sendResponse({ ok: false, error: "sender-rejected" }); return false; }
+    if (!isFromYouTubeContentScript(sender, false, true)) { sendResponse({ ok: false, error: "sender-rejected" }); return false; }
     globalThis.enqueueSettingsWrite(async () => {
       const K = StorageKeys;
       const current = await chrome.storage.local.get([K.YOUTUBE_PLAYER_SETTINGS, K.SETTINGS_SYNC_APPLIED, K.SEARCH_FIXER_ENABLED]);
       if ((current[K.SETTINGS_SYNC_APPLIED] ?? null) !== request.syncGeneration) throw new Error("stale-settings");
-      if (!fromPopup && current[K.SEARCH_FIXER_ENABLED] !== true) throw new Error("feature-disabled");
+      if (current[K.SEARCH_FIXER_ENABLED] !== true) throw new Error("feature-disabled");
       const value = SearchFixer.PLAYER_CONTROLS.mergeSettings(current[K.YOUTUBE_PLAYER_SETTINGS], request.data);
       await chrome.storage.local.set({ [K.YOUTUBE_PLAYER_SETTINGS]: value });
     }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: String(error.message) }));
@@ -419,22 +419,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err?.message ?? err) }));
     return true;
-  } else if (request.action === Actions.VIDEO_ROTATE) {
-    // popup の回転ボタン → 指定タブの全フレームへ中継する（設定は保存しない一過性の操作）。
-    if (!SenderCheck.isFromPopup(sender)) {
+  } else if (request.action === Actions.VIDEO_GAMMA_SET_VALUE) {
+    // 動画上のチップのガンマ値。ポップアップで表示を ON にしている間だけ保存し、他のタブへは storage の変更通知で届く。
+    if (!SenderCheck.isFromContentScript(sender)) {
       sendResponse({ ok: false, error: "sender-rejected" });
       return false;
     }
-    const tabId = request.data?.tabId;
-    const op = VideoRotate.normalizeOp(request.data?.op);
-    if (!Number.isInteger(tabId) || !op) {
+    const value = request.data?.value;
+    if (typeof value !== "number" || !Number.isFinite(value)) {
       sendResponse({ ok: false, error: "invalid-request" });
-      return true;
+      return false;
     }
-    // frameId を指定しないので全フレームへ届き、動画を持つフレームだけが反応する。
-    chrome.tabs.sendMessage(tabId, { action: Actions.APPLY_VIDEO_ROTATE_CS, data: { op } })
-      .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: String(err?.message ?? err) }));
+    globalThis.enqueueSettingsWrite(async () => {
+      const current = await chrome.storage.local.get(StorageKeys.VIDEO_GAMMA_ENABLED);
+      if (current[StorageKeys.VIDEO_GAMMA_ENABLED] !== true) throw new Error("feature-disabled");
+      await chrome.storage.local.set({ [StorageKeys.VIDEO_GAMMA_VALUE]: VideoGamma.clampValue(value) });
+    }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: String(error.message) }));
     return true;
   } else if (request.action === Actions.LOUPE_REQUEST_CAPTURE) {
     // ルーペ content script からの captureVisibleTab 要求。
@@ -1167,6 +1167,7 @@ function normalizeSettings(settings) {
     videoFillTarget: VideoFill.normalizeTarget(settings?.videoFillTarget),
     videoCropEnabled: settings?.videoCropEnabled === true,
     videoToolsEnabled: settings?.videoToolsEnabled === true,
+    videoRotateEnabled: settings?.videoRotateEnabled === true,
     loupeEnabled: settings?.loupeEnabled === true,
   };
 }
@@ -1221,6 +1222,8 @@ async function notifyContentScripts(s) {
     [{ action: Actions.APPLY_VIDEO_CROP_CS, data: { enabled: s.videoCropEnabled } }, undefined],
     // YouTube 以外の動画の再生速度・PiP チップ: all_frames: true (iframe 内 <video> も対象)
     [{ action: Actions.APPLY_VIDEO_TOOLS_CS, data: { enabled: s.videoToolsEnabled } }, undefined],
+    // 動画の回転ボタン: all_frames: true (iframe 内 <video> も対象)
+    [{ action: Actions.APPLY_VIDEO_ROTATE_CS, data: { enabled: s.videoRotateEnabled } }, undefined],
     // ルーペ: top frame のみ
     [{ action: Actions.APPLY_LOUPE_CS, data: { enabled: s.loupeEnabled } }, TOP_FRAME],
   ];

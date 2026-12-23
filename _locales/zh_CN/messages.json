@@ -186,7 +186,7 @@
     "message": "视频伽马"
   },
   "videoGammaMasterDesc": {
-    "message": "对页面中的视频应用伽马校正。可提亮较暗的视频，柔化过亮的视频。"
+    "message": "在视频上显示伽马滑块（1.0 表示不校正，可调亮或调暗）。数值由所有标签页共用，关闭后校正也会取消。"
   },
   "videoGammaSubLabel": {
     "message": "伽马值"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "重置为 1.0"
   },
-  "videoGammaResetAria": {
-    "message": "将伽马重置为 1.0"
-  },
   "videoRotateName": {
     "message": "旋转视频"
   },
   "videoRotateDesc": {
-    "message": "每次将正在播放的视频旋转 90°。在 YouTube 以外的网站上也能使用。重新加载页面后会恢复原样。"
+    "message": "在视频上显示向左 90°、向右 90° 和还原按钮。重新加载页面或关闭此项后会恢复原样。"
   },
   "videoRotateLeft": {
     "message": "向左 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "倍速与画中画"
+  },
+  "applyOkVideoRotate": {
+    "message": "旋转视频"
   },
   "applyOkLoupe": {
     "message": "放大镜"
@@ -1403,7 +1403,7 @@
     "message": "直播延迟控制"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "选择追赶直播的方式以及要显示的信息。"
+    "message": "在播放器上显示直播信息和追赶直播的调速功能。详细设置可通过视频上的设置按钮更改。"
   },
   "feat_sf_playbackQuality_label": {
     "message": "画质选择器"
@@ -1421,7 +1421,7 @@
     "message": "播放器音量选择器"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "添加播放器音量选择器，并自定义原生音量控件。"
+    "message": "在播放器上显示音量选择器。可通过视频上的设置按钮隐藏原生音量控件。"
   },
   "ypcWatchSettings": {
     "message": "视频页设置"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "隐藏原生音量图标"
-  },
-  "yp_latencyNote": {
-    "message": "关闭自动调速时仍可显示信息。速度调整仅在直播播放期间生效。"
-  },
-  "yp_buttonNote": {
-    "message": "在一行覆盖层选择器中调整画质、音量和播放速度。播放速度范围为 0.25x 至 2x。请在浏览器的扩展设置中分配快捷键。"
   },
   "ypcQuality": {
     "message": "画质"

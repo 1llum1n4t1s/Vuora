@@ -5,7 +5,7 @@
 | カウント名 | 値 | 単一情報源（drift 検知元） |
 |---|---|---|
 | 機能カテゴリ | 14 | `SettingsSchema` + `test/actions.test.js` |
-| マスタートグル | 14 | popup.html の独立 toggle-row 数（`toggle-row` クラスの要素数 − `toggle-row--sub` の要素数。`rg -c` で数え直す）。カラーピッカー・メモ帳を除く 12 機能に 14 個の独立マスタートグル（動画のゲーム画面拡大 `videoCropEnabled` と動画の再生速度・PiP `videoToolsEnabled` が追加の 2 個）（独自 storage key + 独立 checkbox + SettingsSchema 独立エントリ）。Shorts のみ YouTube 機能拡張配下のサブ機能で独立トグルを持たない |
+| マスタートグル | 15 | popup.html の独立 toggle-row 数（`toggle-row` クラスの要素数 − `toggle-row--sub` の要素数。`rg -c` で数え直す）。カラーピッカー・メモ帳を除く 12 機能に 15 個の独立マスタートグル（動画のゲーム画面拡大 `videoCropEnabled` と動画の再生速度・PiP `videoToolsEnabled`、動画の回転 `videoRotateEnabled` が追加の 3 個）（独自 storage key + 独立 checkbox + SettingsSchema 独立エントリ）。Shorts のみ YouTube 機能拡張配下のサブ機能で独立トグルを持たない |
 | YouTube 機能拡張 サブ機能 | 42 | `SearchFixer.FEATURES`（検索ノイズ除去 + Shorts 5 + 動画ページ整形 + 登録チャンネル拡張 3 + 配信時刻オーバーレイ 1 + 海外チャンネル除外 1 + ホームの未登録チャンネル非表示 1 + 再生リスト逆順再生 1 + ゲーム画面拡大 1 + NG ワード 1 等） |
 | Instagram クリーナー サブ機能 | 12 | `InstagramCleaner.FEATURES` |
 | TikTok クリーナー サブ機能 | 3 | `TikTokCleaner.FEATURES` |

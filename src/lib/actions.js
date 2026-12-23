@@ -2662,6 +2662,7 @@ const PopupTabs = Object.freeze({
     Object.freeze({ field: "videoFillTarget", storageKey: StorageKeys.VIDEO_FILL_TARGET, applyAction: Actions.APPLY_VIDEO_FILL_CS }),
     Object.freeze({ field: "videoCropEnabled", storageKey: StorageKeys.VIDEO_CROP_ENABLED, applyAction: Actions.APPLY_VIDEO_CROP_CS }),
     Object.freeze({ field: "videoToolsEnabled", storageKey: StorageKeys.VIDEO_TOOLS_ENABLED, applyAction: Actions.APPLY_VIDEO_TOOLS_CS }),
+    Object.freeze({ field: "videoRotateEnabled", storageKey: StorageKeys.VIDEO_ROTATE_ENABLED, applyAction: Actions.APPLY_VIDEO_ROTATE_CS }),
     Object.freeze({ field: "loupeEnabled", storageKey: StorageKeys.LOUPE_ENABLED, applyAction: Actions.APPLY_LOUPE_CS }),
   ]);
 

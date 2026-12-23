@@ -186,7 +186,7 @@
     "message": "Gama do vídeo"
   },
   "videoGammaMasterDesc": {
-    "message": "Aplique correção de gama aos vídeos da página. Clareia vídeos escuros e suaviza os muito claros."
+    "message": "Mostra um controle deslizante de gama sobre os vídeos (1.0 = sem correção; permite clarear ou escurecer). O valor vale para todas as abas, e desativar remove a correção."
   },
   "videoGammaSubLabel": {
     "message": "Valor de gama"
@@ -197,14 +197,11 @@
   "videoGammaResetBtn": {
     "message": "Voltar para 1.0"
   },
-  "videoGammaResetAria": {
-    "message": "Voltar a gama para 1.0"
-  },
   "videoRotateName": {
     "message": "Girar vídeo"
   },
   "videoRotateDesc": {
-    "message": "Gira o vídeo em reprodução de 90° em 90°. Também funciona fora do YouTube. Ao recarregar a página, volta ao normal."
+    "message": "Mostra sobre os vídeos botões para girá-los 90° à esquerda ou à direita e restaurá-los. Recarregar a página ou desativar esta opção restaura o vídeo."
   },
   "videoRotateLeft": {
     "message": "Esquerda 90°"
@@ -772,6 +769,9 @@
   },
   "applyOkVideoTools": {
     "message": "Velocidade e PiP"
+  },
+  "applyOkVideoRotate": {
+    "message": "Girar vídeo"
   },
   "applyOkLoupe": {
     "message": "Lupa"
@@ -1403,7 +1403,7 @@
     "message": "Controle de latência ao vivo"
   },
   "feat_sf_liveLatency_desc": {
-    "message": "Escolha como alcançar uma transmissão ao vivo e quais informações exibir."
+    "message": "Mostra no player informações da transmissão ao vivo e o ajuste para alcançá-la. Altere os detalhes pelo botão de configurações sobre o vídeo."
   },
   "feat_sf_playbackQuality_label": {
     "message": "Seletor de qualidade"
@@ -1421,7 +1421,7 @@
     "message": "Seletor de volume do player"
   },
   "feat_sf_playerVolume_desc": {
-    "message": "Adiciona um seletor de volume ao player e personaliza os controles de volume nativos."
+    "message": "Mostra um seletor de volume no player. Oculte os controles nativos pelo botão de configurações sobre o vídeo."
   },
   "ypcWatchSettings": {
     "message": "Configurações da página do vídeo"
@@ -1473,12 +1473,6 @@
   },
   "yp_hideVolumeIcon": {
     "message": "Ocultar o ícone de volume nativo"
-  },
-  "yp_latencyNote": {
-    "message": "As informações podem ser exibidas com o ajuste automático de velocidade desligado. O ajuste de velocidade só vale durante a reprodução ao vivo."
-  },
-  "yp_buttonNote": {
-    "message": "Mude a qualidade, o volume e a velocidade de reprodução em uma única linha de seletores sobrepostos. As velocidades vão de 0,25x a 2x. Atribua atalhos nas configurações de extensões do navegador."
   },
   "ypcQuality": {
     "message": "Qualidade"

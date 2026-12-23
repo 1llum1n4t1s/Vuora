@@ -33,9 +33,9 @@ const Actions = Object.freeze({
   APPLY_VIDEO_CROP_CS: "applyVideoCropCS",
   /** background → video-tools content script: YouTube 以外の動画の再生速度・PiP チップの有効/無効を反映（全タブ共通設定） */
   APPLY_VIDEO_TOOLS_CS: "applyVideoToolsCS",
-  /** popup → background: アクティブタブの再生中の動画を 90 度回転する（保存しない一過性の操作） */
-  VIDEO_ROTATE: "videoRotate",
-  /** background → video-rotate content script: 動画の回転操作（左へ / 右へ / 元に戻す）を反映 */
+  /** 動画上のチップ → background: ガンマ値を保存する（全タブ共通設定） */
+  VIDEO_GAMMA_SET_VALUE: "videoGammaSetValue",
+  /** background → video-rotate content script: 動画の回転ボタンの表示の有効/無効を反映（全タブ共通設定） */
   APPLY_VIDEO_ROTATE_CS: "applyVideoRotateCS",
   /** background → loupe content script: ルーペ機能の有効/無効を反映 */
   APPLY_LOUPE_CS: "applyLoupeCS",
@@ -180,6 +180,8 @@ const StorageKeys = Object.freeze({
   VIDEO_CROP_ENABLED: "videoCropEnabled",
   /** YouTube 以外の動画の再生速度・PiP チップ（boolean, default false）: マスタートグル。速度は保存しない */
   VIDEO_TOOLS_ENABLED: "videoToolsEnabled",
+  /** 動画の回転（boolean, default false）: 動画上に回転ボタンを出すマスタートグル。角度は保存しない */
+  VIDEO_ROTATE_ENABLED: "videoRotateEnabled",
   /** ルーペ: マスタートグル（OFF 時は content script のレンズ DOM を即座に撤去し、リスナも全て解除） */
   LOUPE_ENABLED: "loupeEnabled",
   /** ルーペ: 倍率（Loupe.ZOOM_LEVELS のいずれか、デフォルト 2.5）。popup の倍率セグメントで選択 */

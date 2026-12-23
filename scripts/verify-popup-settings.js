@@ -191,19 +191,19 @@ test("popup: 履歴通知・保存失敗・同時操作", {timeout:60000}, async
  await input('wikipedia-fontSize','22',true); // request 7
  await check(()=>window.finish(7,'ok',{wikipediaAppearance:{fontSize:22}})); await wait();
  assert.equal(await check(()=>window.saved.wikipediaAppearance.fontSize),22);
- await input('videoGammaSlider','120',true); // request 8
- await input('videoGammaSlider','140');
+ await input('wikipedia-fontSize','18',true); // request 8
+ await input('wikipedia-fontSize','20');
  await check(()=>window.finish(8,'throw')); await wait();
- assert.equal(await check(()=>document.querySelector('#videoGammaSlider').value),'140');
- // 別項目の失敗は復元し、編集中のガンマは維持する。
+ assert.equal(await check(()=>document.querySelector('#wikipedia-fontSize').value),'20');
+ // 別項目の失敗は復元し、編集中の文字サイズは維持する。
  await toggle('amazonDeliveryToggle'); // request 9
  await check(()=>window.finish(9,'fail')); await wait();
  assert.equal(await check(()=>document.querySelector('#amazonDeliveryToggle').checked),false);
- assert.equal(await check(()=>document.querySelector('#videoGammaSlider').value),'140');
- await input('videoGammaSlider','140',true); // request 10
- await check(()=>window.finish(10,'ok',window.pending[10].message.data)); await wait();
- assert.equal(await check(()=>window.saved.videoGammaValue),await check(()=>window.pending[10].message.data.videoGammaValue));
- console.log('PASS input during prior save failure preserves Wikipedia/gamma draft; next commit and other-field rollback');
+ assert.equal(await check(()=>document.querySelector('#wikipedia-fontSize').value),'20');
+ await input('wikipedia-fontSize','20',true); // request 10
+ await check(()=>window.finish(10,'ok',{wikipediaAppearance:{fontSize:20}})); await wait();
+ assert.equal(await check(()=>window.saved.wikipediaAppearance.fontSize),20);
+ console.log('PASS input during prior save failure preserves the Wikipedia draft; next commit and other-field rollback');
  // ルーペONの自動closeは最新保存が成功した時だけ。失敗や応答前には閉じない。
  await page.click('#tabTune');
  await check(()=>[...document.querySelectorAll('.cat-subtab')].find(button=>button.textContent.trim()==='Video').click());

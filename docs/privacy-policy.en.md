@@ -47,6 +47,7 @@ The Extension stores the following settings on the user's device (`chrome.storag
 - **`videoFillTarget`** (string): target-monitor aspect-ratio preset id for black-bar removal.
 - **`videoCropEnabled`** (boolean): master toggle for game-screen zoom on non-YouTube videos. Default OFF.
 - **`videoToolsEnabled`** (boolean): master toggle for the playback-speed and picture-in-picture (PiP) buttons on non-YouTube videos. Default OFF. The playback speed is not stored.
+- **`videoRotateEnabled`** (boolean): master toggle for the rotation buttons shown on videos. Default OFF. The rotation angle is not stored.
 - **`colorPickerHistory`** (array, up to 20 items): history of colors picked with the color picker. Each entry is `{ hex, ts }` where `hex` is `#RRGGBB` and `ts` is the pick timestamp.
 - **`colorPickerDefaultFormat`** (string, one of `"hex"` / `"rgb"` / `"hsl"`): default clipboard format for picked colors.
 - **`colorPickerHexHash`** (boolean, default true): whether to include the leading `#` when copying in HEX format.
