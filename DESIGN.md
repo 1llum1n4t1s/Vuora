@@ -50,4 +50,4 @@ YouTube は単一のプレイヤー内オーバーレイ、Instagram / TikTok �
 
 ## 検証と正本
 
-正本は manifest・CI（`publish.yml` / `cws-submit.yml`）・コード・テストです。コマンドは [AGENTS.md](docs/agents/build-commands.md) を参照してください。
+正本は manifest・CI（`publish.yml` / `cws-submit.yml`）・コード・テストです。コマンドは [ビルドと検証のコマンド](docs/agents/build-commands.md) を参照してください。
