@@ -1,6 +1,7 @@
 // scripts/Install-Dependencies.mjs（bun run deps / ci:install）の入口の検証。
 // 判定: 残す。実際に bun をサブプロセスで動かして終了コードと lock の扱いを見る層でしか証明できない（純粋関数へ取り出せる判断はない）。
-import { describe, it, before, after } from 'node:test';
+import { describe, it, after } from 'node:test';
+import { beforeAll } from 'bun:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,7 @@ describe('Install-Dependencies entry', { timeout: 30000 }, () => {
   const runs = {};
   let root;
 
-  before(() => {
+  beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'vuora-deps-entry-'));
     for (const kind of ['wrong-version', 'missing-lock', 'invalid-lock', 'valid']) {
       const directory = join(root, kind);
@@ -40,7 +41,9 @@ describe('Install-Dependencies entry', { timeout: 30000 }, () => {
       const result = spawnSync(process.execPath, ['run', 'ci:install', '--offline'], { cwd: directory, encoding: 'utf8' });
       runs[kind] = { result, directory, lockBefore };
     }
-  });
+  // Bun では describe と node:test の before の timeout が準備処理に効かず、既定の 5 秒では
+  // PC が混んでいるときに bun の起動が収まらないため、bun:test の beforeAll で指定する。
+  }, 30000);
   after(() => {
     if (process.env.VUORA_TEST_KEEP_FIXTURES !== '1') rmSync(root, { recursive: true });
   });
