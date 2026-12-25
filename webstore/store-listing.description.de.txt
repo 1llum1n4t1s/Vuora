@@ -1,8 +1,8 @@
-Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches Surfen in einem einzigen Popup bündelt. Außer dem Farbwähler und dem Notizblock lassen sich die 12 Funktionen jeweils einzeln ein- und ausschalten; im Ausgangszustand sind alle ausgeschaltet. Sie können nur die Funktionen aktivieren, die Sie nutzen möchten.
+Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches Surfen in einem einzigen Popup bündelt. Außer dem Farbwähler und dem Notizblock lassen sich die 13 Funktionen jeweils einzeln ein- und ausschalten; im Ausgangszustand sind alle ausgeschaltet. Sie können nur die Funktionen aktivieren, die Sie nutzen möchten.
 
 ■ Hauptfunktionen
 
-・📺 YouTube-Erweiterungen (im Ausgangszustand aus)
+・📺 YouTube-Erweiterungen
   42 Unterfunktionen, die sich einzeln ein- und ausschalten lassen.
   Videofilter: Blendet Playlists / Mixe / Shorts-Videos / Shorts-Regale / Livestreams, Premieren und Stationen / Videos nur für Mitglieder / bereits angesehene Videos / empfohlene Bereiche der Startseite aus. Eine Kanal-Sperrliste entfernt die Videos der von Ihnen eingetragenen Kanäle auf ganz YouTube; zusätzlich können Sie „Am relevantesten“ in den Abos ausblenden und Videos von Kanälen außerhalb Ihres Landes ausschließen. Auf der Startseite lassen sich außerdem Videos von nicht abonnierten Kanälen ausblenden. Mit Sperrwörtern (eines pro Zeile, reguläre Ausdrücke möglich) werden Videos, deren Titel oder Kanalname passt, in Listen und Endbildschirmen ausgeblendet, passende Shorts übersprungen und die automatische Wiedergabe eines passenden nächsten Videos abgebrochen.
   Suchergebnisse: Blendet Videoregale, Kartenlisten, Kurse, Kanalvorstellungen, horizontale Shorts-Regale, verwandte Suchanfragen, Shorts-Filter-Chips und Ähnliches aus; blendet verifizierte Kanäle, Künstlerkanäle und Videos mit Kapiteln aus; stellt Videos, die den Suchbegriff nicht enthalten, grau dar; zeichnet Vorschaubilder mit einem Rahmen und zeigt die Suchergebnisse als Raster an.
@@ -11,36 +11,39 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
   Integrationen: Fügt das aktuell angesehene Video, Suchergebnisse, Playlists und Videos eines Kanals als Quellen zu Gemini Notebook in Ihrem eigenen Google-Konto hinzu.
   Qualität, Geschwindigkeit, Lautstärke, Live-Werte, Spielbild-Zoom und Sendezeit erscheinen als kleine Chips in einer Zeile direkt über der Steuerleiste und verdecken das Video kaum. Alle weiteren Einstellungen öffnen Sie über die Zahnrad-Schaltfläche und können sie während der Wiedergabe ändern. Für das Umschalten von Qualität, Geschwindigkeit und Lautstärke lassen sich in den Tastenkürzel-Einstellungen für Erweiterungen Ihres Browsers Tasten zuweisen.
 
-・🐦 X-Aufräumer (im Ausgangszustand aus)
+・🐦 X-Aufräumer
   10 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
   Layout: Rechte Spalte ausblenden (die Timeline wird entsprechend breiter) / Trends / Konto-Vorschläge / das Nachrichten-Dock unten rechts
   Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) ausblenden
   Timeline: Die Startseite auf dem Tab „Folge ich“ öffnen
   Extras: Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird
 
-・📷 Instagram-Aufräumer (im Ausgangszustand aus)
+・📷 Instagram-Aufräumer
   12 Unterfunktionen, die überflüssige Anzeigen aufräumen und Videosteuerung hinzufügen.
   Haupt: Reels entfernen (einschließlich URL-Umleitung) / Explore entfernen / Stories-Leiste der Startseite ausblenden / Story-URLs zur Startseite zurückleiten / Verweise auf Threads ausblenden
   Extras: Like- und Follower-Zahlen ausblenden / automatische Wiedergabe von Videos in Posts verhindern / Kommentare ausblenden / Notes ausblenden / Zahl neuer Nachrichten ausblenden / Suchleiste in Videos anzeigen (bei Aktivierung starten und pausieren Sie mit der Leertaste) / Speichern-Schaltfläche auf Post-Fotos anzeigen
 
-・🎵 TikTok-Aufräumer (im Ausgangszustand aus)
+・🎵 TikTok-Aufräumer
   3 Unterfunktionen: Kommentare ausblenden / empfohlene Konten ausblenden / Speichern-Schaltfläche auf Post-Bildern anzeigen.
 
-・📖 Wikipedia-Leseeinstellungen (im Ausgangszustand aus)
+・📖 Wikipedia-Leseeinstellungen
   Ordnet Wikipedia-Artikel zu einem gut lesbaren Layout um, das sich auf Suche, Inhaltsverzeichnis, Text und Infobox konzentriert, und ermöglicht die Anpassung von Farben, Schriftarten für Text und Überschriften, Schriftgröße, Zeilenabstand, Artikelbreite, Linkdarstellung und angezeigtem Artikelbereich (alles / Text und Bilder / nur Text). 7 japanische Schriftarten sind enthalten, sodass keine Schriften von außen geladen werden.
   Unterfunktionen: neues Artikel-Layout / fixiertes Inhaltsverzeichnis / Bildvergrößerung / Vorschau von Links und Fußnoten / Bereich „Darstellung“ ausblenden / Text auf eine festgelegte Breite begrenzen
   Artikeltext, Bearbeitungszugänge und Quellenangaben bleiben unverändert erhalten; es gibt weder eine Weiterleitung auf externe Seiten noch ein eigenes Abrufen von Artikeln. Beim Ausschalten kehrt die ursprüngliche Seitenstruktur zurück.
 
-・📦 Amazon Sparabo – Monatssumme (im Ausgangszustand aus)
+・📦 Amazon Sparabo – Monatssumme
   Zeigt im Verwaltungsbereich des Sparabos (Subscribe & Save) auf amazon.co.jp die Gesamtsumme je Liefermonat an (Einzelpreis × Menge). Für Artikel ohne Preis in der Liste wird der aktuelle Sparabo-Preis von Amazon abgerufen; ist er nicht abrufbar, wird eine Referenzsumme mit dem Einzelpreis der letzten Lieferung berechnet. Der berechnete Betrag kann abweichen, Gutscheine werden nicht berücksichtigt. Liegen nicht für alle Artikel Beträge vor, wird keine Teilsumme angezeigt.
 
-・🏆 Amazon-Button „Zum Ranking“ (im Ausgangszustand aus)
+・🏆 Amazon-Button „Zum Ranking“
   Der Link zum „Bestseller-Rang“ sitzt auf jeder Produktseite an einer anderen Stelle. Diese Funktion zeigt unter dem Produkttitel einen Link „Bestseller-Rang“ mit Platzierung und detailliertester Kategorie an. Ein Klick führt zum Ranking dieser Unterkategorie.
 
-・📦 Amazon-Badge Verkäufer / Versender (im Ausgangszustand aus)
+・📦 Amazon-Badge Verkäufer / Versender
   Liest Verkäufer und Versender von der Produktseite und zeigt sie als Badge unter dem Produkttitel an. Direktverkauf durch Amazon (grün), Marktplatz-Verkäufer mit Versand durch Amazon (helles Bernstein), Marktplatz-Angebot (Bernstein) und nicht bestätigt (grau) werden durch Text und Farbe unterschieden, sodass Sie den Verkäufer vor dem Kauf leicht prüfen können.
 
-・🔊 Lautstärkeverstärker (im Ausgangszustand aus)
+・🗂️ Google Fotos aufräumen
+  Zeigt in Google Fotos die Schaltfläche zum Aufräumen an. Ähnliche Fotos und Videos werden gesucht und in Gruppen aufgelistet, sodass Sie wählen können, welche bleiben. Anfangs sind nur nahezu identische Kopien ausgewählt, nicht aber Favoriten und Elemente in Alben. Außerdem können Sie Fotos und Videos nach Aufnahmezeitraum löschen. In beiden Fällen werden die Elemente erst nach Ihrer Bestätigung in den Papierkorb von Google Fotos verschoben und lassen sich direkt danach wiederherstellen.
+
+・🔊 Lautstärkeverstärker
   Stellt die Lautstärke des Tabs von 0 bis 300 % ein. Sie gilt für den Tab, in dem Sie das Popup öffnen; bei einem bereits verstärkten Tab wird sie beim Wechseln der Tabs automatisch erneut angewendet. Funktioniert auf jeder Art von Website.
   ・Auto-Verzerrungsschutz: Dämpft plötzliche laute Spitzen und verringert das Übersteuern bei der Verstärkung
   ・Nachtmodus: Dämpft laute Stimmen und Explosionen sanft, um den Abstand zu leisen Geräuschen zu verringern
@@ -49,22 +52,22 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
   ・Stummschalt-Button: Ton mit einem Klick aus- und wieder einschalten, ohne die Einstellungen zu verlieren
   Diese Unterfunktionen lassen sich auch bei 100 % Lautstärke allein nutzen. Wird die Audioverarbeitung nicht mehr gebraucht, wird sie sofort freigegeben.
 
-・🎞️ Videogamma (im Ausgangszustand aus)
+・🎞️ Videogamma
   Wendet eine Gammakorrektur auf die Videos der Seite an. Der Schieberegler erscheint auf dem Video (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Die Mitte des Schiebereglers (1,0) bedeutet keine Korrektur; nach rechts werden dunkle Bereiche angehoben und das Bild heller, nach links steigt der Kontrast und das Bild wird dunkler (0,3 bis 3,0). Die Einstellung gilt gemeinsam für alle Tabs, einschließlich eingebetteter Videos.
 
-・🖥️ Schwarze Videoränder entfernen (im Ausgangszustand aus)
+・🖥️ Schwarze Videoränder entfernen
   Entfernt die schwarzen Ränder oben und unten bzw. an den Seiten von Videos, etwa auf Ultrawide-Monitoren, durch Zoomen (Vergrößern unter Beibehaltung des Seitenverhältnisses) oder Strecken, sodass das Video den Bildschirm ausfüllt. Wählen Sie das Seitenverhältnis oder die Auflösung Ihres Monitors, erkennt die Erweiterung die Form jedes Videos automatisch.
 
-・🔄 Video drehen (im Ausgangszustand aus)
+・🔄 Video drehen
   Über Schaltflächen auf dem Video drehen Sie das laufende Video jeweils um 90 Grad nach links oder rechts (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Nach dem Neuladen der Seite oder dem Ausschalten ist wieder der Originalzustand hergestellt.
 
-・🎮 Spielbild-Zoom für Videos (außer YouTube) (im Ausgangszustand aus)
+・🎮 Spielbild-Zoom für Videos (außer YouTube)
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Mit den Griffen an Ecken und Kanten sowie durch Ziehen im Inneren lässt sich der Bereich vor dem Bestätigen anpassen. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert. Der Spielbild-Zoom für YouTube selbst (pro Kanal auf dem Gerät gespeichert) bleibt wie bisher eine eigene Einstellung.
 
-・⏩ Videogeschwindigkeit & PiP (im Ausgangszustand aus)
+・⏩ Videogeschwindigkeit & PiP
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheinen oben links Schaltflächen für die Wiedergabegeschwindigkeit (0,25- bis 4-fach) und für Bild-in-Bild. Es wird nichts gespeichert und nichts nach außen gesendet.
 
-・🔍 Lupe (im Ausgangszustand aus)
+・🔍 Lupe
   Eine runde Lupe, die dem Mauszeiger folgt. Sie vergrößert den aktuellen Bildschirminhalt als Standbild, sodass Sie auch Details eines pausierten Videos prüfen können. Die Vergrößerung lässt sich auf 1,5- / 2,5- / 4-fach und der Linsendurchmesser auf 150 bis 1000 px einstellen. Ein Linksklick auf die Seite schaltet sie aus.
 
 ・🎨 Farbwähler (immer verfügbar)
@@ -79,7 +82,7 @@ Vuora ist eine Erweiterung, die 14 Funktionen für ein angenehmeres tägliches S
 2. Wählen Sie die gewünschte Ansicht in der Symbolleiste am linken Rand aus
 3. Stellen Sie jede Funktion über ihre Schalter, Schieberegler und Auswahlfelder ein (Änderungen werden automatisch gespeichert und sofort übernommen)
 
-Lautstärkeverstärker, Videogamma, das Entfernen schwarzer Videoränder, Videodrehung, Spielbild-Zoom, Videogeschwindigkeit & PiP und Lupe finden Sie unter „Anpassen“, die 3 Amazon-Funktionen unter „Amazon“. Das Popup öffnet sich wieder in der zuletzt verwendeten Ansicht.
+Lautstärke, Videofunktionen und Lupe finden Sie unter „Anpassen“; die Amazon-Funktionen und Google Fotos haben jeweils eine eigene Kategorie. Das Popup öffnet sich wieder in der zuletzt verwendeten Ansicht.
 
 ■ Einstellungen speichern und laden
 Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisierung des Browsers zwischen mehreren PCs abgleichen sowie als JSON-Datei exportieren und importieren. Gespeichert werden die Einstellungen aller Funktionen, der Equalizer, gesperrte Kanäle, Sperrwörter, der Farbverlauf und die angezeigte Ansicht; sie lassen sich auf einen anderen PC oder zwischen Chrome und Firefox übertragen. Ob die Synchronisierung an ist, das Zielkonto für Gemini Notebook, Anmeldedaten, der Cache und die Positionen der Elemente auf der Seite bleiben je Gerät erhalten. Die Oberfläche ist in 9 Sprachen verfügbar (Japanisch, Englisch, Chinesisch〈vereinfacht und traditionell〉, Koreanisch, Spanisch, Französisch, Deutsch und Portugiesisch〈Brasilien〉); sie richtet sich nach der Browsersprache und lässt sich auch neben dem Popup-Titel auswählen. Helle und dunkle Designs werden unterstützt.
@@ -93,6 +96,7 @@ Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisieru
   - YouTube-Erweiterungen: Nur solange das Ausschließen von Kanälen aus anderen Ländern, die vollständige Anzeige und Rasterdarstellung der Abos, das Ausblenden nicht abonnierter Kanäle auf der Startseite oder die Anzeige der Sendezeit aktiviert ist, werden auf YouTube Kanalvorstellungen, die Abo-Liste, Wiedergabeseiten und Ähnliches sowie Vorschaubilder abgerufen
   - Senden an Gemini Notebook: Nur wenn Sie die Unterfunktion aktivieren und das Sendefenster verwenden, kommuniziert die Erweiterung mit dem angemeldeten Google-Konto mit Gemini Notebook, um das Ziel zu prüfen und URLs von Videos und Ähnlichem hinzuzufügen
   - Amazon Sparabo – Monatssumme: Nur solange sie aktiviert ist, werden Preise von amazon.co.jp gelesen. Bestellungen und Lieferungen werden nicht geändert, und das Ergebnis bleibt nur auf der Seite erhalten
+  - Google Fotos aufräumen: Erst wenn Sie die Funktion aktivieren und die Schaltfläche zum Aufräumen anklicken, werden Liste und Vorschaubilder aus Google Fotos gelesen; ausgewählte Elemente werden nach Ihrer Bestätigung in den Papierkorb verschoben. Fotos und Videos werden weder gespeichert noch an andere Empfänger als Google gesendet. Um die nächste Suche zu beschleunigen, werden nur Kennungen, Abmessungen und Vergleichsmerkmale auf Ihrem Gerät gespeichert und beim Ausschalten gelöscht
   - Einstellungssynchronisierung: Der Synchronisierungsdienst des Browsers wird nur verwendet, wenn Sie sie aktivieren
   - Kontakt: Nur wenn Sie das Formular absenden, wird Ihre Eingabe an Kagayoi Support gesendet
 ・Browserdaten werden nicht an die Server des Entwicklers gesendet

@@ -2,17 +2,17 @@
 Firefox AMO Listing (English)
 ※ For Chrome Web Store, see webstore/store-listing.en.txt
 ※ For Japanese, see webstore/store-listing.firefox.ja.txt
-※ All 14 categories work on Firefox, except that the Color Picker cannot pick colors from the screen. The Volume Booster runs on a Firefox-only in-page audio pipeline (MediaElementSource), except on DRM-protected video sites.
+※ All 15 categories work on Firefox, except that the Color Picker cannot pick colors from the screen. The Volume Booster runs on a Firefox-only in-page audio pipeline (MediaElementSource), except on DRM-protected video sites.
 ============================================================
 
 ■ Name
 Vuora (Firefox)
 
 ■ Summary (250 chars max)
-Local tools: YouTube Enhancements, X Cleaner, Amazon totals/ranking/seller, Instagram/TikTok Cleaners, Volume Booster (non-DRM), Video Gamma, black-bar removal, Loupe, Wikipedia, Color Picker, Notepad. 14 categories; 12 default OFF.
+Local tools: YouTube Enhancements, X Cleaner, Amazon totals/ranking/seller, Instagram/TikTok Cleaners, Volume Booster (non-DRM), Video Gamma, black-bar removal, Loupe, Wikipedia, Google Photos cleanup, Color Picker, Notepad. 15 categories; 13 OFF.
 
 ■ Description (16,000 chars max)
-A productivity helper that bundles 14 categories of features into a single popup.
+A productivity helper that bundles 15 categories of features into a single popup.
 
 📖 Wikipedia reading settings (opt-in, default OFF)
 Adjust article width, typeface, text size, and colors on Wikipedia. Includes sticky contents, enlargement of loaded images, and in-page reference previews. Styles Wikipedia’s standard article previews when enabled on Wikipedia. Article text, editing links, and attribution remain available. No external viewer, redirects, or new article fetches.
@@ -35,6 +35,9 @@ The bestseller-rank links in a product's detail section appear in different posi
 
 🔹 Amazon seller / shipper badge
 Extracts the seller and shipper from the product page's hidden divs (#merchantInfoFeature_feature_div / #fulfillerInfoFeature_feature_div) and shows them in a badge under the product title (to the right of the ranking link when it is shown). Sold by Amazon (green), marketplace seller shipped by Amazon (light amber), marketplace listing (amber) and unconfirmed (gray) are distinguished by text and color. The detection uses Amazon's own isInternal flag (embedded JSON in the <script> inside #merchantInfoFeature_feature_div) as the primary signal, with the seller name as a fallback. Pure DOM manipulation, zero external transmission.
+
+🔹 Google Photos cleanup
+Adds a "Clean up photos" button to Google Photos. It finds similar photos and videos and lists them in groups so you can choose which to keep. Only near-identical copies are selected at first; favorites and items in albums are not. You can also delete photos and videos by the dates they were taken. Either way, items go to the Google Photos trash after you confirm, and you can undo right afterwards.
 
 🔹 Instagram Cleaner (12 sub-features)
 Adds an optional video seek bar and image download buttons. Space toggles playback while the seek bar option is enabled.
@@ -74,7 +77,7 @@ Keep one multi-line memo in the popup. It is stored encrypted in `browser.storag
 The "Settings" tab brings together browser settings sync and JSON export/import. Save all feature settings, EQ, blocked channels, blocked words, color history and selected tabs, and transfer them to another PC or between Chrome and Firefox. Sync on/off, destination accounts, authentication, caches and on-site overlay positions remain device-specific. Imported feature settings also sync when sync is on. The interface is available in 9 languages (English, Japanese, Simplified and Traditional Chinese, Korean, Spanish, French, German and Brazilian Portuguese). It follows your browser's language, and you can also choose one next to the popup title. Light and dark themes are supported.
 
 ■ Privacy
-Settings are stored in `browser.storage.local`; optional settings sync shares eligible settings through the browser's sync service. Game-screen zoom areas and the chosen display language stay on your device and are not synced. The Notepad memo is stored encrypted on your device; with sync on, the encrypted memo and its key are also shared through the browser's sync service, so anyone who can access your browser account can read it. Browsing-assistance data is not sent for advertising, analytics, or telemetry. Contact details are sent to Kagayoi Support only when you submit the optional form; image retrieval, subscription channel thumbnails, the subscriptions list for hiding unsubscribed channels on Home,Gemini Notebook, and Amazon Subscribe & Save price retrieval use only the network requests required by the features you explicitly operate or enable. Amazon retrieval runs only while ON, using read-only requests with Amazon authentication cookies to the same https://www.amazon.co.jp origin. Amazon receives delivery, subscription, history, and order identifiers, product URLs, and your IP address. Orders and deliveries are not changed, and nothing is sent to the developer's server. Results stay only in page memory; turning the feature OFF or navigating away cancels requests and discards results. See docs/privacy-policy.en.md for details.
+Settings are stored in `browser.storage.local`; optional settings sync shares eligible settings through the browser's sync service. Game-screen zoom areas and the chosen display language stay on your device and are not synced. The Notepad memo is stored encrypted on your device; with sync on, the encrypted memo and its key are also shared through the browser's sync service, so anyone who can access your browser account can read it. Browsing-assistance data is not sent for advertising, analytics, or telemetry. Contact details are sent to Kagayoi Support only when you submit the optional form; image retrieval, subscription channel thumbnails, the subscriptions list for hiding unsubscribed channels on Home, Gemini Notebook, Amazon Subscribe & Save price retrieval, and Google Photos cleanup use only the network requests required by the features you explicitly operate or enable. Amazon retrieval runs only while ON, using read-only requests with Amazon authentication cookies to the same https://www.amazon.co.jp origin. Amazon receives delivery, subscription, history, and order identifiers, product URLs, and your IP address. Orders and deliveries are not changed, and nothing is sent to the developer's server. Results stay only in page memory; turning the feature OFF or navigating away cancels requests and discards results. Google Photos cleanup contacts only Google, and only after you turn it on and press "Clean up photos"; items are moved to the trash only after you confirm, and photos and videos are never saved. To speed up the next search, only identifiers, dimensions and comparison features are kept on your device, and they are deleted when you turn the feature off. See docs/privacy-policy.en.md for details.
 
 ■ Requirements
 Firefox 142 or later.

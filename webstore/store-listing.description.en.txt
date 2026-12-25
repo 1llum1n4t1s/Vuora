@@ -1,4 +1,4 @@
-Vuora brings 14 everyday browsing aids together in one popup. Twelve of them can be switched on and off individually, and all twelve start OFF, so only the features you choose ever touch a page. The Color Picker and the Notepad are always available.
+Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them can be switched on and off individually, and all thirteen start OFF, so only the features you choose ever touch a page. The Color Picker and the Notepad are always available.
 
 ■ Main features
 
@@ -40,6 +40,9 @@ Vuora brings 14 everyday browsing aids together in one popup. Twelve of them can
 ・📦 Amazon seller / shipper badge (OFF by default)
   Reads the seller and shipper from the product page and shows them in a badge under the product title. Sold by Amazon (green), marketplace seller shipped by Amazon (light amber), marketplace listing (amber) and unconfirmed (gray) are distinguished by text and color, so you can check who you're buying from at a glance.
 
+・🗂️ Google Photos cleanup (OFF by default)
+  Adds a "Clean up photos" button to Google Photos. It finds similar photos and videos and lists them in groups so you can choose which to keep. Only near-identical copies are selected at first; favorites and items in albums are not. You can also delete photos and videos by the dates they were taken. Either way, items go to the Google Photos trash after you confirm, and you can undo right afterwards.
+
 ・🔊 Volume Booster (OFF by default)
   Adjusts tab volume from 0% to 300%. It applies to the tab where you open the popup, and is automatically reapplied when you switch back to a tab that is already boosted. Works on any site.
   ・Auto Distortion Guard: tames sudden peaks to reduce clipping when boosting
@@ -79,7 +82,7 @@ Vuora brings 14 everyday browsing aids together in one popup. Twelve of them can
 2. Choose the section you want from the icon rail on the left edge.
 3. Use the switches, sliders and selectors in each section. Changes are saved automatically and take effect right away.
 
-Volume Booster, Video Gamma, black-bar removal, video rotation, game-screen zoom, video speed & PiP and Loupe are under Tune, and the three Amazon features are under Amazon. The popup reopens on the section you used last.
+Volume Booster, Video Gamma, black-bar removal, video rotation, game-screen zoom, video speed & PiP and Loupe are under Tune, and the three Amazon features are under Amazon. The popup reopens on the section you used last. Google Photos cleanup is under Google Photos.
 
 ■ Save and load settings
 Under Settings you can sync settings across PCs through your browser's sync service and export or import them as a JSON file. Backups include all feature settings, the equalizer, blocked channels, blocked words, color history and the selected section, and can be moved to another PC or between Chrome and Firefox. Sync on/off, the Gemini Notebook account, sign-in details, caches and on-page positions stay on each device. The interface is available in 9 languages (English, Japanese, Simplified and Traditional Chinese, Korean, Spanish, French, German and Brazilian Portuguese). It follows your browser's language, and you can also choose one next to the popup title. Light and dark themes are supported.
@@ -93,6 +96,7 @@ Under Settings you can sync settings across PCs through your browser's sync serv
   - YouTube Enhancements: only while hiding channels from other countries, showing all subscriptions, the subscriptions grid, hiding unsubscribed channels on Home or broadcast time is on, related YouTube pages (channel about pages, the subscriptions list, watch pages) and thumbnail images are fetched
   - Send to Gemini Notebook: only when the sub-feature is on and you use the send panel, the extension talks to Gemini Notebook with your signed-in Google account to check the destination and add URLs such as videos
   - Amazon Subscribe & Save total per delivery: only while it's on, prices are read from amazon.co.jp. Orders and deliveries are never changed, and results stay within the page
+  - Google Photos cleanup: only after you turn it on and press "Clean up photos", your list and thumbnails are read from Google Photos, and the items you choose are moved to the trash once you confirm. Photos and videos are never saved or sent anywhere other than Google. To speed up the next search, only identifiers, dimensions and comparison features are kept on your device, and they are deleted when you turn the feature off
   - Settings sync: uses your browser's sync service only when turned on
   - Contact: what you enter is sent to Kagayoi Support only when you submit the form
 ・Browsing data is never sent to the developer's servers.

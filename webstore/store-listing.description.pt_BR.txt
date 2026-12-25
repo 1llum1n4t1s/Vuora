@@ -1,4 +1,4 @@
-O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar a navegação diária na web mais confortável. Com exceção do Seletor de cor e do Bloco de notas, as 12 funções podem ser ativadas e desativadas separadamente, e todas começam desativadas. Você pode ativar só as que quiser usar.
+O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar a navegação diária na web mais confortável. Com exceção do Seletor de cor e do Bloco de notas, as 13 funções podem ser ativadas e desativadas separadamente, e todas começam desativadas. Você pode ativar só as que quiser usar.
 
 ■ Principais funções
 
@@ -40,6 +40,9 @@ O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar
 ・📦 Selo de vendedor / remetente da Amazon (desativada por padrão)
   Lê o vendedor e o remetente na página do produto e os mostra em um selo abaixo do nome do produto. Venda pela Amazon (verde), vendedor de marketplace com envio pela Amazon (âmbar claro), anúncio de marketplace (âmbar) e venda direta não confirmada (cinza) são diferenciados por texto e cor, o que facilita conferir quem vende antes da compra.
 
+・🗂️ Limpeza do Google Fotos (desativada por padrão)
+  Adiciona ao Google Fotos um botão para organizar as fotos. Ele encontra fotos e vídeos parecidos e os mostra em grupos para você escolher quais manter. No início, só as cópias quase idênticas ficam selecionadas; favoritos e itens em álbuns não. Também é possível excluir fotos e vídeos pela data em que foram feitos. Nos dois casos, os itens vão para a lixeira do Google Fotos depois da sua confirmação, e dá para desfazer logo em seguida.
+
 ・🔊 Amplificador de volume (desativada por padrão)
   Ajusta o volume da aba de 0 a 300%. Aplica-se à aba em que você abre o pop-up e, em uma aba já amplificada, é reaplicado automaticamente ao trocar de aba. Funciona em qualquer tipo de site.
   ・Proteção automática contra distorção: suaviza picos repentinos de som alto e reduz a saturação ao amplificar
@@ -79,7 +82,7 @@ O Vuora é uma extensão que reúne em um único pop-up 14 funções para tornar
 2. Escolha a tela desejada na barra de ícones da borda esquerda
 3. Configure cada função com os interruptores, controles deslizantes e campos de seleção (as alterações são salvas automaticamente e aplicadas na hora)
 
-O Amplificador de volume, o Gama do vídeo, a remoção de faixas pretas, a rotação de vídeo, o zoom da tela de jogo, a velocidade e o PiP de vídeo e a Lupa ficam em «Ajustes», e as 3 funções da Amazon, em «Amazon». O pop-up reabre na última tela usada.
+O Amplificador de volume, o Gama do vídeo, a remoção de faixas pretas, a rotação de vídeo, o zoom da tela de jogo, a velocidade e o PiP de vídeo e a Lupa ficam em «Ajustes», e as 3 funções da Amazon, em «Amazon». O pop-up reabre na última tela usada. A limpeza do Google Fotos fica em «Google Fotos».
 
 ■ Salvar e carregar configurações
 Em «Configurações», você pode sincronizar as configurações entre vários PCs usando a sincronização do navegador, além de exportá-las e importá-las como arquivo JSON. São salvas as configurações de todas as funções, o equalizador, os canais bloqueados, as palavras bloqueadas, o histórico de cores e a tela exibida, e é possível levá-las para outro PC ou entre o Chrome e o Firefox. A ativação da sincronização, a conta de destino do Gemini Notebook, as informações de autenticação, o cache e a posição dos elementos na página permanecem por dispositivo. A interface está disponível em 9 idiomas (japonês, inglês, chinês〈simplificado e tradicional〉, coreano, espanhol, francês, alemão e português〈Brasil〉); ela acompanha o idioma do navegador e também pode ser escolhida ao lado do título do pop-up. Os temas claro e escuro são compatíveis.
@@ -93,6 +96,7 @@ Em «Configurações», você pode sincronizar as configurações entre vários 
   - Melhorias do YouTube: somente enquanto a exclusão de canais de outros países, a exibição completa e em grade das inscrições, a ocultação na página inicial de canais sem inscrição ou a exibição do horário da transmissão estiverem ativadas, são obtidos do YouTube as apresentações de canais, a lista de inscrições, as páginas de vídeo e similares, além das miniaturas
   - Envio ao Gemini Notebook: somente quando você ativa a subfunção e usa o painel de envio, a extensão se comunica com o Gemini Notebook pela conta do Google em que você está conectado, para verificar o destino e adicionar URLs de vídeos e similares
   - Total mensal do Assine e Economize da Amazon: somente enquanto estiver ativada, os preços são lidos da amazon.co.jp. Pedidos e entregas não são alterados, e o resultado fica apenas na página
+  - Limpeza do Google Fotos: somente depois de ativá-la e clicar no botão de limpeza, a lista e as miniaturas são lidas do Google Fotos, e os itens escolhidos vão para a lixeira após a sua confirmação. As fotos e os vídeos não são salvos nem enviados a ninguém além do Google. Para agilizar a próxima busca, só identificadores, dimensões e características de comparação ficam no seu dispositivo e são apagados quando você desativa o recurso
   - Sincronização de configurações: o serviço de sincronização do navegador só é usado se você a ativar
   - Contato: somente quando você envia o formulário, o conteúdo digitado é enviado ao Kagayoi Support
 ・Dados de navegação não são enviados aos servidores do desenvolvedor
