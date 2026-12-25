@@ -45,9 +45,10 @@ describe("Wikipedia bundled fonts", () => {
   const files = [...new Set(G.WikipediaReader.FONTS.flatMap((font) => [font.regular, font.bold]))];
 
   for (const name of MANIFESTS) {
-    it(`${name} exposes the fonts to Wikipedia only`, () => {
+    it(`${name} exposes each font set to its own site only`, () => {
       assert.deepStrictEqual(readManifest(name).web_accessible_resources, [
         { resources: ["src/fonts/wikipedia/*.woff2"], matches: ["*://*.wikipedia.org/*"] },
+        { resources: ["src/popup/fonts/*.woff2"], matches: ["https://photos.google.com/*"] },
       ]);
     });
   }

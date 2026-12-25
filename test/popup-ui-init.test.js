@@ -204,13 +204,18 @@ describe("the status shown for each category", () => {
 
   it("every master off shows nothing on the rail", async () => {
     const popup = await runPopup();
-    const ids = ["tabYoutube", "tabX", "tabInstagram", "tabTikTok", "tabWikipedia", "tabAmazon", "tabTune", "tabPicker", "tabMemo", "tabSettings"];
+    const ids = ["tabYoutube", "tabX", "tabInstagram", "tabTikTok", "tabWikipedia", "tabAmazon", "tabGooglePhotos", "tabTune", "tabPicker", "tabMemo", "tabSettings"];
     assert.deepEqual(ids.map((id) => option(popup, id)).filter(Boolean), []);
   });
 
   it("the amazon toggles show how many are on", async () => {
     const popup = await runPopup({ stored: { [K.AMAZON_DELIVERY_TOTAL_ENABLED]: true, [K.AMAZON_MERCHANT_INFO_ENABLED]: true } });
     assert.equal(option(popup, "tabAmazon"), "pillTemplate");
+  });
+
+  it("the Google Photos toggle shows its status", async () => {
+    const popup = await runPopup({ stored: { [K.GOOGLE_PHOTOS_CLEANUP_ENABLED]: true } });
+    assert.equal(option(popup, "tabGooglePhotos"), "pillTemplate");
   });
 
   it("the volume value shows only while the booster is on", async () => {

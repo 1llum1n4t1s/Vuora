@@ -114,6 +114,14 @@ describe("APPLY_SETTINGS", () => {
       assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_AMAZON_RANKING_JUMP_CS, A.APPLY_AMAZON_MERCHANT_INFO_CS]);
     });
 
+    it("a Google Photos tab gets the message in the top frame only", async () => {
+      const h = await notified("https://photos.google.com/", { googlePhotosCleanupEnabled: true });
+      assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_GOOGLE_PHOTOS_CLEANUP_CS]);
+      assert.deepStrictEqual(h.calls.tabsSend.at(-1), {
+        tabId: 11, message: { action: A.APPLY_GOOGLE_PHOTOS_CLEANUP_CS, data: { enabled: true } }, options: TOP_FRAME,
+      });
+    });
+
     it("an Instagram tab", async () => {
       const h = await notified("https://www.instagram.com/p/abc/");
       assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_INSTAGRAM_CLEANER_CS]);

@@ -175,6 +175,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $amazonDeliveryToggle = document.getElementById("amazonDeliveryToggle");
   const $amazonRankingJumpToggle = document.getElementById("amazonRankingJumpToggle");
   const $amazonMerchantInfoToggle = document.getElementById("amazonMerchantInfoToggle");
+  const $googlePhotosCleanupToggle = document.getElementById("googlePhotosCleanupToggle");
   const $volumeBoosterToggle = document.getElementById("volumeBoosterToggle");
   const $volumeRow = document.getElementById("volumeRow");
   const $volumeOffNote = document.getElementById("volumeOffNote");
@@ -321,6 +322,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     StorageKeys.AMAZON_DELIVERY_TOTAL_ENABLED,
     StorageKeys.AMAZON_RANKING_JUMP_ENABLED,
     StorageKeys.AMAZON_MERCHANT_INFO_ENABLED,
+    StorageKeys.GOOGLE_PHOTOS_CLEANUP_ENABLED,
     StorageKeys.INSTAGRAM_CLEANER_ENABLED,
     StorageKeys.INSTAGRAM_CLEANER_FEATURES,
     StorageKeys.TIKTOK_CLEANER_ENABLED,
@@ -377,6 +379,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $amazonDeliveryToggle.checked = stored[StorageKeys.AMAZON_DELIVERY_TOTAL_ENABLED] === true;
   $amazonRankingJumpToggle.checked = stored[StorageKeys.AMAZON_RANKING_JUMP_ENABLED] === true;
   $amazonMerchantInfoToggle.checked = stored[StorageKeys.AMAZON_MERCHANT_INFO_ENABLED] === true;
+  $googlePhotosCleanupToggle.checked = stored[StorageKeys.GOOGLE_PHOTOS_CLEANUP_ENABLED] === true;
   $instagramCleanerToggle.checked = stored[StorageKeys.INSTAGRAM_CLEANER_ENABLED] === true;
   $tiktokCleanerToggle.checked = stored[StorageKeys.TIKTOK_CLEANER_ENABLED] === true;
   $xCleanerToggle.checked = stored[StorageKeys.X_CLEANER_ENABLED] === true;
@@ -527,6 +530,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     { id: PopupTabs.TIKTOK, tab: $tabTikTok, panel: $panelTikTok },
     { id: PopupTabs.WIKIPEDIA, tab: document.getElementById("tabWikipedia"), panel: document.getElementById("panelWikipedia") },
     { id: PopupTabs.AMAZON, tab: document.getElementById("tabAmazon"), panel: document.getElementById("panelAmazon") },
+    { id: PopupTabs.GOOGLE_PHOTOS, tab: document.getElementById("tabGooglePhotos"), panel: document.getElementById("panelGooglePhotos") },
     { id: PopupTabs.TUNE, tab: $tabTune, panel: $panelTune },
     { id: PopupTabs.PICKER, tab: $tabPicker, panel: $panelPicker },
     { id: PopupTabs.MEMO, tab: document.getElementById("tabMemo"), panel: document.getElementById("panelMemo") },
@@ -731,6 +735,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const on = countOn(toggles);
         return on > 0 ? i18n("pillTemplate", String(on), String(toggles.length)) : "";
       }
+      case PopupTabs.GOOGLE_PHOTOS: return $googlePhotosCleanupToggle.checked ? i18n("pillTemplate", "1", "1") : "";
       case PopupTabs.TUNE: {
         const parts = [];
         if ($volumeBoosterToggle.checked) parts.push(i18n("categoryStatusVolume", $volumeValue.textContent));
@@ -922,6 +927,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $amazonDeliveryToggle.addEventListener("change", () => apply({ amazonDeliveryTotalEnabled: $amazonDeliveryToggle.checked }));
   $amazonRankingJumpToggle.addEventListener("change", () => apply({ amazonRankingJumpEnabled: $amazonRankingJumpToggle.checked }));
   $amazonMerchantInfoToggle.addEventListener("change", () => apply({ amazonMerchantInfoEnabled: $amazonMerchantInfoToggle.checked }));
+  $googlePhotosCleanupToggle.addEventListener("change", () => apply({ googlePhotosCleanupEnabled: $googlePhotosCleanupToggle.checked }));
 
   $instagramCleanerToggle.addEventListener("change", () => {
     updateIgCleanerDimState();
@@ -2175,6 +2181,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const masters = {
       searchFixerEnabled: $searchFixerToggle, amazonDeliveryTotalEnabled: $amazonDeliveryToggle,
       amazonRankingJumpEnabled: $amazonRankingJumpToggle, amazonMerchantInfoEnabled: $amazonMerchantInfoToggle,
+      googlePhotosCleanupEnabled: $googlePhotosCleanupToggle,
       instagramCleanerEnabled: $instagramCleanerToggle, tiktokCleanerEnabled: $tiktokCleanerToggle,
       xCleanerEnabled: $xCleanerToggle, videoGammaEnabled: $videoGammaToggle,
       videoFillEnabled: $videoFillToggle, videoCropEnabled: $videoCropToggle, videoToolsEnabled: $videoToolsToggle, videoRotateEnabled: $videoRotateToggle, loupeEnabled: $loupeToggle,
@@ -2216,6 +2223,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       [$amazonDeliveryToggle, "applyOkAmazon"],
       [$amazonRankingJumpToggle, "applyOkAmazonRanking"],
       [$amazonMerchantInfoToggle, "applyOkAmazonMerchantInfo"],
+      [$googlePhotosCleanupToggle, "applyOkGooglePhotos"],
       [$instagramCleanerToggle, "applyOkInstagram"],
       [$tiktokCleanerToggle, "applyOkTiktok"],
       [$xCleanerToggle, "applyOkX"],

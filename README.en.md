@@ -2,7 +2,7 @@
 
 > [日本語版](README.md) もあります。
 
-A Chrome / Firefox extension that consolidates **14 features for comfortable browsing** into a single popup.
+A Chrome / Firefox extension that consolidates **15 features for comfortable browsing** into a single popup.
 All features start OFF — opt in only to what you need — and normal processing stays on-device.
 The interface follows your browser's UI language (9 languages: English, Japanese, Simplified Chinese, Traditional Chinese, Korean, Spanish, French, German, and Brazilian Portuguese; English otherwise). You can also switch to a different language with the selector next to the popup title.
 
@@ -17,6 +17,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 | 📦 **Amazon Subscribe & Save total per delivery** | Retrieves prices even when the list has none and shows totals. Totals filled in with current prices or previous delivery unit prices are labelled as reference totals |
 | 🏆 **Amazon jump-to-ranking button** | Shows a "Best Sellers Rank" link with the rank and category under the product title, one-click jump to the most specific subcategory |
 | 📦 **Amazon seller / shipper badge** | Shows the seller and shipper under the product title. Sold by Amazon / marketplace seller shipped by Amazon / marketplace seller / unconfirmed are distinguished by text and color |
+| 🗂️ **Google Photos cleanup** | On Google Photos, find duplicate and similar photos and videos, or delete items by date range. Both move items to the trash after you confirm, and can be undone right afterwards |
 | 📷 **Instagram cleaner** | Hide Reels / Explore / Stories / Threads promotion etc. + video seek bar + image download (**12 sub-features**) |
 | 🎵 **TikTok cleaner** | Hide comments / suggested accounts + image download (**3 sub-features**) |
 | 🔊 **Volume Booster** | Amplify tab audio 0–300%. Distortion guard / night mode / wall-thump guard / mute / 10-band equalizer (with presets) |
@@ -39,7 +40,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 - **Chrome / Edge**: search for **"Vuora"** on the [Chrome Web Store](https://chrome.google.com/webstore)
 - **Firefox (142 or later)**: search for **"Vuora"** on [addons.mozilla.org](https://addons.mozilla.org/)
 
-**All 14 features are available on Firefox**, except that the Color Picker cannot pick colors from the screen because Firefox does not support the EyeDropper API (entering, adjusting and keeping a history of color codes works). The Volume Booster processes audio inside the page and is not applied on DRM-protected video sites (Netflix, Prime Video, etc.).
+**All 15 features are available on Firefox**, except that the Color Picker cannot pick colors from the screen because Firefox does not support the EyeDropper API (entering, adjusting and keeping a history of color codes works). The Volume Booster processes audio inside the page and is not applied on DRM-protected video sites (Netflix, Prime Video, etc.).
 
 ---
 
@@ -49,7 +50,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 2. **Turn ON only the master toggles you need** (everything is OFF by default).
 3. Tune the details (the 42 YouTube Enhancements sub-features, the volume slider, etc.) in the popup. Settings are kept.
 
-Switch between the ten tabs (YouTube / X / Instagram / TikTok / Wikipedia / Amazon / Tune / Color Picker / Memo / Settings) with the icon rail on the left edge (number keys 1–9 and 0 also work). The popup reopens on the screen you used last.
+Switch between the eleven tabs (YouTube / X / Instagram / TikTok / Wikipedia / Amazon / Google Photos / Tune / Color Picker / Memo / Settings) with the icon rail on the left edge (number keys 1–9 and 0 also work, except for Google Photos). The popup reopens on the screen you used last.
 
 On YouTube watch pages, quality, volume, speed, broadcast time and more sit in a row of chips just above the control bar, and the other settings are in the panel opened by the gear button.
 
@@ -71,7 +72,7 @@ Save a JSON file with "Export" in the "Settings" tab, and load it with "Import" 
 
 ## 🔒 Privacy
 
-- **Normal processing stays on-device** — external communication is limited to six exceptions: Instagram / TikTok / X image retrieval, Send to Gemini Notebook, the contact form, optional settings sync, additional YouTube page and image retrieval, and Amazon Subscribe & Save price retrieval
+- **Normal processing stays on-device** — external communication is limited to seven exceptions: Instagram / TikTok / X image retrieval, Send to Gemini Notebook, the contact form, optional settings sync, additional YouTube page and image retrieval, Amazon Subscribe & Save price retrieval, and Google Photos cleanup
 - **Personal information only for support** — the email address and message you enter are sent to Kagayoi Support only when you submit them
 - **Opt-in by design and open source** — only what you enable runs, and anyone can inspect the code
 

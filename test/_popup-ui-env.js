@@ -79,7 +79,7 @@ const createTab = (name) => {
 
 const TAB_IDS = [
   ["tabYoutube", "YouTube"], ["tabX", "X"], ["tabInstagram", "Instagram"], ["tabTikTok", "TikTok"],
-  ["tabWikipedia", "Wikipedia"], ["tabAmazon", "Amazon"], ["tabTune", "Tune"], ["tabPicker", "Picker"], ["tabMemo", "Memo"], ["tabSettings", "Settings"],
+  ["tabWikipedia", "Wikipedia"], ["tabAmazon", "Amazon"], ["tabGooglePhotos", "Google Photos"], ["tabTune", "Tune"], ["tabPicker", "Picker"], ["tabMemo", "Memo"], ["tabSettings", "Settings"],
 ];
 
 /** 要素を作る偽 document。getElementById は id ごとに作って body に付ける（missingIds の id だけ null）。 */

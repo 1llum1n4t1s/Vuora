@@ -1,4 +1,4 @@
-# 外部通信の 6 例外
+# 外部通信の 7 例外
 
 既定では外部通信ゼロ。番号は `docs/privacy-policy.{md,en.md}` の見出しと一致させ、独自番号を作らない。ON 条件・送信情報・期限などの正本は privacy-policy。
 
@@ -8,3 +8,4 @@
 4. **設定同期**: 各 PC で明示的に ON にした場合だけ、機能設定とチャンネル除外リスト、NG ワードを `storage.sync` へ保存する。認証情報・アカウント選択・キャッシュ・採色履歴・表示位置は端末内。メモ帳のメモも同じ ON 条件で、AES-256-GCM の暗号文と暗号化鍵を `storage.sync`（`vuora.memo.v1.`）へ保存する（鍵も同期するため Google アカウントにアクセスできる人は読める。独自の例外番号は作らない）。実装は `src/background/settings-sync.js`・`src/background/memo-sync.js`、仕様は `DESIGN.md`・`docs/design/memo.md`。
 5. **YouTube の追加ページ・画像取得**: YouTube マスターと該当サブ機能が ON の場合だけ、`/about`、`/feed/channels`、`/feed/subscriptions`（左ナビ Vuora 版の ON 時、並べ替えが名前順と判別できず（guide に sort が無い新 guide を含む）guide 外の登録チャンネルがある場合のみ 1 ページ目を 3 分に 1 回まで）、`/@handle/videos`・`/@handle/streams`、`/watch?v=<動画ID>`（15 秒タイムアウト）を同一オリジンの認証 Cookie 付き GET（`credentials: "same-origin"` + `redirect: "manual"`）で取得する。動画画像は `i.ytimg.com` へ HEAD（`credentials: "omit"` + `no-referrer`）と画像取得（`no-referrer`）。キャッシュは端末内のみ、設定同期なし。ホームの未登録チャンネル非表示（`hideUnsubscribedHome`）も `/feed/channels` を使い、照合キーを `sessionStorage` に 10 分だけ保持する。
 6. **Amazon 定期おトク便の金額取得**: マスター ON 時のみ、同一 `https://www.amazon.co.jp` の認証 Cookie 付き読み取り GET（`no-referrer`、他オリジン・リダイレクト拒否、注文・配送の変更なし）。結果はページ内メモリのみで、OFF・遷移時に中止・破棄。金額の補完順（配送価格 → 現在価格 → 前回実単価）と「参考合計」表記、全明細が揃わない場合に部分合計・0 円を出さない規則、最大 2 同時などはプライバシーポリシーが正本。住所・支払情報は保存・ログ化・描画せず、開発者サーバーへ送信しない。
+7. **Google フォトの整理**: マスター ON で、利用者がページ上の「写真を整理」ボタンを押した後だけ通信する。同一 `https://photos.google.com` の内部窓口（batchexecute）へ認証 Cookie 付き POST（リダイレクト拒否）で一覧・アルバム・ファイル情報・保存容量を読み、サムネイルは Google の画像配信から取得する。ゴミ箱への移動は確認画面の後だけ、復元は「元に戻す」を押したときだけ。一覧と選択はページ内メモリのみ。比較用の指紋（識別子・寸法・画像の版の印・明暗の特徴・8×8 の大まかな色）だけを `photos.google.com` の IndexedDB へ保存し、OFF で消す。同期・開発者への送信はしない。

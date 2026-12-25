@@ -105,6 +105,9 @@
     if (amazonPresent.length > 0) {
       items.push({ id: "amazon", on: amazonPresent.filter((key) => record[key] === true).length, total: amazonPresent.length });
     }
+    if (Object.hasOwn(record, K.GOOGLE_PHOTOS_CLEANUP_ENABLED)) {
+      items.push({ id: "googlePhotos", on: record[K.GOOGLE_PHOTOS_CLEANUP_ENABLED] === true ? 1 : 0, total: 1 });
+    }
     const tuneKeys = [K.VOLUME_BOOSTER_ENABLED, K.VOLUME_BOOSTER_LAST_GAIN, K.VIDEO_GAMMA_VALUE, K.LOUPE_ZOOM, K.VIDEO_FILL_MODE];
     if (tuneKeys.some((key) => Object.hasOwn(record, key))) items.push({ id: "tune" });
     const eqKeys = [K.VOLUME_BOOSTER_EQ_ENABLED, K.VOLUME_BOOSTER_EQ_GAINS, K.VOLUME_BOOSTER_EQ_PRESET, K.VOLUME_BOOSTER_EQ_PREAMP];

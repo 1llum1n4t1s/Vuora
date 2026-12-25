@@ -623,9 +623,10 @@ describe("SettingsBackup.summarize", () => {
       [S.AMAZON_DELIVERY_TOTAL_ENABLED]: true,
       [S.AMAZON_RANKING_JUMP_ENABLED]: false,
       [S.AMAZON_MERCHANT_INFO_ENABLED]: true,
+      [S.GOOGLE_PHOTOS_CLEANUP_ENABLED]: true,
     });
     assert.deepEqual(items, [
-      { id: "amazon", on: 2, total: 3 }, { id: "tune" }, { id: "eq" },
+      { id: "amazon", on: 2, total: 3 }, { id: "googlePhotos", on: 1, total: 1 }, { id: "tune" }, { id: "eq" },
       { id: "blocked", count: 2 }, { id: "history", count: 1 },
     ]);
     assert.deepEqual(B.summarize({}), []);

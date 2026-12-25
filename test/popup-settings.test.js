@@ -330,6 +330,7 @@ describe("restoreSettingUi", () => {
   const MASTERS = [
     ["searchFixerEnabled", "$searchFixerToggle"], ["amazonDeliveryTotalEnabled", "$amazonDeliveryToggle"],
     ["amazonRankingJumpEnabled", "$amazonRankingJumpToggle"], ["amazonMerchantInfoEnabled", "$amazonMerchantInfoToggle"],
+    ["googlePhotosCleanupEnabled", "$googlePhotosCleanupToggle"],
     ["instagramCleanerEnabled", "$instagramCleanerToggle"], ["tiktokCleanerEnabled", "$tiktokCleanerToggle"],
     ["xCleanerEnabled", "$xCleanerToggle"], ["videoGammaEnabled", "$videoGammaToggle"],
     ["videoFillEnabled", "$videoFillToggle"], ["videoCropEnabled", "$videoCropToggle"], ["videoToolsEnabled", "$videoToolsToggle"], ["videoRotateEnabled", "$videoRotateToggle"], ["loupeEnabled", "$loupeToggle"],

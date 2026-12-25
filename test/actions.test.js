@@ -913,12 +913,12 @@ describe("ColorPicker.hexToPaletteHsv", () => {
 // ---------- PopupTabs ----------
 
 describe("PopupTabs", () => {
-  it("has 10 tabs (the single source for the documents)", () => {
-    assert.equal(G.PopupTabs.ALL.length, 10);
+  it("has 11 tabs (the single source for the documents)", () => {
+    assert.equal(G.PopupTabs.ALL.length, 11);
   });
 
   it("lists the sites first, then the tools, then the settings", () => {
-    assert.deepStrictEqual([...G.PopupTabs.ALL], ["youtube", "x", "instagram", "tiktok", "wikipedia", "amazon", "tune", "picker", "memo", "settings"]);
+    assert.deepStrictEqual([...G.PopupTabs.ALL], ["youtube", "x", "instagram", "tiktok", "wikipedia", "amazon", "googlePhotos", "tune", "picker", "memo", "settings"]);
   });
 
   it("every listed tab is valid", () => {
@@ -1102,8 +1102,8 @@ describe("webstore/store-assets.json", () => {
   // 全言語の文言が同じ件数を示す（訳し漏れ・件数だけの更新漏れを検知）
   const missing = (texts, count) => texts.filter((text) => !text.includes(String(count)));
 
-  it("the hero chip says 14 features in every language", () => {
-    assert.deepStrictEqual(missing(variants(hero.chips[0]), 14), []);
+  it("the hero chip says 15 features in every language", () => {
+    assert.deepStrictEqual(missing(variants(hero.chips[0]), 15), []);
   });
 
   it("the YouTube slide says the SearchFixer feature count in every language", () => {
@@ -1114,8 +1114,8 @@ describe("webstore/store-assets.json", () => {
     assert.deepStrictEqual(missing(variants(picker.body), G.ColorPicker.HISTORY_LIMIT), []);
   });
 
-  it("the tile tagline says 14 features", () => {
-    assert.deepStrictEqual(missing([cfg.tiles.tagline], 14), []);
+  it("the tile tagline says 15 features", () => {
+    assert.deepStrictEqual(missing([cfg.tiles.tagline], 15), []);
   });
 
   it("the hero text has 9 languages", () => {
@@ -1329,7 +1329,7 @@ describe("SettingsSchema", () => {
   });
 
   for (const field of [
-    "searchFixerEnabled", "amazonDeliveryTotalEnabled", "amazonRankingJumpEnabled", "amazonMerchantInfoEnabled",
+    "searchFixerEnabled", "amazonDeliveryTotalEnabled", "amazonRankingJumpEnabled", "amazonMerchantInfoEnabled", "googlePhotosCleanupEnabled",
     "instagramCleanerEnabled", "tiktokCleanerEnabled", "videoGammaEnabled", "videoFillEnabled", "videoCropEnabled", "videoToolsEnabled", "videoRotateEnabled", "loupeEnabled",
   ]) {
     it(`has ${field}`, () => {
@@ -1615,8 +1615,8 @@ describe("WikipediaReader themes", () => {
 
 describe("PopupTabs.shortcutIndex / isTypingTarget", () => {
   const key = (k, extra = {}) => ({ key: k, ...extra });
-  it("maps digits to the menu order and 0 to the 10th", () => {
-    assert.deepEqual(["1", "5", "9", "0"].map((k) => G.PopupTabs.shortcutIndex(key(k))), [0, 4, 8, 9]);
+  it("keeps the digits of the tabs that existed before Google Photos, which has none", () => {
+    assert.deepEqual(["1", "6", "7", "9", "0"].map((k) => G.PopupTabs.ALL[G.PopupTabs.shortcutIndex(key(k))]), ["youtube", "amazon", "tune", "memo", "settings"]);
   });
   it("ignores modifiers, composition, repeat, other keys and out-of-range digits", () => {
     const r = [key("1", { ctrlKey: true }), key("1", { altKey: true }), key("1", { metaKey: true }), key("1", { isComposing: true }),

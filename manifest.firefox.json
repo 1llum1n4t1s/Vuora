@@ -124,6 +124,20 @@
       "all_frames": false
     },
     {
+      "matches": ["https://photos.google.com/*"],
+      "js": ["src/content/google-photos-token-main.js"],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://photos.google.com/*"],
+      "js": ["src/shared/ui-localizer.js", "src/lib/actions-core.js", "src/lib/actions.js", "src/lib/scan-runner.js", "src/lib/cleaner-core.js", "src/lib/google-photos-core.js", "src/content/google-photos-api.js", "src/content/google-photos-cache.js", "src/content/google-photos-viewer.js", "src/content/google-photos-cleanup.js"],
+      "css": ["src/content/google-photos-cleanup.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
       "matches": ["*://*.instagram.com/*"],
       "js": ["src/content/early-framework.js", "src/content/instagram-early.js"],
       "run_at": "document_start",
@@ -211,6 +225,10 @@
     {
       "resources": ["src/fonts/wikipedia/*.woff2"],
       "matches": ["*://*.wikipedia.org/*"]
+    },
+    {
+      "resources": ["src/popup/fonts/*.woff2"],
+      "matches": ["https://photos.google.com/*"]
     }
   ],
   "content_security_policy": {

@@ -52,7 +52,7 @@
 
   /** 上書きされる内容の要約（例: YouTube 12/40 active, Equalizer, Blocked channels 4）。 */
   const describe = (item) => {
-    const names = { youtube: "tabYoutube", x: "tabX", instagram: "tabInstagram", tiktok: "tabTiktok", wikipedia: "tabWikipedia", amazon: "groupAmazon" };
+    const names = { youtube: "tabYoutube", x: "tabX", instagram: "tabInstagram", tiktok: "tabTiktok", wikipedia: "tabWikipedia", amazon: "groupAmazon", googlePhotos: "tabGooglePhotos" };
     if (item.id in names) return `${text(names[item.id])} ${text("pillTemplate", String(item.on), String(item.total))}`;
     if (item.id === "tune") return text("tabTune");
     if (item.id === "eq") return text("volumeEqLabel");

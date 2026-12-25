@@ -2578,20 +2578,26 @@ const PopupTabs = Object.freeze({
   TIKTOK: "tiktok",
   X: "x",
   AMAZON: "amazon",
+  GOOGLE_PHOTOS: "googlePhotos",
   PICKER: "picker",
   MEMO: "memo",
   SETTINGS: "settings",
-  /** UI の並び順と一致させる（矢印キー巡回の順序に使われる）。サイト別 6 件 → ツール（調整・カラーピッカー・メモ）→ 設定の順。 */
-  ALL: Object.freeze(["youtube", "x", "instagram", "tiktok", "wikipedia", "amazon", "tune", "picker", "memo", "settings"]),
+  /** UI の並び順と一致させる（矢印キー巡回の順序に使われる）。サイト別 7 件 → ツール（調整・カラーピッカー・メモ）→ 設定の順。 */
+  ALL: Object.freeze(["youtube", "x", "instagram", "tiktok", "wikipedia", "amazon", "googlePhotos", "tune", "picker", "memo", "settings"]),
+  /**
+   * 数字キー 1〜9・0 に割り当てるカテゴリ（この順）。数字は 10 個しかないので、後から足した Google フォトには
+   * 割り当てず、既存の番号を変えない。popup.html の aria-keyshortcuts と一致させる。
+   */
+  SHORTCUTS: Object.freeze(["youtube", "x", "instagram", "tiktok", "wikipedia", "amazon", "tune", "picker", "memo", "settings"]),
 
   /**
-   * 数字キーが指すカテゴリの位置（0 始まり）。1〜9 は 0〜8 番目、0 は 10 番目。
+   * 数字キーが指すカテゴリの ALL での位置（0 始まり）。1〜9 は SHORTCUTS の 1〜9 番目、0 は 10 番目。
    * 修飾キー（Ctrl / Alt / Meta / Shift）付き・変換中・押しっぱなしの連続入力・メニューに無い番号は -1。
    */
   shortcutIndex(ev, count = PopupTabs.ALL.length) {
     if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || ev.isComposing || ev.repeat) return -1;
     if (typeof ev.key !== "string" || !/^[0-9]$/.test(ev.key)) return -1;
-    const index = ev.key === "0" ? 9 : Number(ev.key) - 1;
+    const index = PopupTabs.ALL.indexOf(PopupTabs.SHORTCUTS[ev.key === "0" ? 9 : Number(ev.key) - 1]);
     return index < count ? index : -1;
   },
 
@@ -2675,6 +2681,7 @@ const PopupTabs = Object.freeze({
     Object.freeze({ field: "amazonDeliveryTotalEnabled", storageKey: StorageKeys.AMAZON_DELIVERY_TOTAL_ENABLED, applyAction: Actions.APPLY_AMAZON_DELIVERY_TOTAL_CS }),
     Object.freeze({ field: "amazonRankingJumpEnabled", storageKey: StorageKeys.AMAZON_RANKING_JUMP_ENABLED, applyAction: Actions.APPLY_AMAZON_RANKING_JUMP_CS }),
     Object.freeze({ field: "amazonMerchantInfoEnabled", storageKey: StorageKeys.AMAZON_MERCHANT_INFO_ENABLED, applyAction: Actions.APPLY_AMAZON_MERCHANT_INFO_CS }),
+    Object.freeze({ field: "googlePhotosCleanupEnabled", storageKey: StorageKeys.GOOGLE_PHOTOS_CLEANUP_ENABLED, applyAction: Actions.APPLY_GOOGLE_PHOTOS_CLEANUP_CS }),
     Object.freeze({ field: "instagramCleanerEnabled", storageKey: StorageKeys.INSTAGRAM_CLEANER_ENABLED, applyAction: Actions.APPLY_INSTAGRAM_CLEANER_CS }),
     Object.freeze({ field: "instagramCleanerFeatures", storageKey: StorageKeys.INSTAGRAM_CLEANER_FEATURES, applyAction: Actions.APPLY_INSTAGRAM_CLEANER_CS }),
     Object.freeze({ field: "tiktokCleanerEnabled", storageKey: StorageKeys.TIKTOK_CLEANER_ENABLED, applyAction: Actions.APPLY_TIKTOK_CLEANER_CS }),

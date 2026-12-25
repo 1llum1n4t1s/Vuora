@@ -18,6 +18,7 @@ const Actions = Object.freeze({
   APPLY_AMAZON_RANKING_JUMP_CS: "applyAmazonRankingJumpCS",
   /** background → Amazon 販売元・出荷元バッジ content script: バッジ表示の有効/無効を反映 */
   APPLY_AMAZON_MERCHANT_INFO_CS: "applyAmazonMerchantInfoCS",
+  APPLY_GOOGLE_PHOTOS_CLEANUP_CS: "applyGooglePhotosCleanupCS",
   /** background → Instagram content script: Instagram クリーナー設定を反映 */
   APPLY_INSTAGRAM_CLEANER_CS: "applyInstagramCleanerCS",
   /** background → TikTok content script: TikTok クリーナー設定を反映 */
@@ -131,6 +132,8 @@ const StorageKeys = Object.freeze({
   /** Amazon 商品ページに販売元・出荷元バッジを表示するか（オプトイン・デフォルト OFF）。
    *  Amazon 直販と マーケット出品 を視覚的に区別する（直販=緑 / マーケット=オレンジ警告色）。 */
   AMAZON_MERCHANT_INFO_ENABLED: "amazonMerchantInfoEnabled",
+  /** Google フォトの整理（重複した写真・動画の検出・期間指定の削除）のマスター。デフォルト OFF。 */
+  GOOGLE_PHOTOS_CLEANUP_ENABLED: "googlePhotosCleanupEnabled",
   /** Instagram クリーナーマスタートグル */
   INSTAGRAM_CLEANER_ENABLED: "instagramCleanerEnabled",
   /** Instagram クリーナーの個別機能オン/オフ（オブジェクト） */

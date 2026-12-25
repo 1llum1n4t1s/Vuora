@@ -51,7 +51,8 @@
   --pigment: #805160;
   --neutral-plate: #efefef;
   --neutral-plate-rule: #cccccc;
-  --switch-off: #b6aaa4;
+  --control: #857873; /* 入力欄・選択肢・スイッチの境界。面に対し 3:1 以上 */
+  --switch-off: #857873;
   --focus-ring: 0 0 0 2px var(--accent);
   --ok: #386943;
   --warn: #a13c35;
@@ -104,7 +105,8 @@
     --pigment: #c8ae7b;
     --neutral-plate: #292929;
     --neutral-plate-rule: #555555;
-    --switch-off: #796771;
+    --control: #8f7d86;
+    --switch-off: #8f7d86;
     --ok: #a4c6a5;
     --warn: #e3a29b;
   }
@@ -198,7 +200,7 @@ body {
   max-width: 184px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   border-radius: var(--radius-md);
   background: var(--bg-card);
   color: var(--ink);
@@ -207,7 +209,7 @@ body {
   cursor: pointer;
 }
 
-.hdr-lang:hover { border-color: var(--rule-strong); }
+.hdr-lang:hover { border-color: var(--ink-soft); }
 .hdr-lang:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); }
 .hdr-lang:disabled { opacity: 1; cursor: wait; background: var(--bg-elev); color: var(--ink-soft); border-style: dashed; border-color: var(--rule-disabled); }
 
@@ -496,7 +498,7 @@ body {
   position: absolute;
   inset: 0;
   background: var(--switch-off);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control);
   border-radius: var(--radius-pill);
   transition: background var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
   box-shadow: none;
@@ -687,7 +689,7 @@ body {
   font-weight: 600;
   color: var(--ink-soft);
   background: var(--bg-card);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
@@ -696,7 +698,7 @@ body {
 
 .loupe-zoom-segment .seg-btn:hover,
 .fill-mode-segment .seg-btn:hover {
-  border-color: var(--rule-strong);
+  border-color: var(--ink-soft);
   color: var(--ink);
 }
 
@@ -916,6 +918,14 @@ body {
 .ghost-btn:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
+}
+
+/* 見た目をボタンにしたリンク（別のタブで開く先）。 */
+.ghost-btn--link {
+  display: block;
+  width: fit-content;
+  margin: 12px 0 0;
+  text-decoration: none;
 }
 
 /* 取り消しにくい操作（全削除・調整のやり直し）。文字色と枠を警告色にして、通常のボタンと見分ける。 */
@@ -1284,7 +1294,7 @@ body {
   padding: 4px 8px;
   background: var(--bg-card);
   color: var(--ink);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   cursor: pointer;
   outline: none;
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
@@ -1876,7 +1886,7 @@ body {
   gap: 4px;
   padding: 16px 8px;
   background: var(--bg-card);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
   transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
   box-shadow: none;
@@ -1900,7 +1910,7 @@ body {
 }
 
 .fmt-chip:hover .fmt-chip-text {
-  border-color: var(--rule-strong);
+  border-color: var(--ink-soft);
   transform: none;
   box-shadow: none;
 }
@@ -2093,7 +2103,7 @@ body {
   font-size: 12px;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   background: var(--bg-card);
   color: inherit;
   cursor: pointer;
@@ -2403,7 +2413,7 @@ kagayoi-support-footer {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
 }
 .memo-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -2462,24 +2472,24 @@ kagayoi-support-footer {
 .wikipedia-option > label { flex: 1; min-width: 0; text-align: left; }
 .wikipedia-group-title, .wikipedia-option-note { text-align: left; }
 .wikipedia-option-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; width: 230px; }
-.wikipedia-option select { width: 230px; max-width: 100%; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius-sm); font: inherit; background: var(--bg-elev); color: var(--ink); }
+.wikipedia-option select { width: 230px; max-width: 100%; padding: 8px; border: 1px solid var(--control); border-radius: var(--radius-sm); font: inherit; background: var(--bg-elev); color: var(--ink); }
 .wikipedia-option input[type="range"] { width: 150px; height: 24px; accent-color: var(--accent); }
 .wikipedia-option output { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 /* S/M/L は .wikipedia-segment と同じ塗り・文字色・太さ・高さにそろえる（aria-pressed の意味は変えない）。 */
 .wikipedia-presets { display: flex; gap: 4px; }
-.wikipedia-presets button { box-sizing: border-box; min-height: 32px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.wikipedia-presets button { box-sizing: border-box; min-height: 32px; padding: 8px 12px; border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .wikipedia-presets button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.wikipedia-presets button[aria-pressed="false"]:hover { border-color: var(--rule-strong); color: var(--ink); }
+.wikipedia-presets button[aria-pressed="false"]:hover { border-color: var(--ink-soft); color: var(--ink); }
 /* 選択中の見た目は、他タブの .seg-btn.is-active と同じ（背景 accent-soft・文字と枠 accent）。意味は radio のまま。 */
 .wikipedia-segment input:checked + span { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.wikipedia-segment input:not(:checked):not(:disabled) + span:hover { border-color: var(--rule-strong); color: var(--ink); }
+.wikipedia-segment input:not(:checked):not(:disabled) + span:hover { border-color: var(--ink-soft); color: var(--ink); }
 .wikipedia-presets button:focus-visible, .wikipedia-option input:focus-visible, .wikipedia-option select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* ラベルが長い言語（es の「Solo texto」など）でも 1 行に収め、幅が足りないときははみ出さず折り返す。 */
 .wikipedia-segments { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; }
 .wikipedia-segments > label.wikipedia-segment { position: relative; flex: 1 0 auto; min-width: max-content; cursor: pointer; }
 .wikipedia-segments > label.wikipedia-segment span { white-space: nowrap; }
 .wikipedia-segment input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.wikipedia-segment span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100%; min-height: 32px; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); text-align: center; font-size: 12px; font-weight: 600; line-height: 1.4; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.wikipedia-segment span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100%; min-height: 32px; padding: 8px; border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); text-align: center; font-size: 12px; font-weight: 600; line-height: 1.4; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 /* セグメント行は固定幅をやめ、見出しと並ばない言語（es など）ではコントロール枠を見出しの下へ落として全幅を使わせる。 */
 .wikipedia-option:has(> .wikipedia-segments) { flex-wrap: wrap; }
 .wikipedia-option:has(> .wikipedia-segments) > label:first-child { flex: 1 1 auto; }

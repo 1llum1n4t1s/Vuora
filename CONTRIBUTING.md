@@ -55,8 +55,8 @@ bash ./zip.sh firefox
 ```
 
 生成物:
-- `web-viewing-assist-chrome.zip` — Chrome Web Store 用 (14 カテゴリ対応、音量ブースターは tabCapture 経路)
-- `web-viewing-assist-firefox.xpi` — Firefox AMO 用 (14 カテゴリ対応。音量ブースターは Firefox 専用 MES 経路 `volume-booster-mes.js` = manifest.firefox.json のみに登録される content script で提供、DRM サイトでは無効。background の tabCapture 経路は `HAS_VOLUME_BOOSTER` guard で Firefox では全 skip)
+- `web-viewing-assist-chrome.zip` — Chrome Web Store 用 (15 カテゴリ対応、音量ブースターは tabCapture 経路)
+- `web-viewing-assist-firefox.xpi` — Firefox AMO 用 (15 カテゴリ対応。音量ブースターは Firefox 専用 MES 経路 `volume-booster-mes.js` = manifest.firefox.json のみに登録される content script で提供、DRM サイトでは無効。background の tabCapture 経路は `HAS_VOLUME_BOOSTER` guard で Firefox では全 skip)
 
 ## ローカル動作確認
 
@@ -150,7 +150,7 @@ Popup (src/popup/popup.{html,js,css})
 
 ## プライバシー方針
 
-- 通常処理は端末内で完結。外部通信はプライバシーポリシーの6例外に限定
+- 通常処理は端末内で完結。外部通信はプライバシーポリシーの7例外に限定
 - 問い合わせ時に入力したメールアドレス・本文だけをサポート窓口へ送信
 - 詳細は [プライバシーポリシー](docs/privacy-policy.md)
 

@@ -6,7 +6,7 @@ Vuora の設計の正本の要約です。利用方法は [README.md](README.md)
 
 ## 目的と範囲
 
-Manifest V3 の Chrome / Firefox 拡張機能です。YouTube・Amazon・Instagram・TikTok・X と汎用動画ページの閲覧支援、音量処理、ルーペ、カラーピッカーを1つのポップアップに統合します。カラーピッカーとメモ帳を加えた14機能のうち、12機能が独立マスタートグルを持ち、初期値はすべて OFF です（カラーピッカーとメモ帳は popup タブとして常時利用可）。
+Manifest V3 の Chrome / Firefox 拡張機能です。YouTube・Amazon・Instagram・TikTok・X と汎用動画ページの閲覧支援、Google フォトの整理、音量処理、ルーペ、カラーピッカーを1つのポップアップに統合します。カラーピッカーとメモ帳を加えた15機能のうち、13機能が独立マスタートグルを持ち、初期値はすべて OFF です（カラーピッカーとメモ帳は popup タブとして常時利用可）。
 
 ## 主要部品と責務
 
@@ -34,7 +34,7 @@ Chrome は tabCapture と offscreen、Firefox は MediaElementSource を使い�
 
 ## 重要な不変条件
 
-マスタートグルは既定 OFF、両 manifest の content scripts は一致、message は `SenderCheck` で検証、context 失効時は注入物を撤去、文言は `chrome.i18n` 経由、実行コードは同梱のみ、メモ帳の平文は保存・同期しない、外部通信はプライバシーポリシーの6例外だけ、版は `v<version>` タグで公開します。詳細は [重要な不変条件](docs/design/invariants.md)。
+マスタートグルは既定 OFF、両 manifest の content scripts は一致、message は `SenderCheck` で検証、context 失効時は注入物を撤去、文言は `chrome.i18n` 経由、実行コードは同梱のみ、メモ帳の平文は保存・同期しない、外部通信はプライバシーポリシーの7例外だけ、版は `v<version>` タグで公開します。詳細は [重要な不変条件](docs/design/invariants.md)。
 
 ## 採用した設計判断
 

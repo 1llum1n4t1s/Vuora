@@ -674,6 +674,7 @@ describe("popup controls", () => {
   const MASTERS = [
     ["$searchFixerToggle", "searchFixerEnabled"], ["$amazonDeliveryToggle", "amazonDeliveryTotalEnabled"],
     ["$amazonRankingJumpToggle", "amazonRankingJumpEnabled"], ["$amazonMerchantInfoToggle", "amazonMerchantInfoEnabled"],
+    ["$googlePhotosCleanupToggle", "googlePhotosCleanupEnabled"],
     ["$instagramCleanerToggle", "instagramCleanerEnabled"], ["$tiktokCleanerToggle", "tiktokCleanerEnabled"],
     ["$xCleanerToggle", "xCleanerEnabled"], ["$videoGammaToggle", "videoGammaEnabled"],
     ["$videoFillToggle", "videoFillEnabled"], ["$videoCropToggle", "videoCropEnabled"], ["$videoToolsToggle", "videoToolsEnabled"], ["$videoRotateToggle", "videoRotateEnabled"], ["$loupeToggle", "loupeEnabled"],

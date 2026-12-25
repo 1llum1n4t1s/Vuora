@@ -160,7 +160,8 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     [StorageKeys.INSTAGRAM_CLEANER_FEATURES]: InstagramCleaner.mergeFeatures({}),
     [StorageKeys.TIKTOK_CLEANER_ENABLED]: false,
     [StorageKeys.TIKTOK_CLEANER_FEATURES]: TikTokCleaner.mergeFeatures({}),
-    // 後から足したマスター（WIKIPEDIA_ENABLED / VIDEO_CROP_ENABLED / VIDEO_TOOLS_ENABLED / VIDEO_ROTATE_ENABLED）と
+    // 後から足したマスター（WIKIPEDIA_ENABLED / VIDEO_CROP_ENABLED / VIDEO_TOOLS_ENABLED / VIDEO_ROTATE_ENABLED /
+    // GOOGLE_PHOTOS_CLEANUP_ENABLED）と
     // WIKIPEDIA_APPEARANCE は補完しない。後から更新した端末が補完値を新しい時刻の編集として同期し、他端末の選択を消す。
     // 未設定は読み取り側が OFF / 既定値として扱う。
     [StorageKeys.WIKIPEDIA_FEATURES]: WikipediaReader.mergeFeatures({}),
@@ -1170,6 +1171,7 @@ function normalizeSettings(settings) {
     amazonDeliveryTotalEnabled: settings?.amazonDeliveryTotalEnabled === true,
     amazonRankingJumpEnabled: settings?.amazonRankingJumpEnabled === true,
     amazonMerchantInfoEnabled: settings?.amazonMerchantInfoEnabled === true,
+    googlePhotosCleanupEnabled: settings?.googlePhotosCleanupEnabled === true,
     instagramCleanerEnabled: settings?.instagramCleanerEnabled === true,
     instagramCleanerFeatures: InstagramCleaner.mergeFeatures(settings?.instagramCleanerFeatures),
     tiktokCleanerEnabled: settings?.tiktokCleanerEnabled === true,
@@ -1268,6 +1270,11 @@ async function notifyContentScripts(s) {
     // 販売元・出荷元バッジも ranking と同じく Amazon ドメイン全体で配信し、商品ページで自己ゲート。
     messages.push([{ action: Actions.APPLY_AMAZON_MERCHANT_INFO_CS, data: {
       enabled: s.amazonMerchantInfoEnabled,
+    } }, TOP_FRAME]);
+  }
+  if (/^https:\/\/photos\.google\.com\//i.test(url)) {
+    messages.push([{ action: Actions.APPLY_GOOGLE_PHOTOS_CLEANUP_CS, data: {
+      enabled: s.googlePhotosCleanupEnabled,
     } }, TOP_FRAME]);
   }
   if (isInstagramUrl(url)) {

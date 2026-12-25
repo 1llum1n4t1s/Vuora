@@ -113,7 +113,7 @@ test("Wikipedia: popup → background → storage → content の操作経路", 
     // 開いているサイトには合わせず、初期値（調整）から始まる。
     const activeId = () => popup.evaluate(() => document.querySelector(".category-rail-btn.is-active")?.id);
     assert.equal(await activeId(), "tabTune");
-    assert.equal(await popup.$$eval("#categoryRail .category-rail-btn", els => els.length), 10);
+    assert.equal(await popup.$$eval("#categoryRail .category-rail-btn", els => els.length), 11);
     // Tab で入るのは選択中の 1 つだけ。
     assert.deepEqual(await popup.$$eval("#categoryRail .category-rail-btn", els => els.filter(el => el.tabIndex === 0).map(el => el.id)), ["tabTune"]);
     await popup.focus("#tabTune");
@@ -127,7 +127,7 @@ test("Wikipedia: popup → background → storage → content の操作経路", 
     assert.equal(await activeId(), "tabYoutube");
     await popup.waitForSelector("#panelYoutube:not([hidden])");
     assert.equal(await popup.evaluate(() => document.activeElement.id), "tabYoutube");
-    for (const id of ["Tune", "Youtube", "X", "Instagram", "TikTok", "Picker", "Memo", "Amazon", "Settings", "Wikipedia"]) {
+    for (const id of ["Tune", "Youtube", "X", "Instagram", "TikTok", "Picker", "Memo", "Amazon", "GooglePhotos", "Settings", "Wikipedia"]) {
       await popup.click("#tab" + id);
       await popup.waitForSelector("#panel" + id + ":not([hidden])");
       assert.equal(await popup.$$eval('.panel:not([hidden])', els => els.length), 1);

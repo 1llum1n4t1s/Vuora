@@ -11,5 +11,6 @@
 | `--radius-md` | 8px | カード・リスト枠の角丸（kagayoi サポート欄の `--kgs-radius` も同じ値） |
 | `--radius-pill` | 999px | スイッチの溝・ピルの角丸。円は `50%` のまま直書き |
 | `--focus-outline` / `--focus-offset` | 1.5px solid var(--accent) / 1px | `outline` ショートハンド用のフォーカス枠。2px 系・box-shadow 系（`--focus-ring`）は別の見た目なので統合しない |
+| `--control` / `--switch-off` | ライト #857873 / ダーク #8f7d86 | 入力欄・選択ボタンの境界と、OFF のスイッチ。背景に対し 3:1 以上を保つ。hover は `--ink-soft` へ濃くする。`google-photos-cleanup.css` の `--gp-control` / `--gp-switch-off` も同じ値 |
 | `--rule-disabled` | ライト #857873 / ダーク #8f7d86 | 無効表現の破線枠専用。背景（`--bg-elev` / `--bg-card`）に対し 3:1 以上を保つ。無効は文字が読めるよう透かさず、破線枠と `--ink-soft` の文字色で示す |
 | `--switch-knob` | #fffaf7 | スイッチのつまみ。ライト・ダークとも同じ色（`--on-accent` はダークで色が変わるため使わない） |

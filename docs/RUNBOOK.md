@@ -99,6 +99,7 @@ Firefox の音量ブースターは、旧 content script sandbox が即時 clean
 |---|---|---|
 | YouTube `/feed/channels` | subs グリッドのチャンネルリスト取得失敗 | exponential backoff 2s→60s（`subsListFetchBackoffMs`） |
 | YouTube channel HTML (videoId 抽出) | 該当チャンネルのサムネが mqdefault.jpg にフォールバック → 全失敗で空 | sessionStorage 24h cache でヒット時はネット不要 |
+| Google フォトの内部窓口の変更 | 「この版では読み取れない」と表示して中止（写真は変更しない） | `google-photos-core.js` の parse 関数と `google-photos-api.js` の rpcid を実際の応答と照合 |
 | Amazon DOM 変更 | 配送ごとの合計が表示されない（silent fail） | F-003 余地（DOM mismatch 検知未実装） |
 | Instagram DOM 変更 | 該当機能だけ silent fail | Elements パネルでセレクターと DOM を照合 |
 | TikTok DOM 変更 | 該当機能だけ silent fail | F-003 余地（DOM mismatch 検知未実装） |
@@ -135,7 +136,7 @@ API 経由で送る `<ul>` 等の HTML は `&lt;ul&gt;` としてエスケープ
 5. `README.md` / `README.en.md` の機能列挙
 6. `docs/privacy-policy.{md,en.md}` の storage 説明
 7. `webstore/store-listing.{,en,firefox.ja,firefox.en}.txt` の機能リスト
-8. `webstore/store-assets.json` の件数表記（14 機能・YouTube 42 サブ機能・カラー履歴 20 件。スクリーンショット生成で焼き込まれる。`test/actions.test.js` が正本と照合する）
+8. `webstore/store-assets.json` の件数表記（15 機能・YouTube 42 サブ機能・カラー履歴 20 件。スクリーンショット生成で焼き込まれる。`test/actions.test.js` が正本と照合する）
 
 `bun --bun run test` で件数 drift を CI 検知できる。
 
