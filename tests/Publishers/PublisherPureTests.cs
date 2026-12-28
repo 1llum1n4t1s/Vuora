@@ -123,11 +123,12 @@ namespace Kagayoi.Publishers.Tests
                 () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{}]") + "}"), UnknownChannel));
             runner.Case("ReadRevisions_ANumericVersion", () => CaseRunner.Throws<InvalidOperationException>(
                 () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":1}]") + "}"), UnknownChannel));
-            // 現状: \d が全角・アラビア数字も通すため、検証を抜けた後の CompareVersions が FormatException になる。
-            runner.Case("ReadRevisions_AnArabicIndicDigitVersion_Today_PassesTheCheck", () => CaseRunner.Equal("PUBLISHED:\u0661.0",
-                Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":\"\\u0661.0\"}]") + "}")));
-            runner.Skip("ReadRevisions_AnArabicIndicDigitVersion_ShouldBeRejected",
-                "bug: Regex \\d accepts non-ASCII digits, so the version passes validation but CompareVersions throws FormatException; should be [0-9]");
+            runner.Case("ReadRevisions_AnArabicIndicDigitVersion", () => CaseRunner.Throws<InvalidOperationException>(
+                () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":\"\\u0661.0\"}]") + "}"), UnknownChannel));
+            runner.Case("ReadRevisions_AVersionWithATrailingNewline", () => CaseRunner.Throws<InvalidOperationException>(
+                () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":\"1.0\\n\"}]") + "}"), UnknownChannel));
+            runner.Case("ReadRevisions_AVersionComponentTooLargeForAnInt", () => CaseRunner.Throws<InvalidOperationException>(
+                () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":\"9999999999.0\"}]") + "}"), UnknownChannel));
         }
 
         // ---- Truthy（Publish-Amo.cs） ----

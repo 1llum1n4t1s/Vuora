@@ -29,7 +29,7 @@ namespace Kagayoi.Cws.__SOURCE_HASH__
                 // 申請段はZIPを扱わない。ZIP関連の引数が残っていれば、誤った段を呼んだとみなして通信前に止める。
                 if (!string.IsNullOrEmpty(archive) || !string.IsNullOrEmpty(expectedSha256))
                     throw new InvalidOperationException("Publish stage does not take an archive");
-                if (string.IsNullOrEmpty(expectedVersion) || !Regex.IsMatch(expectedVersion, @"^\d+(?:\.\d+){0,3}$"))
+                if (string.IsNullOrEmpty(expectedVersion) || !IsVersion(expectedVersion))
                     throw new InvalidOperationException("Publish stage requires a valid -Version");
             }
             else
@@ -206,7 +206,7 @@ namespace Kagayoi.Cws.__SOURCE_HASH__
                 foreach (var channel in channels.EnumerateArray())
                 {
                     var channelVersion = Text(channel, "crxVersion");
-                    if (channelVersion == null || !Regex.IsMatch(channelVersion, @"^\d+(?:\.\d+){0,3}$"))
+                    if (channelVersion == null || !IsVersion(channelVersion))
                         throw new InvalidOperationException("CWS channel version is unknown; " + stopped + " stopped");
                     item.Versions.Add(channelVersion);
                 }
@@ -215,6 +215,12 @@ namespace Kagayoi.Cws.__SOURCE_HASH__
             if (found == 0 && !allowUnpublishedItem)
                 throw new InvalidOperationException("CWS revision status is unknown; " + stopped + " stopped. A confirmed first-time item requires AllowUnpublishedItem.");
             return result;
+        }
+
+        // ASCII の数字だけを通す（\d は全角などの数字を、$ は末尾の改行を通す）。各要素は int に収まる 9 桁まで。
+        private static bool IsVersion(string value)
+        {
+            return Regex.IsMatch(value, @"\A[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}\z");
         }
 
         // 版は最大4要素の数値。足りない要素は0として比較する。

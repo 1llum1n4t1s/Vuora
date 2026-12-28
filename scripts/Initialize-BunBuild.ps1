@@ -16,10 +16,10 @@ if ($PSCmdlet.ParameterSetName -eq 'File') {
         $lockData.workspaces -isnot [Collections.IDictionary] -or !$lockData.workspaces.Contains('') -or
         $lockData.packages -isnot [Collections.IDictionary]) { throw 'bun.lock is empty or has an invalid lockfile structure.' }
     $manager = (Get-Content -LiteralPath $VersionFile -Raw | ConvertFrom-Json).packageManager
-    if ($manager -notmatch '^bun@(\d+\.\d+\.\d+)$') { throw 'packageManager must pin an exact Bun version.' }
+    if ($manager -notmatch '\Abun@([0-9]+\.[0-9]+\.[0-9]+)\z') { throw 'packageManager must pin an exact Bun version.' }
     $Version = $Matches[1]
 }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Bun version must be exact.' }
+if ($Version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Bun version must be exact.' }
 if (!$InstallRoot -or ![IO.Path]::IsPathRooted($InstallRoot)) { throw 'InstallRoot must be an absolute existing directory.' }
 $root = Get-Item -LiteralPath $InstallRoot
 if (!$root.PSIsContainer) { throw 'InstallRoot must be a directory.' }
