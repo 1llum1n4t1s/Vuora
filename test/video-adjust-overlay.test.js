@@ -48,7 +48,7 @@ const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "exampl
   for (const script of scripts) script.runInContext(context);
   await settle();
   const chip = () => root.children[0]?.shadow.children[0];
-  return { root, chip, docListeners, winListeners, rotated, videos,
+  return { root, document, chip, docListeners, winListeners, rotated, videos,
     hover: (x = 100, y = 100) => docListeners.pointermove?.({ clientX: x, clientY: y }),
     timeout: () => timers.at(-1)(),
     shown: () => (chip()?.styles.get("display") === "flex" ? chip().children.map((group) => group.styles.get("display")) : null),
@@ -122,6 +122,18 @@ describe("操作", () => {
     slider.listeners.pointerup({});
     f.timeout();
     assert.equal(f.shown(), null);
+  });
+
+  it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
+    const f = await fixture({ stored: ROTATE });
+    f.hover();
+    const chip = f.chip();
+    chip.listeners.pointerenter();
+    f.document.fullscreenElement = makeElement("div");
+    f.docListeners.fullscreenchange();
+    f.hover();
+    f.timeout();
+    assert.equal(chip.styles.get("display"), "none");
   });
 
   it("スクロールで消えるが、スライダーを動かしている間は消えない", async () => {

@@ -30,6 +30,7 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
   const resizeObservers = [];
   const frames = [];
   const holds = [];
+  let timer = null;
   let message;
   const storageChanged = [];
   const video = new FakeElement("video");
@@ -50,7 +51,7 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
     getComputedStyle: () => ({ objectFit: "contain" }),
     ResizeObserver: createObserverClass(resizeObservers),
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
-    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
+    setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; }, setInterval: () => 1, clearInterval() {} });
   vm.runInContext(coreSource, context);
   vm.runInContext(source, context);
   await settle();
@@ -59,6 +60,8 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
     flush() { for (let i = 0; i < 10 && frames.length; i++) frames.splice(0).forEach((fn) => fn()); },
     send(data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_CROP_CS) { message({ action, data }, sender); },
     hover(x = 100, y = 100) { document.dispatch("pointermove", { clientX: x, clientY: y }); env.flush(); },
+    /** 予約中の「チップを消す」タイマーを進める（予約が無ければ何も起きない）。 */
+    elapse() { const fn = timer; timer = null; fn?.(); },
     get chip() { return hosts[0]?.shadow.children[0]; },
     prop: (name) => [video.style.getPropertyValue(name), video.style.getPropertyPriority(name)],
     click(button) { button.dispatch("click", { preventDefault() {}, stopPropagation() {} }); },
@@ -105,6 +108,28 @@ describe("有効化の切り替え", () => {
     const env = await load({ stored: true });
     env.hover();
     assert.deepEqual([env.chip.style.getPropertyValue("display"), env.chip.style.getPropertyValue("right")], ["flex", "488px"]);
+  });
+
+  it("チップの上でポインターを動かしている間は消えず、離れてから消える", async () => {
+    const env = await load({ stored: true });
+    env.hover();
+    env.chip.dispatch("pointerenter", {});
+    env.hover(120, 20);
+    env.elapse();
+    assert.equal(env.chip.style.getPropertyValue("display"), "flex");
+    env.chip.dispatch("pointerleave", {});
+    env.elapse();
+    assert.equal(env.chip.style.getPropertyValue("display"), "none");
+  });
+
+  it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
+    const env = await load({ stored: true });
+    env.hover();
+    env.chip.dispatch("pointerenter", {});
+    env.document.fullscreenElement = env.document.body;
+    env.document.dispatch("fullscreenchange", {});
+    env.elapse();
+    assert.equal(env.chip.style.getPropertyValue("display"), "none");
   });
 
   it("background の通知で ON/OFF でき、OFF でチップのホストを撤去する", async () => {

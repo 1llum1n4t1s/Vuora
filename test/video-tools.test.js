@@ -26,7 +26,7 @@ const makeElement = (tagName = "div") => {
 };
 
 const makeVideo = ({ rate = 1, pip = true, width = 640, height = 360 } = {}) => {
-  const video = { tagName: "VIDEO", playbackRate: rate, pipCalls: 0, disablePictureInPicture: false,
+  const video = { tagName: "VIDEO", playbackRate: rate, pipCalls: 0, disablePictureInPicture: false, hasAttribute: () => false,
     getBoundingClientRect: () => ({ left: 0, top: 0, right: width, bottom: height, width, height }) };
   if (pip) video.requestPictureInPicture = async () => { video.pipCalls += 1; document_.pictureInPictureElement = video; };
   return video;
@@ -35,6 +35,7 @@ let document_;
 
 const fixture = ({ stored = false, hostname = "example.com", top = true, videos = [], angle = 0 } = {}) => {
   const events = {};
+  let timer = null;
   const values = { stored, fail: false };
   let message;
   const docListeners = {};
@@ -52,7 +53,7 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
     __cpaVideoRotate: { angle: () => angle } };
   win.top = top ? win : {};
   const context = vm.createContext({ window: win, document: document_, chrome, Actions, StorageKeys, location: { hostname },
-    requestAnimationFrame: (fn) => fn(), setTimeout: () => 1, clearTimeout() {},
+    requestAnimationFrame: (fn) => fn(), setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; },
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
   core.runInContext(context);
   script.runInContext(context);
@@ -60,6 +61,8 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
   const button = (index) => chipOf().children[index];
   return {
     values,
+    /** 予約中の「チップを消す」タイマーを進める（予約が無ければ何も起きない）。 */
+    elapse() { const fn = timer; timer = null; fn?.(); },
     async pageshow(persisted = true) { events.pageshow?.({ persisted }); await settle(); },
     root, added, docListeners, chipOf, button,
     send(data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_TOOLS_CS) { message({ action, data }, sender); },
@@ -82,6 +85,34 @@ describe("動画の再生速度・PiP（video-tools.js）", () => {
     f.hover();
     assert.equal(f.chipOf().styles.get("display"), "flex");
     assert.equal(f.button(1).textContent, "1x");
+  });
+
+  it("チップの上でポインターを動かしている間は消えず、離れてから消える", async () => {
+    const f = fixture({ stored: true, videos: [makeVideo()] });
+    await settle();
+    f.hover();
+    f.chipOf().listeners.pointerenter();
+    f.hover(20, 20);
+    f.elapse();
+    assert.equal(f.chipOf().styles.get("display"), "flex");
+    f.chipOf().listeners.pointerleave();
+    f.elapse();
+    assert.equal(f.chipOf().styles.get("display"), "none");
+    f.hover();
+    assert.equal(f.chipOf().styles.get("display"), "flex");
+  });
+
+  it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
+    const f = fixture({ stored: true, videos: [makeVideo()] });
+    await settle();
+    f.hover();
+    const chip = f.chipOf();
+    chip.listeners.pointerenter();
+    document_.fullscreenElement = makeElement("div");
+    f.docListeners.fullscreenchange();
+    assert.equal(chip.styles.get("display"), "flex");
+    f.elapse();
+    assert.equal(chip.styles.get("display"), "none");
   });
 
   it("小さい動画には出さない", async () => {

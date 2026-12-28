@@ -75,7 +75,7 @@ const YouTubeShorts = Object.freeze({
    * Shorts フィルタチップの DOM 削除セレクタ。`removeShortsChip` 機能用。
    * 検索ページ上部のフィルタチップ群（「すべて / 動画 / Shorts / プレイリスト / ...」）の中で
    * textContent === "Shorts" のものだけを除去する（他のチップを巻き込まない判定は
-   * youtube-shorts.js の purge ループで CHIP_LABEL を使って行う）。
+   * youtube-shorts.js の purge ループで CHIP_LABELS を使って行う）。
    */
   SELECTORS_CHIP: Object.freeze([
     "yt-chip-cloud-chip-renderer:has(#text)",
@@ -96,7 +96,8 @@ const YouTubeShorts = Object.freeze({
     'ytd-mini-guide-entry-renderer:has(a[title="ショート"])',
     'ytd-mini-guide-entry-renderer:has(a[title="Shorts"])',
   ]),
-  CHIP_LABEL: "Shorts",
+  /** チップの文言（日英）。日本語 UI では「ショート」と表示される。 */
+  CHIP_LABELS: Object.freeze(["Shorts", "ショート"]),
   SHORTS_PATH_RE: /\/shorts\/([\w-]{6,})/,
   URL_POLL_MS: 1000,
 });
@@ -154,8 +155,8 @@ const SearchFixerFeatures = Object.freeze([
   Object.freeze({ key: "hideUnsubscribedHome", category: "video_filter" }),
   // === カテゴリ "search_only": 検索結果（検索結果ページ固有の DOM のみが対象）===
   // shelf / cardList / course / channel / reel / secondary / chapter は検索結果ページ固有の DOM
-  // 構造（ytd-shelf-renderer / ytd-channel-renderer 等）に依存。verified / artist は現状検索のみで
-  // 動作（フィード対応は次版予定）。demoteUnmatched / highlightThumb / searchGrid は検索結果ページ
+  // 構造（ytd-shelf-renderer / ytd-channel-renderer 等）に依存。verified / artist も検索結果のみで
+  // 動作する。demoteUnmatched / highlightThumb / searchGrid は検索結果ページ
   // のレイアウトや装飾を直接いじる機能で、フィードには対応 DOM が無い。
   Object.freeze({ key: "shelf", category: "search_only" }),
   Object.freeze({ key: "cardList", category: "search_only" }),
@@ -1016,8 +1017,8 @@ const SearchFixer = Object.freeze({
 /**
  * @readonly Amazon 定期おトク便 配送ごとの合計金額表示の定数（独自実装）。
  *
- * Amazon 定期おトク便ページの DOM 構造を解析し、配送月ごとの合計金額を独自に計算・表示する。
- * 動作対象: `https://www.amazon.co.jp/auto-deliveries*` のみ。外部送信ゼロ。
+ * Amazon 定期おトク便ページの DOM 構造を解析し、配送ごとの合計金額を独自に計算・表示する。
+ * 動作対象: `https://www.amazon.co.jp/auto-deliveries*` のみ。通信は amazon.co.jp への GET だけ（privacy-policy の例外 6）。
  *
  * 従来の月別 DOM 属性と、現行の配送詳細に付く data-testid を使用する。
  */
@@ -1783,14 +1784,14 @@ const ImageDownloader = Object.freeze({
       /^scontent-[a-z0-9-]+\.fbcdn\.net$/,
     ]),
     tiktok: Object.freeze([
-      /^p\d*-sign[a-z0-9-]*\.tiktokcdn(-us)?\.com$/,
-      /^p\d*-pu[a-z0-9-]*\.tiktokcdn(-us)?\.com$/,
+      /^p\d*-sign[a-z0-9-]*\.tiktokcdn(-us|-eu)?\.com$/,
+      /^p\d*-pu[a-z0-9-]*\.tiktokcdn(-us|-eu)?\.com$/,
       // TikTok の正規 CDN サブドメインは `p<数字>` または `p<数字>-<region>` 形式。
       // 旧 `[a-z0-9-]+\.tiktokcdn\.com$` パターンは `evil.tiktokcdn.com` や
       // `tracking.tiktokcdn.com` 等の任意サブドメインを通過させて代理 fetch 攻撃面を広げる
       // 設計欠陥があった (/rere レビュー A2-SC-1 指摘)。`p\d+` プレフィックス必須化で
       // 攻撃面を絞り込む。Instagram 側が `scontent-` prefix 限定なのと対称的な設計。
-      /^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us)?\.com$/,
+      /^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us|-eu)?\.com$/,
     ]),
   }),
 

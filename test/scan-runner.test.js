@@ -66,6 +66,7 @@ const setup = ({ i18n } = {}) => {
 
   return {
     ScanRunner: context.ScanRunner,
+    sandbox: context,
     chrome,
     document,
     body,
@@ -365,5 +366,21 @@ describe("ScanRunner.safeMsg", () => {
   it("chrome.i18n が無くても fallback", () => {
     const t = setup();
     assert.equal(t.ScanRunner.safeMsg("hello", "fallback"), "fallback");
+  });
+});
+
+describe("失効の監視（CleanerCore.watchInvalidation）", () => {
+  it("動いている間だけ監視し、失効が分かったら撤去する", () => {
+    const env = setup();
+    const watch = { states: [] };
+    env.sandbox.CleanerCore = { watchInvalidation: (cleanup) => { watch.cleanup = cleanup; return (on) => watch.states.push(on); } };
+    let cleanups = 0;
+    const runner = env.ScanRunner.create({ render: () => {}, cleanup: () => { cleanups++; } });
+    runner.start();
+    runner.stop();
+    runner.start();
+    env.chrome.runtime.id = undefined;
+    watch.cleanup();
+    assert.deepEqual([watch.states, cleanups, runner.isOrphan()], [[true, false, true, false], 2, true]);
   });
 });

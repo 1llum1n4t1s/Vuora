@@ -113,6 +113,10 @@
       purgeShortsDom();
     }
 
+    // /shorts/ ページの overflow:hidden は redirect 機能の付随 CSS。
+    // 旧設計では shelf/chip/sidebar いずれか ON 時にしか発火しておらず redirect 単独 ON では機能していなかった。
+    html.classList.toggle("__cpa-yt-shorts-redirect-active", flags.urlRedirect);
+
     // ---- URL リダイレクト（DOM 削除とは独立に動く）----
     if (flags.urlRedirect !== urlRedirectActive) {
       urlRedirectActive = flags.urlRedirect;
@@ -123,9 +127,6 @@
         stopUrlRedirectPoll();
       }
     }
-    // /shorts/ ページの overflow:hidden は redirect 機能の付随 CSS。
-    // 旧設計では shelf/chip/sidebar いずれか ON 時にしか発火しておらず redirect 単独 ON では機能していなかった。
-    html.classList.toggle("__cpa-yt-shorts-redirect-active", flags.urlRedirect);
   }
 
   // ---------- DOM 削除 ----------
@@ -166,6 +167,12 @@
     scanScheduled = false;
   }
 
+  /** 拡張機能の更新・削除で失効したら、監視を止めて `<html>` のクラスも外す（manifest の CSS は残るため）。 */
+  function stopForInvalidation() {
+    masterEnabled = false;
+    apply(computeFlags(false));
+  }
+
   function onYtNavigateFinish() {
     // navigation 直後は即時 scan に切り替えて hydrate と同フレームで Shorts 棚を消す
     scheduleScan(true);
@@ -184,8 +191,7 @@
     // orphan content script で MutationObserver は disconnect されないと永久発火し続ける。
     // chrome API は呼ばないため例外は出ないが、purgeShortsDom が走り続けて CPU を浪費する。
     if (!chrome.runtime?.id) {
-      stopObserver();
-      stopUrlRedirectPoll();
+      stopForInvalidation();
       return;
     }
     if (immediate) {
@@ -225,10 +231,10 @@
       const combined = ":is(" + sels.join(",") + ")";
       const nodes = document.querySelectorAll(combined);
       for (const node of nodes) {
-        // チップは text が "Shorts" のものだけ消す（他のチップを巻き込まない）
+        // チップは文言が Shorts（日英）のものだけ消す（他のチップを巻き込まない）
         if (node.matches("yt-chip-cloud-chip-renderer")) {
           const text = node.querySelector("#text")?.textContent?.trim();
-          if (text !== YouTubeShorts.CHIP_LABEL) continue;
+          if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
         }
         node.remove();
       }
@@ -242,7 +248,7 @@
         for (const node of nodes) {
           if (selector.startsWith("yt-chip-cloud-chip-renderer")) {
             const text = node.querySelector("#text")?.textContent?.trim();
-            if (text !== YouTubeShorts.CHIP_LABEL) continue;
+            if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
           }
           node.remove();
         }
@@ -270,7 +276,7 @@
   function maybeRedirectShortsUrl() {
     // zombie guard (PATTERN SYNC): setInterval は orphan でも止まらないので 1 回検知で停止
     if (!chrome.runtime?.id) {
-      stopUrlRedirectPoll();
+      stopForInvalidation();
       return;
     }
     try {

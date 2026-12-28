@@ -179,6 +179,9 @@ describe("ensureBlockButton", () => {
   });
 });
 
+/** 隠れたページの中にある要素の closest。 */
+const inHiddenPage = (selector) => (selector.includes("ytd-browse") ? fakeNode({ attrs: { hidden: "" } }) : null);
+
 describe("applyChannelBlocklist", () => {
   // Cases: OFF（ボタンを全撤去）/ 登録済みを除去 / 未登録にボタン注入 / 切り離し済みを飛ばす /
   //        key が取れないカードを飛ばす / 判定の間に切り離されたカード / 走査の例外を握りつぶす
@@ -225,6 +228,14 @@ describe("applyChannelBlocklist", () => {
     env.fns.blockedChannelKeys.add("@blocked");
     env.fns.applyChannelBlocklist();
     assert.deepEqual([gone.removed, gone.inserted.length], [false, 0]);
+  });
+
+  it("SPA 遷移で隠れたまま残る別ページのカードは、登録済みでも触らない", () => {
+    const hidden = Object.assign(channelCard("@blocked"), { closest: inHiddenPage });
+    const env = setup(["channelBlocklist"], { document: listingDoc([hidden]) });
+    env.fns.blockedChannelKeys.add("@blocked");
+    env.fns.applyChannelBlocklist();
+    assert.deepEqual([hidden.removed, hidden.inserted.length], [false, 0]);
   });
 
   it("key が取れないカードは除去も注入もしない", () => {
@@ -309,7 +320,7 @@ describe("onBlockButtonClick", () => {
 
   it("保存に失敗した応答は、理由を警告に残す", async () => {
     const calls = await warned(async () => ({ ok: false, error: "quota" }));
-    assert.deepEqual(calls.map(([message, err]) => [message, err.message]), [["[WebViewingAssist] チャンネルブロックリストの保存に失敗:", "quota"]]);
+    assert.deepEqual(calls.map(([message, err]) => [message, err.message]), [["[Vuora] チャンネルブロックリストの保存に失敗:", "quota"]]);
   });
 
   it("理由の無い失敗応答は storage-failed を警告に残す", async () => {
@@ -828,6 +839,12 @@ describe("applyForeignChannelFilter", () => {
     assert.equal(home.removed, false);
   });
 
+  it("SPA 遷移で隠れたまま残る別ページのカードは、他国の文字種でも触らない", () => {
+    const hidden = Object.assign(searchCard({ href: "/@kr3", title: "한국어", name: "채널" }), { closest: inHiddenPage });
+    filterWith([hidden]);
+    assert.equal(hidden.removed, false);
+  });
+
   it("切り離し済みのカードは、他国の文字種でも触らない", () => {
     const gone = searchCard({ href: "/@kr2", title: "한국어", name: "채널" });
     gone.isConnected = false;
@@ -877,7 +894,7 @@ describe("applyForeignChannelFilter", () => {
       const env = setup(["hideForeignChannels"], { document: doc });
       env.fns.applyForeignChannelFilter();
       env.fns.applyForeignChannelFilter();
-      assert.deepEqual(log.calls.map(([message, err]) => [message, err.message]), [["[WebViewingAssist] 海外チャンネル除外の適用に失敗:", "dom"]]);
+      assert.deepEqual(log.calls.map(([message, err]) => [message, err.message]), [["[Vuora] 海外チャンネル除外の適用に失敗:", "dom"]]);
     } finally {
       log.restore();
     }

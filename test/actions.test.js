@@ -1070,7 +1070,7 @@ describe("ImageDownloader constants", () => {
         "/^scontent\\.[a-z]+\\d+-\\d+\\.fna\\.fbcdn\\.net$/", "/^scontent-[a-z0-9-]+\\.fna\\.fbcdn\\.net$/", "/^scontent-[a-z0-9-]+\\.fbcdn\\.net$/",
       ],
       tiktok: [
-        "/^p\\d*-sign[a-z0-9-]*\\.tiktokcdn(-us)?\\.com$/", "/^p\\d*-pu[a-z0-9-]*\\.tiktokcdn(-us)?\\.com$/", "/^p\\d+(-[a-z0-9-]+)?\\.tiktokcdn(-us)?\\.com$/",
+        "/^p\\d*-sign[a-z0-9-]*\\.tiktokcdn(-us|-eu)?\\.com$/", "/^p\\d*-pu[a-z0-9-]*\\.tiktokcdn(-us|-eu)?\\.com$/", "/^p\\d+(-[a-z0-9-]+)?\\.tiktokcdn(-us|-eu)?\\.com$/",
       ],
     });
   });

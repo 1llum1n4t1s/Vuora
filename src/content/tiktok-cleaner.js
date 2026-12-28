@@ -30,6 +30,9 @@
   // master が false ならすべて false 扱い。
   const f = (key) => active && features[key] === true;
 
+  /** 失効した後に残るクラスを、ページへ戻ったときに撤去する。 */
+  const syncInvalidationWatch = CleanerCore.watchInvalidation(() => applyBodyClasses());
+
   // ---------- 状態購読 ----------
   // 設定購読 3 経路 (初期 get / onMessage / onChanged 部分更新) は CleanerCore に集約。
   // active / features の保持と applyBodyClasses は本 cs に残す (最小責務分離)。
@@ -58,5 +61,6 @@
     for (const [key, className] of Object.entries(TikTokCleaner.BODY_CLASS)) {
       root.classList.toggle(className, f(key));
     }
+    syncInvalidationWatch(active && Object.values(features).some((on) => on === true));
   }
 })();

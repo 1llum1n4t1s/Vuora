@@ -68,6 +68,8 @@
   let parts = null;
   let chipVideo = null;
   let hideTimer = 0;
+  /** チップの上にポインターがある（この間は消さず、下の動画の判定もしない）。 */
+  let hovering = false;
   let pruneTimer = 0;
   let pointer = null;
   let checkScheduled = false;
@@ -311,8 +313,12 @@
       chip.addEventListener(type, (event) => event.stopPropagation());
     }
     // チップの上にポインターがある間は消さない。
-    chip.addEventListener("pointerenter", () => clearTimeout(hideTimer));
+    chip.addEventListener("pointerenter", () => {
+      hovering = true;
+      clearTimeout(hideTimer);
+    });
     chip.addEventListener("pointerleave", () => {
+      hovering = false;
       clearTimeout(hideTimer);
       hideTimer = setTimeout(hideChip, HIDE_DELAY_MS);
     });
@@ -370,6 +376,7 @@
   function hideChip() {
     clearTimeout(hideTimer);
     hideTimer = 0;
+    hovering = false;
     chip?.style.setProperty("display", "none");
     chipVideo = null;
   }
@@ -391,7 +398,7 @@
 
   function check() {
     checkScheduled = false;
-    if (!enabled || editing) return;
+    if (!enabled || editing || hovering) return;
     const video = videoUnderPointer();
     if (video) showChip(video);
   }
@@ -409,8 +416,14 @@
 
   function onFullscreenChange() {
     if (!host) return;
+    const parent = host.parentNode;
     mountHost();
     placeChip();
+    // 付け替えた要素には pointerleave が届かないことがあるので、「チップの上」の状態を残さず、消すタイマーを張り直す。
+    if (host.parentNode === parent || !chipVideo) return;
+    hovering = false;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideChip, HIDE_DELAY_MS);
   }
 
   // ---------- 有効化 / 無効化 ----------

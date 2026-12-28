@@ -280,7 +280,7 @@ describe("requestCaptureAndUpdate", () => {
     await settle();
     assert.deepStrictEqual(
       { image: h.surface().style.backgroundImage, warnings: h.warnings },
-      { image: "none", warnings: [["[WebViewingAssist] loupe capture failed:", "quota"]] },
+      { image: "none", warnings: [["[Vuora] loupe capture failed:", "quota"]] },
     );
   });
 
@@ -291,7 +291,7 @@ describe("requestCaptureAndUpdate", () => {
     await settle();
     assert.deepStrictEqual(
       { lens: h.lens() !== null, warnings: h.warnings },
-      { lens: true, warnings: [["[WebViewingAssist] loupe capture exception:", error]] },
+      { lens: true, warnings: [["[Vuora] loupe capture exception:", error]] },
     );
   });
 

@@ -266,10 +266,10 @@
       } else {
         // sendResponse がエラー: silent fail（lens は古い画像のまま）
         // 詳細は console.warn で開発者向けに残す
-        console.warn("[WebViewingAssist] loupe capture failed:", res?.error);
+        console.warn("[Vuora] loupe capture failed:", res?.error);
       }
     } catch (err) {
-      console.warn("[WebViewingAssist] loupe capture exception:", err);
+      console.warn("[Vuora] loupe capture exception:", err);
     } finally {
       showLens?.();
       captureInFlight = false;

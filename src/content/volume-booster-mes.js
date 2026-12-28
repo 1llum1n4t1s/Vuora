@@ -106,7 +106,7 @@
     if (REPORTED_DIAGNOSTICS.has(reasonCode)) return;
     REPORTED_DIAGNOSTICS.add(reasonCode);
     // URL・要素・例外本文は出力せず、個人情報を含まない固定 reason code のみに限定する。
-    console.warn("[WebViewingAssist] Firefox MES diagnostic:", reasonCode);
+    console.warn("[Vuora] Firefox MES diagnostic:", reasonCode);
   }
 
   function resumeContext(ctx) {
@@ -785,7 +785,7 @@
    * 無音のままになるのを避けるため (Firefox では close 後の復帰手段が無い)。
    * 猶予経過時点でまだ再生中 (`!paused && !ended`) なら、意図的に detached 状態で保持し続ける
    * プレーヤー実装の可能性が高いと判断し、close せず猶予を延長する (再スケジュール)。
-   * 再接続されるか、再生が止まる/終わるまで close は保留され続ける。
+   * 再接続されるか、再生が止まる/終わるまで close を保留する（DETACH_MAX_RETRIES 回まで）。
    */
   function scheduleDetachedCheck(media, retries = 0) {
     if (!STATE.has(media)) return;

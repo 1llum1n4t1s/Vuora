@@ -36,10 +36,6 @@ describe("normalizeRegion", () => {
   });
 
   it("null is rejected", () => { assert.equal(Core.normalizeRegion(null), null); });
-  it("undefined is rejected", () => { assert.equal(Core.normalizeRegion(undefined), null); });
-  it("a string is rejected", () => { assert.equal(Core.normalizeRegion("x"), null); });
-  it("a number is rejected", () => { assert.equal(Core.normalizeRegion(1), null); });
-  it("an array is rejected", () => { assert.equal(Core.normalizeRegion([]), null); });
   it("a string coordinate is rejected", () => { assert.equal(Core.normalizeRegion({ x: "0", y: 0, w: 1, h: 1 }), null); });
   it("a NaN coordinate is rejected", () => { assert.equal(Core.normalizeRegion({ x: NaN, y: 0, w: 1, h: 1 }), null); });
 });

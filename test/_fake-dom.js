@@ -112,6 +112,7 @@ class FakeElement {
   }
   get options() { return this.children.filter((c) => c.tagName === "OPTION"); }
   add(option) { this.append(option); }
+  get parentNode() { return this.parentElement; }
   get isConnected() { let e = this; while (e.parentElement) e = e.parentElement; return e.isRoot === true; }
   get firstElementChild() { return this.children[0] ?? null; }
   getAttribute(name) { return this.attrs.get(name) ?? null; }

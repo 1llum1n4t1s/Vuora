@@ -29,12 +29,15 @@ html.__cpa-yt-shorts-hide-sidebar ytd-guide-entry-renderer:has(a[title="ショ�
 
 /* タブシェイプ（チャンネルページ等の Shorts タブ）。コンテンツ発見系なので shelf 扱い */
 html.__cpa-yt-shorts-hide-shelf yt-tab-shape[tab-title="Shorts"],
-html.__cpa-yt-shorts-hide-shelf tp-yt-paper-tab:has([title="Shorts"]) {
+html.__cpa-yt-shorts-hide-shelf yt-tab-shape[tab-title="ショート"],
+html.__cpa-yt-shorts-hide-shelf tp-yt-paper-tab:has([title="Shorts"]),
+html.__cpa-yt-shorts-hide-shelf tp-yt-paper-tab:has([title="ショート"]) {
   display: none !important;
 }
 
 /* チップクラウドの Shorts チップ（フィルタ用）。aria-label 経由の保険として CSS でも隠す */
-html.__cpa-yt-shorts-hide-chip yt-chip-cloud-chip-renderer[aria-label="Shorts"] {
+html.__cpa-yt-shorts-hide-chip yt-chip-cloud-chip-renderer[aria-label="Shorts"],
+html.__cpa-yt-shorts-hide-chip yt-chip-cloud-chip-renderer[aria-label="ショート"] {
   display: none !important;
 }
 

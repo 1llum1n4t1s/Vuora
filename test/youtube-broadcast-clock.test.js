@@ -42,6 +42,7 @@ const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = a
   const fetches = [];
   const h = { clock, mounted, removed, fetches, observers, store, docListeners, windowListeners, html };
   h.video = withVideo ? new FakeVideo() : null;
+  h.otherVideos = [];
   h.fetchHandler = async () => ({ ok: true, text: async () => h.html });
   h.sessionWrites = [];
   h.subscribeCount = 0;
@@ -60,7 +61,9 @@ const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = a
   const document = {
     documentElement: {},
     createElement,
-    querySelector: () => h.video,
+    // 視聴ページのプレーヤーの動画。h.otherVideos は、その外にある動画（文書順）。
+    querySelector: (selector) => (selector.startsWith("#movie_player") ? h.video : null),
+    querySelectorAll: () => h.otherVideos,
     addEventListener: (type, fn, capture) => { docListeners.push({ type, fn, capture }); },
     removeEventListener: (type, fn) => {
       const i = docListeners.findIndex((l) => l.type === type && l.fn === fn);
@@ -481,6 +484,26 @@ describe("rescan（URL・video・配信情報の再評価）", () => {
     h.video = null;
     await h.navigateFinish();
     assert.deepEqual(h.removed, ["broadcast"]);
+  });
+});
+
+describe("時刻を読む動画", () => {
+  const hiddenPageVideo = () => Object.assign(new FakeVideo(), { closest: (selector) => (selector.includes("ytd-browse") ? { hasAttribute: (name) => name === "hidden" } : null) });
+
+  it("先に開いたチャンネルの紹介動画が残っていても、視聴ページのプレーヤーを使う", async () => {
+    const h = createHarness();
+    const trailer = hiddenPageVideo();
+    h.otherVideos = [trailer, h.video];
+    await h.turnOn();
+    assert.deepEqual([trailer.types(), h.video.types()], [[], ["loadedmetadata", "seeked", "timeupdate"]]);
+  });
+
+  it("プレーヤーがまだ無ければ、隠れたページの動画は使わない", async () => {
+    const h = createHarness({ withVideo: false });
+    const trailer = hiddenPageVideo();
+    h.otherVideos = [trailer];
+    await h.turnOn();
+    assert.deepEqual(trailer.types(), []);
   });
 });
 

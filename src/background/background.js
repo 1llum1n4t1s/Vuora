@@ -93,7 +93,7 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     youtubeMigrationComplete = true;
   } catch (err) {
     // 旧値と未設定状態を残し、次回の install / update で再試行できるようにする。
-    console.warn("[WebViewingAssist] onInstalled YouTube migration failed:", err);
+    console.warn("[Vuora] onInstalled YouTube migration failed:", err);
   }
 
   // 廃止キーの削除（v1.0.x 系 + v1.0.17 + v1.0.18 で統合した ytShortsRemovalEnabled）
@@ -120,7 +120,7 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
   try {
     lastTab = (await chrome.storage.local.get(StorageKeys.POPUP_LAST_TAB))[StorageKeys.POPUP_LAST_TAB];
   } catch (err) {
-    console.warn("[WebViewingAssist] onInstalled POPUP_LAST_TAB read failed:", err);
+    console.warn("[Vuora] onInstalled POPUP_LAST_TAB read failed:", err);
   }
   if (lastTab === "assist") {
     await chrome.storage.local
@@ -197,7 +197,7 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
   try {
     stored = await chrome.storage.local.get(Object.keys(initialDefaults));
   } catch (err) {
-    console.warn("[WebViewingAssist] onInstalled defaults read failed:", err);
+    console.warn("[Vuora] onInstalled defaults read failed:", err);
   }
   const defaults = {};
   for (const key of stored ? Object.keys(initialDefaults) : []) {
@@ -209,9 +209,9 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
   if (Object.keys(defaults).length > 0) {
     // defaults 書き込みが reject しても直後の INSTALL_SENTINEL 書き込み（破損検知の要）に
     // 必ず到達させるため個別に catch する。sentinel 機構が自身の前提（defaults 成功）に
-    // 依存して機能停止するのを防ぐ。失敗理由は [WebViewingAssist] prefix で可視化。
+    // 依存して機能停止するのを防ぐ。失敗理由は [Vuora] prefix で可視化。
     await chrome.storage.local.set(defaults).catch((err) => {
-      console.warn("[WebViewingAssist] onInstalled defaults write failed:", err);
+      console.warn("[Vuora] onInstalled defaults write failed:", err);
     });
   }
 
@@ -389,8 +389,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch((err) => {
         // storage.set の quota 超過 / notifyContentScripts 失敗等をここで可視化する。
         // 同ファイル他経路 (createAudioState / ensureOffscreenDocument 等) の
-        // [WebViewingAssist] prefix console.warn パターンに揃え、ユーザー報告時の切り分け材料を残す。
-        console.warn("[WebViewingAssist] handleApplySettings failed:", err);
+        // [Vuora] prefix console.warn パターンに揃え、ユーザー報告時の切り分け材料を残す。
+        console.warn("[Vuora] handleApplySettings failed:", err);
         sendResponse({ ok: false, error: String(err?.message ?? err) });
       });
     return true;
@@ -618,8 +618,8 @@ const notebookLmClient = (() => {
    * 開発者ツールのコンソールにだけ残す（/rere RC-J）。トークン等の秘密値は出さない。
    */
   function logNotebookLm(message, err) {
-    if (err) console.warn(`[WebViewingAssist] NotebookLM: ${message}`, err);
-    else console.warn(`[WebViewingAssist] NotebookLM: ${message}`);
+    if (err) console.warn(`[Vuora] NotebookLM: ${message}`, err);
+    else console.warn(`[Vuora] NotebookLM: ${message}`);
   }
 
   /**
@@ -1479,7 +1479,7 @@ async function ensureOffscreenDocument() {
       return true;
     }
   } catch (err) {
-    console.warn("[WebViewingAssist] getContexts failed:", err);
+    console.warn("[Vuora] getContexts failed:", err);
     // EC-9 対策: getContexts 失敗時にすでに OPEN として記録済みなら create を再試行しない
     // （別経路で OPEN が確定しているケースで重複 createDocument を避ける）。
     if (offscreenState === "OPEN") return true;
@@ -1515,7 +1515,7 @@ async function ensureOffscreenDocument() {
         offscreenState = "OPEN";
         return true;
       }
-      console.warn("[WebViewingAssist] createDocument failed:", err);
+      console.warn("[Vuora] createDocument failed:", err);
       offscreenState = "CLOSED";
       // 失敗時は即座に null 化して、次回 caller が新規 createDocument を発行できるように。
       if (offscreenCreatingPromise === localPromise) offscreenCreatingPromise = null;
@@ -1657,7 +1657,7 @@ function restoreBoostedVolumeTabs() {
   })().catch((err) => {
     // 次の自動反映でやり直す。
     volumeRestorePromise = null;
-    console.warn("[WebViewingAssist] restoring boosted tabs failed:", err);
+    console.warn("[Vuora] restoring boosted tabs failed:", err);
   });
   return volumeRestorePromise;
 }
@@ -1831,7 +1831,7 @@ async function setVolumeBoosterGainImpl(
     } catch (err) {
       // 例外: offscreen がリスタート途中など → fresh 取得経路へフォールスルー。
       // silent failure を防ぐため診断ログを残す（実害は fresh 経路で自己修復されるため軽微）。
-      console.warn("[WebViewingAssist] existing-path sendMessage failed, falling through:", err);
+      console.warn("[Vuora] existing-path sendMessage failed, falling through:", err);
     }
     if (operationGeneration !== volumeReleaseGeneration) {
       if (res?.ok) await releaseVolumeBoosterTabDirect(tabId).catch(() => {});

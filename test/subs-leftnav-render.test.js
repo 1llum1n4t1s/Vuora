@@ -28,6 +28,9 @@ const ORIGIN = "https://www.youtube.com";
 const CHANNEL = "__cpa_youtube_guide_subs_v1";
 const CACHE_KEY = "__cpa_subs_list_v4";
 const uc = (n) => "UC" + String(n).padStart(22, "a");
+/** ログイン中のページに埋め込まれる ytcfg と、そのアカウントの一覧キャッシュに付く値。 */
+const account = (id) => [{ textContent: `ytcfg.set({"LOGGED_IN":true,"SESSION_INDEX":"0","DATASYNC_ID":"${id}||"});` }];
+const accountKey = (id) => SearchFixer.extractYouTubeAccountKey(account(id)[0].textContent);
 const guideEntry = (n, extra = {}) => ({
   id: uc(n), url: `/channel/${uc(n)}`, name: `ch${n}`, avatar: "https://yt3.example/a.jpg", live: false, fresh: false, ...extra,
 });
@@ -116,7 +119,7 @@ const el = (tag, attrs = {}, kids = []) => {
 };
 
 const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = false, fetchThrows = false, nativeHref = (n) => `/@n${n}`, legacy = {},
-  liveHtml = "", liveFetch = null, channelsFetch = null, channelsDoc = null, scripts: initialScripts = [] } = {}) => {
+  liveHtml = "", liveFetch = null, channelsFetch = null, channelsDoc = null, scripts: initialScripts = account("me") } = {}) => {
   const liveCalls = [];
   const clock = { offset: 0, perf: 1000 };
   const listeners = new Map();
@@ -194,7 +197,7 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
       fetchCalls.push(url);
       if (fetchThrows) throw new Error("network");
       if (channelsFetch) return channelsFetch();
-      return { ok: fetchOk, text: async () => "" };
+      return { ok: fetchOk, text: async () => scripts.map((s) => s.textContent).join("\n") };
     },
     setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; },
     clearTimeout: (id) => { timers.delete(id); },
@@ -245,7 +248,7 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
 
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 const EXTRA_CACHE = () => ({ list: [{ channelId: uc(9), handle: "@extra", name: "extra", href: "/@extra", avatarUrl: "", shelf: 0 }],
-  ts: NOW, sort: "CHANNEL_ACTIVITY" });
+  ts: NOW, sort: "CHANNEL_ACTIVITY", accountId: accountKey("me") });
 const FEATURES = (on) => ({ [StorageKeys.SEARCH_FIXER_FEATURES]: { newValue: { subsLeftnavInjectAll: on } } });
 
 /** 起動して guide 応答を 1 回流した環境を作る。 */
@@ -339,7 +342,7 @@ describe("描画", () => {
 
 describe("項目の見た目", () => {
   const cached = (extra) => ({ list: [{ channelId: uc(9), handle: "@extra", name: "extra", href: "/@extra", avatarUrl: "", shelf: 0, ...extra }],
-    ts: NOW, sort: "CHANNEL_ACTIVITY" });
+    ts: NOW, sort: "CHANNEL_ACTIVITY", accountId: accountKey("me") });
   const extraEntry = async (extra, pathname) => {
     const env = await createRendered([guideEntry(1)], { cache: cached(extra), pathname });
     return env.box().children.find((a) => a.getAttribute("data-cpa-key") === uc(9));
@@ -602,7 +605,7 @@ describe("再描画での差分更新", () => {
 
   it("現在ページの判定でデコードできないパスが両方にあっても、別のパスは同じとみなさない", async () => {
     const env = createEnv({ pathname: "/%yy", cache: { list: [{ channelId: uc(9), handle: "@x", name: "x", href: "/%zz", avatarUrl: "", shelf: 0 }],
-      ts: NOW, sort: "CHANNEL_ACTIVITY" } });
+      ts: NOW, sort: "CHANNEL_ACTIVITY", accountId: accountKey("me") } });
     await env.boot();
     await env.respond([guideEntry(1)]);
     const link = env.box().children.find((a) => a.getAttribute("data-cpa-key") === uc(9));
@@ -862,13 +865,12 @@ describe("一覧キャッシュ", () => {
       { channelId: uc(8), handle: "@ok", name: "ok", href: "/@ok", avatarUrl: "", shelf: 0 },
       { channelId: uc(9), handle: "@bad", name: { x: 1 }, href: "/@bad", avatarUrl: "", shelf: 0 },
       { channelId: uc(7), handle: "@bad2", name: "bad2", href: ["/@bad2"], avatarUrl: "", shelf: 0 },
-    ], ts: NOW, sort: "CHANNEL_ACTIVITY" };
+    ], ts: NOW, sort: "CHANNEL_ACTIVITY", accountId: accountKey("me") };
     const env = await createRendered([guideEntry(1)], { cache });
     assert.deepEqual(env.keys(), [uc(1), uc(8)]);
   });
 
   describe("readSubsListCache（有効期限・アカウント・壊れた値）", () => {
-    const account = (id) => [{ textContent: `ytcfg.set({"DELEGATED_SESSION_ID":"${id}"});` }];
     const boot = async (options) => {
       const env = createEnv(options);
       await env.boot();
@@ -887,18 +889,18 @@ describe("一覧キャッシュ", () => {
     });
 
     it("アカウントが一致するキャッシュは使う", async () => {
-      const env = await boot({ cache: { ...EXTRA_CACHE(), accountId: "ds:abc" }, scripts: account("abc") });
+      const env = await boot({ cache: { ...EXTRA_CACHE(), accountId: accountKey("abc") }, scripts: account("abc") });
       assert.deepEqual([env.fetchCalls, env.keys()], [[],[uc(1), uc(9)]]);
     });
 
     it("アカウントが違うキャッシュは捨てて取り直す", async () => {
-      const env = await boot({ cache: { ...EXTRA_CACHE(), accountId: "ds:zzz" }, scripts: account("abc") });
+      const env = await boot({ cache: { ...EXTRA_CACHE(), accountId: accountKey("zzz") }, scripts: account("abc") });
       assert.deepEqual([env.fetchCalls, env.keys()], [[CH],[uc(1)]]);
     });
 
-    it("現在のアカウントを取れないときは、アカウント付きのキャッシュも信用する", async () => {
-      const env = await boot({ cache: { ...EXTRA_CACHE(), accountId: "ds:zzz" } });
-      assert.deepEqual([env.fetchCalls, env.keys()], [[],[uc(1), uc(9)]]);
+    it("現在のアカウントを取れないときは、キャッシュを使わず、取りにも行かない", async () => {
+      const env = await boot({ cache: EXTRA_CACHE(), scripts: [] });
+      assert.deepEqual([env.fetchCalls, env.keys()], [[],[uc(1)]]);
     });
 
     it("JSON として壊れた値は捨てて取り直す", async () => {
@@ -907,7 +909,7 @@ describe("一覧キャッシュ", () => {
     });
 
     it("list が配列でない値は捨てて取り直す", async () => {
-      const env = await boot({ legacy: { [CACHE_KEY]: JSON.stringify({ list: "x", ts: NOW, sort: "CHANNEL_ACTIVITY" }) } });
+      const env = await boot({ legacy: { [CACHE_KEY]: JSON.stringify({ list: "x", ts: NOW, sort: "CHANNEL_ACTIVITY", accountId: accountKey("me") }) } });
       assert.deepEqual([env.fetchCalls, env.keys()], [[CH],[uc(1)]]);
     });
   });
@@ -969,7 +971,7 @@ describe("fetchSubsList（/feed/channels の取得と待ち）", () => {
   it("取得中の再描画では fetch を重ねない", async () => {
     let release;
     const gate = new Promise((r) => { release = r; });
-    const env = await run({ channelsFetch: () => gate.then(() => ({ ok: true, text: async () => "" })), channelsDoc: FETCHED }, 2);
+    const env = await run({ channelsFetch: () => gate.then(() => ({ ok: true, text: async () => account("me")[0].textContent })), channelsDoc: FETCHED }, 2);
     assert.deepEqual(env.fetchCalls, times(CH, 1));
     release();
     await env.flush();

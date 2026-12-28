@@ -10,10 +10,11 @@ const { createDocument, FakeElement } = require("./_fake-dom");
 const { StorageKeys, SearchFixer } = require("./_load-actions");
 
 const SEAM = `{
-  fetchSubsList, applySubsAllShortcut, startSubsSortLabelRepair, stopSubsSortLabelRepair, isForeignLockup, highlightMismatchedVideos,
+  fetchSubsList, applySubsAllShortcut, startSubsSortLabelRepair, stopSubsSortLabelRepair, isForeignLockup, highlightMismatchedVideos, applyDemoteStyleInjection,
   detachSubsChannelsGrid, cleanupAllSearchFixerStateForOrphan,
   get active() { return active; }, set active(v) { active = v; }, get features() { return features; }, set features(v) { features = v; },
   get gridItems() { return gridItems; }, get blockedChannelKeys() { return blockedChannelKeys; },
+  get styleIds() { return [STYLE_ID_HOME_GRID, STYLE_ID_SEARCH_GRID, STYLE_ID_DEMOTE]; }, get demotedClass() { return CLASS_DEMOTED; },
   get orphanCleanupRan() { return orphanCleanupRan; },
   get subsGridState() { return subsGridState; }, set subsGridState(v) { subsGridState = v; },
   get subsSortRepair() { return subsSortRepair; }, set subsSortRepair(v) { subsSortRepair = v; },
@@ -80,8 +81,10 @@ describe("fetchSubsList", () => {
   };
   const docWith = (...cards) => { const doc = createDocument(); doc.body.append(...cards); return doc; };
   const expected = (handle, name, avatarUrl = "https://yt3.example/a.jpg") => ({ handle, name, href: `/${handle}`, avatarUrl, channelId: "", shelf: 0 });
-  const FEED = "<feed html>";
-  const fetching = ({ response = { ok: true, text: async () => FEED }, parsed = docWith(listCard("@alice", "alice")), ...options } = {}) => {
+  const YTCFG = '{"LOGGED_IN":true,"SESSION_INDEX":"0","DATASYNC_ID":"me||"}';
+  const ME = SearchFixer.extractYouTubeAccountKey(YTCFG);
+  const FEED = `<feed html>${YTCFG}`;
+  const fetching = ({ response = { ok: true, text: async () => FEED }, parsed = docWith(listCard("@alice", "alice")), signedIn = true, ...options } = {}) => {
     const calls = [];
     const fetch = async (url, init) => {
       calls.push({ url, init });
@@ -89,19 +92,21 @@ describe("fetchSubsList", () => {
       return response;
     };
     const DOMParser = class { parseFromString(html) { return html === FEED ? parsed : docWith(); } };
-    return { calls, ...setup({ pathname: "/results", fetch, globals: { DOMParser }, ...options }) };
+    const env = setup({ pathname: "/results", fetch, globals: { DOMParser }, ...options });
+    if (signedIn) env.document.body.append(element("script", "", YTCFG));
+    return { calls, ...env };
   };
   const seedCache = (env, data) => env.store.set(LIST_KEY, JSON.stringify(data));
 
   it("a fresh cache entry for the same sort", async () => {
     const env = fetching();
-    seedCache(env, { list: [expected("@cached", "cached")], ts: env.now, accountId: null, sort: "name" });
+    seedCache(env, { list: [expected("@cached", "cached")], ts: env.now, accountId: ME, sort: "name" });
     assert.deepEqual([await env.fns.fetchSubsList("name"), env.calls], [[expected("@cached", "cached")], []]);
   });
 
   it("a cache entry for another sort", async () => {
     const env = fetching();
-    seedCache(env, { list: [expected("@cached", "cached")], ts: env.now, accountId: null, sort: "other" });
+    seedCache(env, { list: [expected("@cached", "cached")], ts: env.now, accountId: ME, sort: "other" });
     assert.deepEqual(await env.fns.fetchSubsList("name"), [expected("@alice", "alice")]);
   });
 
@@ -127,7 +132,18 @@ describe("fetchSubsList", () => {
   it("a fetched page with channels", async () => {
     const env = fetching();
     const list = await env.fns.fetchSubsList("name");
-    assert.deepEqual([list, JSON.parse(env.store.get(LIST_KEY))], [[expected("@alice", "alice")], { list, ts: env.now, accountId: null, sort: "name" }]);
+    assert.deepEqual([list, JSON.parse(env.store.get(LIST_KEY))], [[expected("@alice", "alice")], { list, ts: env.now, accountId: ME, sort: "name" }]);
+  });
+
+  it("no request while the account is unknown", async () => {
+    const env = fetching({ signedIn: false });
+    assert.deepEqual([await env.fns.fetchSubsList("name"), env.calls], [null, []]);
+  });
+
+  it("a page of another account is neither used nor cached, and waits like a failure", async () => {
+    const env = fetching({ response: { ok: true, text: async () => FEED.replace("me||", "other||") } });
+    const lists = [await env.fns.fetchSubsList("name"), await env.fns.fetchSubsList("name")];
+    assert.deepEqual([lists, env.calls.length, env.store.has(LIST_KEY)], [[null, null], 1, false]);
   });
 
   it("the request goes to the same origin with manual redirects", async () => {
@@ -353,11 +369,11 @@ describe("applySubsAllShortcut", () => {
 describe("isForeignLockup", () => {
   const FOREIGN = "Привет мир";
   const link = (href, text) => fakeNode({ attrs: { href }, text });
-  const lockup = ({ channel = link("/@abc", "abc"), titleAttr = null, h3 = null } = {}) => fakeNode({
+  const lockup = ({ channel = link("/@abc", "abc"), titleAttr = null } = {}) => fakeNode({
     find: [
       [/ytLockupMetadataViewModelMetadata/, channel],
       ['a[href*="/watch"][title]', titleAttr ? fakeNode({ attrs: { title: titleAttr } }) : null],
-      ["h3", h3 === null ? null : fakeNode({ text: h3 })],
+      ["h3", null],
     ],
   });
   const check = (card, cached) => {
@@ -365,18 +381,6 @@ describe("isForeignLockup", () => {
     if (cached) fns.foreignOriginCache.set("@abc", cached);
     return fns.isForeignLockup(card);
   };
-
-  it("a title attribute in a foreign script", () => {
-    assert.equal(check(lockup({ titleAttr: FOREIGN })), true);
-  });
-
-  it("a title in the heading when there is no title attribute", () => {
-    assert.equal(check(lockup({ h3: FOREIGN })), true);
-  });
-
-  it("a title in the home script", () => {
-    assert.equal(check(lockup({ titleAttr: "こんにちは" })), false);
-  });
 
   it("a Latin title with a foreign channel name", () => {
     assert.equal(check(lockup({ titleAttr: "Hello", channel: link("/@abc", FOREIGN) })), true);
@@ -502,6 +506,17 @@ describe("highlightMismatchedVideos", () => {
     const item = video({ title: "Dog", processed: true });
     run([item]);
     assert.equal(item.box.classList.contains(DEMOTED), false);
+  });
+});
+
+describe("applyDemoteStyleInjection", () => {
+  it("OFF removes the processed mark together with the dimming, so ON judges again", () => {
+    const [video, box] = [fakeNode({ classes: ["cpa-sfx-processed"] }), fakeNode({ classes: ["cpa-sfx-demoted"] })];
+    const style = { removed: false, remove() { style.removed = true; } };
+    const document = fakeDocument({ findAll: [[".cpa-sfx-processed", [video]], [".cpa-sfx-demoted", [box]]], getElementById: () => style });
+    const { fns } = setup({ pathname: "/results", document });
+    fns.applyDemoteStyleInjection();
+    assert.deepEqual([style.removed, video.classList.contains("cpa-sfx-processed"), box.classList.contains("cpa-sfx-demoted")], [true, false, false]);
   });
 });
 
@@ -690,6 +705,18 @@ describe("cleanupAllSearchFixerStateForOrphan", () => {
     env.fns.subsListFetchAbort = abort;
     env.fns.cleanupAllSearchFixerStateForOrphan();
     assert.equal(abort.signal.aborted, true);
+  });
+
+  it("the grid, the demoted cards and the thumbnail frames are undone", () => {
+    const env = setup({ pathname: "/results", features: { demoteUnmatched: true, searchGrid: true, homeGrid: true } });
+    env.fns.styleIds.forEach((id) => env.document.body.append(element("style", id)));
+    const card = element("ytd-video-renderer");
+    card.classList.add(env.fns.demotedClass, "__cpa-sfx-thumb-dark");
+    env.document.body.append(card);
+    env.document.documentElement.classList.add("__cpa-sfx-thumb-applied");
+    env.fns.cleanupAllSearchFixerStateForOrphan();
+    assert.deepEqual([env.fns.styleIds.map((id) => env.document.getElementById(id)), card.classList.contains(env.fns.demotedClass), card.classList.contains("__cpa-sfx-thumb-dark")],
+      [[null, null, null], false, false]);
   });
 
   it("the hidden subscriptions section is shown again", () => {

@@ -21,6 +21,9 @@ const setup = (flags, { pathname = "/", document } = {}) => {
   return env;
 };
 
+/** 隠れたページの中にある要素の closest。 */
+const inHiddenPage = (selector) => (selector.includes("ytd-browse") ? fakeNode({ attrs: { hidden: "" } }) : null);
+
 /** yt-lockup-view-model の偽物。判定に使う部品を spec で指定する。 */
 const lockup = ({ shorts, watched, channel, title, h3, badges = [], mixLink, playlistLink, parent = null } = {}) => {
   const link = (href, text = "") => fakeNode({ attrs: { href }, text });
@@ -69,6 +72,13 @@ describe("purgeFeedDistractions", () => {
       gone.isConnected = false;
       purge(["shortsBtn"], [gone]);
       assert.equal(gone.removed, false);
+    });
+
+    it("SPA 遷移で隠れたまま残る別ページのカードは除去しない", () => {
+      const hidden = lockup({ shorts: true });
+      hidden.closest = inHiddenPage;
+      purge(["shortsBtn"], [hidden]);
+      assert.equal(hidden.removed, false);
     });
 
     it("親の ytd-rich-item-renderer があれば、親ごと除去する", () => {
@@ -353,6 +363,13 @@ describe("purgeFeedDistractions", () => {
       assert.equal(topics.removed, false);
     });
 
+    it("隠れたページのセクションは触らない", () => {
+      const topics = section({ text: "その他のトピック", hasChips: true });
+      topics.closest = inHiddenPage;
+      purgeSections([topics], { chipsSections: [topics] });
+      assert.equal(topics.removed, false);
+    });
+
     it("切り離し済みの見出し一致セクションは触らない", () => {
       const news = section({ title: "ニュース速報" });
       news.isConnected = false;
@@ -388,6 +405,12 @@ describe("removeDistractions", () => {
       const el = fakeNode();
       removeBy(ALL_TAG_FLAGS, [[(selector) => selector.startsWith(":is("), [el]]]);
       assert.equal(el.removed, true);
+    });
+
+    it("隠れたページの要素は除去しない", () => {
+      const hidden = Object.assign(fakeNode(), { closest: inHiddenPage });
+      removeBy(ALL_TAG_FLAGS, [[(selector) => selector.startsWith(":is("), [hidden]]]);
+      assert.equal(hidden.removed, false);
     });
 
     it("切り離し済みの要素は除去しない", () => {

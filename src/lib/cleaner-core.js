@@ -214,5 +214,31 @@
     } catch {}
   }
 
-  globalThis.CleanerCore = Object.freeze({ subscribe, subscribeBoolean, subscribeStored });
+  /**
+   * 拡張機能の更新・削除で失効した content script の表示変更を、利用者がページへ戻ったときに撤去する。
+   * chrome のイベントは失効後に届かず、manifest の CSS は残るため、クラスを外すきっかけを DOM の変化だけに頼らない。
+   * 返した関数へ true を渡した間だけ監視する（機能を使っていないページには何も足さない）。
+   * @param {() => void} cleanup chrome API に依存しない撤去処理。失効を見つけたときに 1 回だけ呼ぶ。
+   * @returns {(applied: boolean) => void}
+   */
+  function watchInvalidation(cleanup) {
+    const events = [[document, "visibilitychange"], [window, "focus"], [window, "pageshow"]];
+    let watching = false;
+    const onResume = () => {
+      try { if (chrome.runtime?.id) return; } catch { /* 失効として扱う */ }
+      sync(false);
+      cleanup();
+    };
+    const sync = (applied) => {
+      if (applied === watching) return;
+      watching = applied;
+      for (const [target, type] of events) {
+        if (applied) target.addEventListener(type, onResume);
+        else target.removeEventListener(type, onResume);
+      }
+    };
+    return sync;
+  }
+
+  globalThis.CleanerCore = Object.freeze({ subscribe, subscribeBoolean, subscribeStored, watchInvalidation });
 })();

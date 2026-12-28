@@ -395,7 +395,17 @@
   function videoBox(video) {
     const rect = video.getBoundingClientRect();
     const parent = video.offsetParent;
-    if (!parent || !(video.hasAttribute("data-cpa-game-crop") || window.__cpaVideoRotate?.angle(video))) return rect;
+    const cropped = video.hasAttribute("data-cpa-game-crop");
+    const rotated = Boolean(window.__cpaVideoRotate?.angle(video));
+    if (!cropped && !rotated) return rect;
+    if (!parent) {
+      // position: fixed（全画面を含む）の動画は offsetParent が無い。回転は中心が動かないので、見かけの矩形の中心から求める。
+      const { offsetWidth: width, offsetHeight: height } = video;
+      if (cropped || !width || !height || getComputedStyle(video).position !== "fixed") return rect;
+      const left = rect.left + (rect.width - width) / 2;
+      const top = rect.top + (rect.height - height) / 2;
+      return { left, top, width, height, right: left + width, bottom: top + height };
+    }
     const root = parent === document.body && getComputedStyle(parent).position === "static";
     const base = root ? { left: -window.scrollX, top: -window.scrollY } : parent.getBoundingClientRect();
     const left = base.left + (root ? 0 : parent.clientLeft - parent.scrollLeft) + video.offsetLeft;

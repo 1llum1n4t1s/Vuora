@@ -174,7 +174,7 @@ describe("VOLUME_BOOSTER_SET_GAIN", () => {
       const result = await setGain(h, BOOST);
       assert.deepStrictEqual(result.responses, [{ ok: false, error: "offscreen-unavailable" }]);
       assert.deepStrictEqual(streamRequests(h), []);
-      assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] createDocument failed: denied"]);
+      assert.deepStrictEqual(h.warnings, ["[Vuora] createDocument failed: denied"]);
     });
 
     it("an offscreen document that already exists is not an error", async () => {
@@ -269,7 +269,7 @@ describe("VOLUME_BOOSTER_SET_GAIN", () => {
       const result = await setGain(h, BOOST);
       assert.deepStrictEqual(result.responses, [{ ok: true, gain: 150 }]);
       assert.deepStrictEqual(streamRequests(h), [{ targetTabId: 7 }]);
-      assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] existing-path sendMessage failed, falling through: restarting"]);
+      assert.deepStrictEqual(h.warnings, ["[Vuora] existing-path sendMessage failed, falling through: restarting"]);
     });
 
     it("a gain query that fails is treated as no stream", async () => {
@@ -706,7 +706,7 @@ describe("ensureOffscreenDocument", () => {
     const h = await loadBackground({ getContexts: () => { throw new Error("busy"); } });
     assert.equal(await ensure(h), true);
     assert.equal(h.calls.createDocument, 1);
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] getContexts failed: busy"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] getContexts failed: busy"]);
   });
 
   it("a context list that fails once the document is known to be open does not create another", async () => {

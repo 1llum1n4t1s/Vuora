@@ -10,7 +10,7 @@ const { createEnv, ID } = require("./_image-downloader-env.js");
 const U1 = "https://p16-sign.tiktokcdn.com/1.jpg";
 const U2 = "https://p16-sign.tiktokcdn.com/2.jpg";
 const U3 = "https://p16-sign.tiktokcdn.com/3.jpg";
-const WARN_PREFIX = "[WebViewingAssist] image download failed:";
+const WARN_PREFIX = "[Vuora] image download failed:";
 const X_SRC = "https://pbs.twimg.com/media/ABC?format=jpg&name=small";
 const X_JPG = "https://pbs.twimg.com/media/ABC?format=jpg&name=orig";
 const X_PNG = "https://pbs.twimg.com/media/ABC?format=png&name=orig";

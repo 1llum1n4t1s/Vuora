@@ -125,9 +125,10 @@
     );
   }
 
-  /** ページ内で最初のメイン `<video>`（ytd-player 内）を返す。なければ null。 */
+  /** 視聴ページのメイン `<video>` を返す。なければ null。SPA 遷移で残った別ページの動画（チャンネルの紹介動画など）は使わない。 */
   function findPlayerVideo() {
-    const v = document.querySelector("ytd-player video, #movie_player video, video.html5-main-video, video");
+    const v = document.querySelector("#movie_player video") ??
+      Array.from(document.querySelectorAll("ytd-player video, video")).find((el) => !SearchFixer.isInHiddenPage(el));
     return v instanceof HTMLVideoElement ? v : null;
   }
 

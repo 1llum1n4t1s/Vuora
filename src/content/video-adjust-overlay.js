@@ -217,8 +217,13 @@
 
   function onFullscreenChange() {
     if (!host) return;
+    const parent = host.parentNode;
     mountHost();
     placeChip();
+    // 付け替えた要素には pointerleave が届かないことがあるので、「チップの上」の状態を残さず、消すタイマーを張り直す。
+    if (host.parentNode === parent || !chipVideo) return;
+    hovering = false;
+    scheduleHide();
   }
 
   // ---------- 有効化 / 無効化 ----------

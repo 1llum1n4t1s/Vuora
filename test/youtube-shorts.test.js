@@ -314,6 +314,7 @@ describe("削除の対象", () => {
   describe("チップ", () => {
     for (const [label, text, removed] of [
       ["ラベルが Shorts", "Shorts", true],
+      ["日本語 UI のラベル", "ショート", true],
       ["前後に空白があっても Shorts", "  Shorts \n", true],
       ["別のラベル", "すべて", false],
       ["大文字小文字が違う", "shorts", false],
@@ -478,6 +479,14 @@ describe("スキャンの予約", () => {
     h.navigateFinish();
     assert.deepEqual([h.observers[0].disconnected, added.removed], [true, false]);
   });
+
+  it("拡張 context が失効したら、隠すためのクラスもすべて外す", () => {
+    const h = createHarness();
+    h.set(true, { ...SHELF_ON, ...CHIP_ON, ...SIDEBAR_ON, ...REDIRECT_ON });
+    h.chrome.runtime.id = undefined;
+    h.mutate();
+    assert.deepEqual([...h.classes], []);
+  });
 });
 
 describe("/shorts/ URL のリダイレクト", () => {
@@ -548,7 +557,7 @@ describe("/shorts/ URL のリダイレクト", () => {
     h.chrome.runtime.id = undefined;
     h.location.pathname = "/shorts/abcdef";
     h.firePoll();
-    assert.deepEqual([h.intervals.size, h.replaced], [0, []]);
+    assert.deepEqual([h.intervals.size, h.replaced, [...h.classes]], [0, [], []]);
   });
 
   it("置き換えが例外でも握りつぶして次の周期に任せる", () => {

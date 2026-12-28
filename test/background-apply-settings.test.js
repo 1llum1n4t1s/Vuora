@@ -68,14 +68,14 @@ describe("APPLY_SETTINGS", () => {
     const result = await h.send(apply({ loupeEnabled: true }, "gen-1"), senders.popup());
     assert.deepStrictEqual(result, { returned: true, responses: [{ ok: false, error: "stale-settings" }] });
     assert.deepStrictEqual(h.writes, []);
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] handleApplySettings failed: stale-settings"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] handleApplySettings failed: stale-settings"]);
   });
 
   it("a storage write that fails", async () => {
     const h = await loadBackground({ failSet: () => new Error("quota exceeded") });
     const result = await h.send(apply({ loupeEnabled: true }), senders.popup());
     assert.deepStrictEqual(result, { returned: true, responses: [{ ok: false, error: "quota exceeded" }] });
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] handleApplySettings failed: quota exceeded"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] handleApplySettings failed: quota exceeded"]);
   });
 
   describe("notification of the active tab", () => {

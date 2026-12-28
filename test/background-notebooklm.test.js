@@ -166,19 +166,19 @@ describe("NOTEBOOK_LM_LIST", () => {
   it("a token page that cannot be fetched", async () => {
     const h = await loadBackground({ fetch: notebookLmServer({ home: new Error("offline") }) });
     assert.deepStrictEqual(await list(h), failed("network-failed"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: token fetch failed offline"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: token fetch failed offline"]);
   });
 
   it("a token page that redirects to the login", async () => {
     const h = await loadBackground({ fetch: notebookLmServer({ home: notOk }) });
     assert.deepStrictEqual(await list(h), failed("not-authorized"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: token fetch not ok: status=0 type=opaqueredirect"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: token fetch not ok: status=0 type=opaqueredirect"]);
   });
 
   it("a token page without the tokens", async () => {
     const h = await loadBackground({ fetch: notebookLmServer({ home: fakeResponse("<html></html>") }) });
     assert.deepStrictEqual(await list(h), failed("protocol-changed"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: token extraction failed (cfb2h=false SNlM0e=false) — NotebookLM 側の仕様変更の可能性"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: token extraction failed (cfb2h=false SNlM0e=false) — NotebookLM 側の仕様変更の可能性"]);
   });
 
   it("a token page missing only the XSRF token", async () => {
@@ -200,7 +200,7 @@ describe("NOTEBOOK_LM_LIST", () => {
   it("a list rpc that answers with an error status", async () => {
     const h = await loadBackground({ fetch: notebookLmServer({ [N.RPC_LIST_NOTEBOOKS]: fakeResponse("", { ok: false, status: 500 }) }) });
     assert.deepStrictEqual(await list(h), failed("rpc-failed"));
-    assert.deepStrictEqual(h.warnings, [`[WebViewingAssist] NotebookLM: rpc ${N.RPC_LIST_NOTEBOOKS} not ok: status=500 type=basic`]);
+    assert.deepStrictEqual(h.warnings, [`[Vuora] NotebookLM: rpc ${N.RPC_LIST_NOTEBOOKS} not ok: status=500 type=basic`]);
   });
 
   it("a list rpc whose payload cannot be parsed", async () => {
@@ -338,7 +338,7 @@ describe("NOTEBOOK_LM_SEND", () => {
       const h = await loadBackground({ ...server(), tabs: { create: async () => { throw new Error("no window"); } } });
       const result = await sendTo(h, { urls: [VIDEO_A], notebookId: NOTEBOOK_ID });
       assert.deepStrictEqual(result, answered({ ok: true, url: NEW_NOTEBOOK_URL, opened: false, added: 1, skipped: 0 }));
-      assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: 送信先タブを開けませんでした（content script のリンクに退避） no window"]);
+      assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: 送信先タブを開けませんでした（content script のリンクに退避） no window"]);
     });
   });
 
@@ -397,7 +397,7 @@ describe("NOTEBOOK_LM_SEND", () => {
       const h = await loadBackground(server({ [N.RPC_ADD_SOURCES]: fakeResponse("garbage") }));
       const result = await sendTo(h, { urls: [VIDEO_A] });
       assert.deepStrictEqual(result, failed("add-failed", { notebookId: NOTEBOOK_ID, createdHere: true, url: NEW_NOTEBOOK_URL }));
-      assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: add: 200 応答だが payload を解釈できません — 仕様変更の可能性"]);
+      assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: add: 200 応答だが payload を解釈できません — 仕様変更の可能性"]);
     });
   });
 });
@@ -453,7 +453,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
   it("a default account probe that cannot be fetched", async () => {
     const h = await loadBackground({ fetch: accountPages(TWO, { 0: new Error("offline") }) });
     assert.deepStrictEqual(await accounts(h), failed("protocol-changed"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: account probe 0 fetch failed offline"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: account probe 0 fetch failed offline"]);
   });
 
   it("a page without a stream and without an email", async () => {
@@ -472,7 +472,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
   it("a stream that ends without an email", async () => {
     const h = await loadBackground({ fetch: accountPages(TWO, { 0: fakeResponse("", { chunks: ["<html>", "</html>"] }) }) });
     assert.deepStrictEqual(await accounts(h), failed("protocol-changed"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: account probe 0: メールアドレスを取得できません — 仕様変更の可能性"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: account probe 0: メールアドレスを取得できません — 仕様変更の可能性"]);
   });
 
   it("an email split across two chunks", async () => {
@@ -505,7 +505,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
     const broken = { ok: true, status: 200, type: "basic", body: { getReader: () => ({ read: async () => { throw new Error("reset"); } }) } };
     const h = await loadBackground({ fetch: accountPages(TWO, { 0: broken }) });
     assert.deepStrictEqual(await accounts(h), failed("protocol-changed"));
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] NotebookLM: account probe 0 read failed reset"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: account probe 0 read failed reset"]);
     assert.equal(h.calls.fetch[0].signal.signals[0].aborted, true);
   });
 

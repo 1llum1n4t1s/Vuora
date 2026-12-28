@@ -89,3 +89,27 @@ describe("hitTest", () => {
     assert.equal(Core.hitTest(rect, 50, 50), null);
   });
 });
+
+describe("videoBox（offsetParent が無い動画）", () => {
+  // 1280x720 の動画を 90 度回すと、見かけの矩形は中心を保ったまま 720x1280 になる。
+  const seen = { left: 280, top: -280, width: 720, height: 1280, right: 1000, bottom: 1000 };
+  const video = ({ position = "fixed", width = 1280 } = {}) => ({
+    offsetParent: null, offsetWidth: width, offsetHeight: 720, position, hasAttribute: () => false, getBoundingClientRect: () => seen,
+  });
+  const box = (target, angle) => {
+    context.window = { __cpaVideoRotate: { angle: () => angle } };
+    context.getComputedStyle = (el) => ({ position: el.position });
+    return plain(Core.videoBox(target));
+  };
+
+  it("回転した position: fixed の動画は、回転前の枠を返す", () => {
+    assert.deepStrictEqual(box(video(), 90), { left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 });
+  });
+  for (const [title, target, angle] of [
+    ["回転していなければ", video(), 0],
+    ["position: fixed でなければ", video({ position: "static" }), 90],
+    ["大きさが 0 なら", video({ width: 0 }), 90],
+  ]) {
+    it(`${title}見かけの矩形のまま返す`, () => assert.deepStrictEqual(box(target, angle), seen));
+  }
+});

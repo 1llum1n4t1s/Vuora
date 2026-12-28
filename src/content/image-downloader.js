@@ -633,7 +633,7 @@
       outcome = "done";
     } catch (err) {
       if (err && err.name === "AbortError") return;
-      console.warn("[WebViewingAssist] image download failed:", err);
+      console.warn("[Vuora] image download failed:", err);
       outcome = "failed";
     } finally {
       btn.classList.remove(ImageDownloader.BUSY_CLASS);

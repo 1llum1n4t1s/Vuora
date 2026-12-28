@@ -25,7 +25,7 @@ describe("createAudioState", () => {
     assert.deepStrictEqual(result, { ok: true, gain: 100 });
     assert.deepStrictEqual(h.constraints[1], { audio: { chromeMediaSourceId: STREAM_ID }, video: false });
     assert.deepStrictEqual(h.warnings, [
-      "[WebViewingAssist] getUserMedia mandatory failed, falling back to flat: getUserMedia 1 failed",
+      "[Vuora] getUserMedia mandatory failed, falling back to flat: getUserMedia 1 failed",
     ]);
   });
 
@@ -57,7 +57,7 @@ describe("createAudioState", () => {
     const h = loadOffscreen({ suspended: true, resumeFails: true });
     const result = await h.setGain();
     assert.deepStrictEqual(result, { ok: true, gain: 100 });
-    assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] AudioContext.resume() failed: resume failed"]);
+    assert.deepStrictEqual(h.warnings, ["[Vuora] AudioContext.resume() failed: resume failed"]);
     assert.equal(h.activeCount(), 1);
   });
 

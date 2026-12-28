@@ -101,7 +101,7 @@ describe("onInstalled", () => {
       assert.equal(h.data[K.LOUPE_ENABLED], false);
       assert.equal(h.data[K.INSTALL_SENTINEL], 1);
       assert.deepStrictEqual(h.warnings, [
-        "[WebViewingAssist] onInstalled YouTube migration failed: storage read failed",
+        "[Vuora] onInstalled YouTube migration failed: storage read failed",
       ]);
     });
 
@@ -115,7 +115,7 @@ describe("onInstalled", () => {
       assert.equal(K.SEARCH_FIXER_FEATURES in h.data, false);
       assert.equal(h.data[K.INSTALL_SENTINEL], 1);
       assert.deepStrictEqual(h.warnings, [
-        "[WebViewingAssist] onInstalled YouTube migration failed: quota exceeded",
+        "[Vuora] onInstalled YouTube migration failed: quota exceeded",
       ]);
     });
   });
@@ -228,7 +228,7 @@ describe("onInstalled", () => {
       await install(h);
       assert.equal(h.data[K.INSTALL_SENTINEL], 1);
       assert.equal(K.LOUPE_ENABLED in h.data, false);
-      assert.deepStrictEqual(h.warnings, ["[WebViewingAssist] onInstalled defaults write failed: defaults write failed"]);
+      assert.deepStrictEqual(h.warnings, ["[Vuora] onInstalled defaults write failed: defaults write failed"]);
     });
 
     it("a failed sentinel write does not reject the event", async () => {

@@ -61,6 +61,9 @@
   // master が false ならすべて false 扱い。
   const f = (key) => active && features[key] === true;
 
+  /** 失効した後に残るクラスと監視を、ページへ戻ったときに撤去する。 */
+  const syncInvalidationWatch = CleanerCore.watchInvalidation(() => onSettingsChanged());
+
   // ---------- 状態購読 ----------
   // 設定購読 3 経路 (初期 get / onMessage / onChanged 部分更新) は CleanerCore に集約。
   CleanerCore.subscribe({
@@ -80,6 +83,7 @@
     applyBodyClasses();
     syncTabWatcher();
     syncReplyWatcher();
+    syncInvalidationWatch(active && Object.values(features).some((on) => on === true));
   }
 
   /** 各機能フラグに応じて `<html>` にクラスを付け外し。 */
@@ -163,7 +167,7 @@
    */
   function switchToFollowingTab() {
     if (!chrome.runtime?.id) {
-      detachTabWatcher();
+      onSettingsChanged();
       return;
     }
     if (!f("followingTabDefault")) return;
@@ -297,9 +301,7 @@
   /** 投稿ページ本体と画像の拡大表示は別々の一覧を持つので、一覧ごとに判定する。 */
   function scanReplies() {
     if (!chrome.runtime?.id) {
-      active = false;
-      applyBodyClasses();
-      detachReplyWatcher();
+      onSettingsChanged();
       return;
     }
     if (!f("hideReplies")) return;

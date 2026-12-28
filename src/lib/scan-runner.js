@@ -105,12 +105,16 @@
       if (contextInvalidated) {
         stopObserver();
         active = false;
+        syncInvalidationWatch(false);
         if (cleanup) {
           try { cleanup(); } catch {}
         }
       }
       return contextInvalidated;
     }
+
+    /** DOM が変わらないページでも失効後の表示を残さないよう、ページへ戻ったときにも確かめる。 */
+    const syncInvalidationWatch = globalThis.CleanerCore?.watchInvalidation(checkContextInvalidated) ?? (() => {});
 
     function startObserver() {
       if (observer) return;
@@ -178,12 +182,14 @@
         if (active) return;
         if (checkContextInvalidated()) return;
         active = true;
+        syncInvalidationWatch(true);
         startObserver();
         scheduleRender();
       },
       stop() {
         if (!active) return;
         active = false;
+        syncInvalidationWatch(false);
         stopObserver();
         if (cleanup) {
           try { cleanup(); } catch {}

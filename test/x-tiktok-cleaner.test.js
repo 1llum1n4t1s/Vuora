@@ -38,6 +38,8 @@ const createEnv = ({ file, guardKey, pathname = "/home", topFrame = true, guard 
   const chrome = { runtime: { id: "extension-id" } };
   const location = { pathname };
   const subscriptions = [];
+  /** 失効の監視（本物の動きは cleaner-core.test.js が見る）。 */
+  const watch = { on: false, cleanup: null };
   const frames = new Map();
   const timeouts = new Map();
   const observers = [];
@@ -49,7 +51,10 @@ const createEnv = ({ file, guardKey, pathname = "/home", topFrame = true, guard 
   }
   const globals = {
     window, document, chrome, location,
-    CleanerCore: { subscribe: (config) => subscriptions.push(config) },
+    CleanerCore: {
+      subscribe: (config) => subscriptions.push(config),
+      watchInvalidation: (cleanup) => { watch.cleanup = cleanup; return (applied) => { watch.on = applied; }; },
+    },
     StorageKeys: G.StorageKeys,
     Actions: G.Actions,
     XCleaner: G.XCleaner,
@@ -64,7 +69,7 @@ const createEnv = ({ file, guardKey, pathname = "/home", topFrame = true, guard 
   loadContentScript(file, globals);
   const root = document.documentElement;
   return {
-    root, chrome, location, subscriptions, observers, windowListeners, document, window,
+    root, chrome, location, subscriptions, watch, observers, windowListeners, document, window,
     update: (patch) => subscriptions[0].onUpdate(patch),
     classes: () => root.classList.toArray(),
     runFrames: () => { const run = [...frames.values()]; frames.clear(); run.forEach((callback) => callback()); },
@@ -142,6 +147,28 @@ describe("x-cleaner.js", () => {
       h.chrome.runtime.id = undefined;
       h.update({ features: G.XCleaner.mergeFeatures({ hideTrends: true }) });
       assert.deepStrictEqual(h.classes(), []);
+    });
+
+    it("失効を監視するのは、機能を 1 つ以上使っている間だけ", () => {
+      const h = xEnv();
+      const states = [on(), on("hideTrends"), { active: false }].map((patch) => { h.update(patch); return h.watch.on; });
+      assert.deepStrictEqual(states, [false, true, false]);
+    });
+
+    it("ページへ戻って失効が分かったら、クラスと監視を撤去する", () => {
+      const h = xEnv();
+      h.update(on("hideTrends", "followingTabDefault"));
+      h.chrome.runtime.id = undefined;
+      h.watch.cleanup();
+      assert.deepStrictEqual([h.classes(), h.observers[0].disconnected], [[], true]);
+    });
+
+    it("タブの走査で失効が分かったときも、クラスを残さない", () => {
+      const h = xEnv();
+      h.update(on("hideTrends", "followingTabDefault"));
+      h.chrome.runtime.id = undefined;
+      h.runFrames();
+      assert.deepStrictEqual([h.classes(), h.observers[0].disconnected], [[], true]);
     });
 
     it("a document without a root element changes nothing", () => {
@@ -523,5 +550,14 @@ describe("tiktok-cleaner.js", () => {
     h.chrome.runtime.id = undefined;
     h.update({ features: G.TikTokCleaner.mergeFeatures({ hideSuggested: true }) });
     assert.deepStrictEqual(h.classes(), []);
+  });
+
+  it("ページへ戻って失効が分かったら、クラスを撤去する", () => {
+    const h = ttEnv();
+    h.update(onTt("hideSuggested"));
+    const watching = h.watch.on;
+    h.chrome.runtime.id = undefined;
+    h.watch.cleanup();
+    assert.deepStrictEqual([watching, h.classes(), h.watch.on], [true, [], false]);
   });
 });

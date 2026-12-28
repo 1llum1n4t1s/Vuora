@@ -392,3 +392,40 @@ describe("bfcache からの復帰", () => {
     assert.deepStrictEqual(env.applied, [{ masterKey: true }, { masterKey: false }]);
   });
 });
+
+describe("CleanerCore.watchInvalidation", () => {
+  const watched = () => {
+    const targets = { document: new EventTarget(), window: new EventTarget() };
+    const chrome = { runtime: { id: "extension-id" } };
+    const context = vm.createContext({ ...targets, chrome });
+    vm.runInContext(SOURCE, context);
+    let cleanups = 0;
+    const sync = context.CleanerCore.watchInvalidation(() => { cleanups++; });
+    const fire = () => {
+      targets.document.dispatchEvent(new Event("visibilitychange"));
+      targets.window.dispatchEvent(new Event("focus"));
+      targets.window.dispatchEvent(new Event("pageshow"));
+    };
+    return { chrome, sync, fire, cleanups: () => cleanups };
+  };
+
+  it("失効した後、ページへ戻ったときに 1 回だけ撤去する", () => {
+    const w = watched();
+    w.sync(true);
+    w.fire();
+    const alive = w.cleanups();
+    w.chrome.runtime.id = undefined;
+    w.fire();
+    w.fire();
+    assert.deepEqual([alive, w.cleanups()], [0, 1]);
+  });
+
+  it("使っていない間は監視しない", () => {
+    const w = watched();
+    w.sync(true);
+    w.sync(false);
+    w.chrome.runtime.id = undefined;
+    w.fire();
+    assert.equal(w.cleanups(), 0);
+  });
+});

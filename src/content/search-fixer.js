@@ -303,6 +303,8 @@
   let subsSpaNavigated = false;
   document.addEventListener("yt-navigate-finish", () => {
     if (currentPageKey() !== subsLoadedUrl) subsSpaNavigated = true;
+    // 遷移の開始から完了までの間に監視が動くと、前の検索語で判定済みの印が付き直すので、完了時にも剥がす。
+    if (active) clearProcessedMarks();
     onSettingsChanged();
   });
   // start ハンドラは「ナビゲーション開始時の cleanup」に専念。SPA で再利用される
@@ -334,7 +336,11 @@
     if (f("hideLiveChat")) {
       document.documentElement.classList.add(LIVE_CHAT_PRE_HIDE_CLASS);
     }
-    if (!active) return;
+    if (active) clearProcessedMarks();
+  }
+
+  /** キーワード判定済みの印を外し、次の走査で判定し直させる。 */
+  function clearProcessedMarks() {
     document
       .querySelectorAll(`.${CLASS_PROCESSED}`)
       .forEach((el) => el.classList.remove(CLASS_PROCESSED));
@@ -874,14 +880,14 @@
       try {
         // `:is(a, b, c)` は modern Chrome (140+) で広くサポート。複合カンマセレクタとほぼ等価。
         document.querySelectorAll(`:is(${tagSelectors.join(",")})`).forEach((el) => {
-          if (el.isConnected) el.remove();
+          if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
         });
       } catch {
         // :is() 失敗時は個別セレクタにフォールバック
         for (const sel of tagSelectors) {
           try {
             document.querySelectorAll(sel).forEach((el) => {
-              if (el.isConnected) el.remove();
+              if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
             });
           } catch {}
         }
@@ -901,7 +907,7 @@
         document
           .querySelectorAll("#primary ytd-item-section-renderer ytd-video-renderer")
           .forEach((renderer) => {
-            if (!renderer.isConnected) return;
+            if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) return;
             // 順番に判定し、最初に該当した条件で remove → 早期 return（重複処理を避ける）
             if (checkShortsBtn && renderer.querySelector("ytd-thumbnail a#thumbnail[href*='/shorts/']")) {
               renderer.remove();
@@ -949,13 +955,13 @@
     // + content-image link を持たないバリアントを全て取りこぼしていた（実機 ChromeMCP で確認:
     // 「N 本の動画」バッジ付き縦型プレイリストが消えない）。feed 側 purgeFeedDistractions と同じ
     // 「全 yt-lockup-view-model を走査し `.ytBadgeShapeHost` と href で判定」方式に統一する。
-    // removeDistractions は冒頭 isResultsPage() ゲート済みなので document 全体走査でも検索結果限定。
+    // SPA 遷移で hidden のまま残る別ページのカードは消さない（戻ったときに欠けたままになるため）。
     if (f("playlist") || f("mix")) {
       const checkPlaylist = f("playlist");
       const checkMix = f("mix");
       try {
         document.querySelectorAll("yt-lockup-view-model").forEach((item) => {
-          if (!item.isConnected) return;
+          if (!item.isConnected || SearchFixer.isInHiddenPage(item)) return;
           let isPlaylist = false;
           let isMix = false;
           // 新旧両バッジクラスを併記（新: .ytBadgeShapeHost / 旧: .yt-badge-shape__text）。
@@ -1100,7 +1106,7 @@
       // 除去自体は storage.onChanged → onSettingsChanged → 本 pass 再実行で行われる
     } catch (err) {
       // popup 側 (removeBlockedChannel の logStorageError) と同様、書き込み失敗の手がかりを console に残す
-      console.warn("[WebViewingAssist] チャンネルブロックリストの保存に失敗:", err);
+      console.warn("[Vuora] チャンネルブロックリストの保存に失敗:", err);
       // 待つ間に機能 OFF・カードの使い回し・拡張の更新があれば、別のチャンネルの隣に出さない。
       if (!chrome.runtime?.id || !btn.isConnected || btn.dataset.cpaChannelKey !== key) return;
       showBlockNote(btn, err?.message === "channel-limit"
@@ -1123,7 +1129,7 @@
       // Phase 2 (write): remove / insert をまとめ、カード単位の layout read/write 交互実行を避ける。
       const decisions = [];
       for (const renderer of renderers) {
-        if (!renderer.isConnected) continue;
+        if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) continue;
         const info = resolveChannelInfo(renderer);
         if (info) decisions.push({ renderer, info, remove: blockedChannelKeys.has(info.key) });
       }
@@ -1289,7 +1295,7 @@
       if (!foreignBudgetExhaustedLogged) {
         foreignBudgetExhaustedLogged = true;
         console.warn(
-          `[WebViewingAssist] 海外チャンネル除外: about 取得の上限 ${SearchFixer.FOREIGN_FETCH_SESSION_MAX} 件に達したため、以降は判定を保留します（未判定のチャンネルは除外されません）`
+          `[Vuora] 海外チャンネル除外: about 取得の上限 ${SearchFixer.FOREIGN_FETCH_SESSION_MAX} 件に達したため、以降は判定を保留します（未判定のチャンネルは除外されません）`
         );
       }
       return;
@@ -1408,7 +1414,7 @@
         "#primary .ytd-two-column-search-results-renderer ytd-channel-renderer"
       );
       for (const renderer of renderers) {
-        if (!renderer.isConnected) continue;
+        if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) continue;
         const link = renderer.querySelector('a[href^="/@"], a[href^="/channel/"]');
         const href = link?.getAttribute("href") ?? null;
         const key = SearchFixer.extractChannelKeyFromHref(href);
@@ -1423,7 +1429,7 @@
       // 区別できなくなる（/rere RC-J）。DOM 変更で壊れた場合の手掛かりを 1 回だけ残す。
       if (!foreignFilterErrorLogged) {
         foreignFilterErrorLogged = true;
-        console.warn("[WebViewingAssist] 海外チャンネル除外の適用に失敗:", err);
+        console.warn("[Vuora] 海外チャンネル除外の適用に失敗:", err);
       }
     }
   }
@@ -1538,7 +1544,7 @@
           "ytd-rich-section-renderer:has(ytd-chips-shelf-with-video-shelf-renderer)"
         );
         for (const section of sections) {
-          if (!section.isConnected) continue;
+          if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
           const text = section.textContent ?? "";
           if (text.includes("その他のトピック") || text.includes("Topics for you")) {
             section.remove();
@@ -1548,7 +1554,7 @@
         // :has() 未対応環境向けフォールバック（minimum_chrome_version 140 では発生しないはずだが防御的）
         const sections = document.querySelectorAll("ytd-rich-section-renderer");
         for (const section of sections) {
-          if (!section.isConnected) continue;
+          if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
           if (!section.querySelector("ytd-chips-shelf-with-video-shelf-renderer")) continue;
           const text = section.textContent ?? "";
           if (text.includes("その他のトピック") || text.includes("Topics for you")) {
@@ -1563,7 +1569,7 @@
       // 動かなかったら実 DOM の表記に追従する）。
       const sections = document.querySelectorAll("ytd-rich-section-renderer");
       for (const section of sections) {
-        if (!section.isConnected) continue;
+        if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
         // 旧実装は section.textContent (サブツリー全体の連結文字列、数百〜数千文字) を毎回計算して
         // includes 検索していたが、見出し要素 (`#title` / `yt-formatted-string`) の限定走査で
         // 十分かつ大幅に軽量 (/rere レビュー C-#13)。YouTube の rich section の見出しは
@@ -1597,7 +1603,7 @@
 
     const lockups = document.querySelectorAll("yt-lockup-view-model");
     for (const lockup of lockups) {
-      if (!lockup.isConnected) continue;
+      if (!lockup.isConnected || SearchFixer.isInHiddenPage(lockup)) continue;
       let shouldRemove = false;
 
       // 1. Shorts 動画リンク（個別 Shorts カード）
@@ -1714,6 +1720,8 @@
       document
         .querySelectorAll(`.${CLASS_DEMOTED}`)
         .forEach((el) => el.classList.remove(CLASS_DEMOTED));
+      // 判定済みの印も外す（残すと、ON に戻したとき表示中の動画がグレーにならない）。
+      clearProcessedMarks();
       return;
     }
     if (existing) return;
@@ -2809,6 +2817,9 @@
       }
     }
     if (subsListFetchInFlight) return subsListFetchInFlight;
+    // どのアカウントのページか分からなければ、応答を照合もキャッシュもできないので取得しない。
+    const accountId = getCurrentYouTubeAccountId();
+    if (!accountId) return null;
     // 直近の失敗から exponential backoff 期間内ならスキップする。社内プロキシ環境で
     // /feed/channels が 401/302 を返し続ける状況で 80ms 毎の永続リトライを防ぐ
     // (/rere B1-S2-4)。Cookie/プロキシ改善後の自然回復を妨げないよう上限 60s。
@@ -2837,6 +2848,12 @@
           return null;
         }
         const html = await res.text();
+        // 別タブでアカウントを切り替えると、応答は表示中のページと別のアカウントの一覧になる。
+        if (SearchFixer.extractYouTubeAccountKey(html) !== accountId) {
+          subsListFetchLastFailedAt = Date.now();
+          subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
+          return null;
+        }
         const doc = new DOMParser().parseFromString(html, "text/html");
         const list = parseSubsListFromDocument(doc);
         if (list.length > 0) {
@@ -3091,11 +3108,9 @@
       // sessionStorage はタブ単位で persist するため、サインアウト → 別アカウントログインの reload を
       // 跨いでも残る。識別子無しで信用すると 24h 古いアカウントの subscriptions を leftnav に
       // 注入する事故が起きる（Codex P2 指摘）。
-      // どちらかの ID 取得に失敗した場合は安全側に倒して cache を信用する（旧挙動互換）。
-      if (data.accountId) {
-        const currentId = getCurrentYouTubeAccountId();
-        if (currentId && currentId !== data.accountId) return null;
-      }
+      // どのアカウントの一覧か確かめられないものも使わない（別アカウントの一覧を出すより、取り直すほうがよい）。
+      const currentId = getCurrentYouTubeAccountId();
+      if (!currentId || currentId !== data.accountId) return null;
       return data.list;
     } catch {
       return null;
@@ -3106,6 +3121,7 @@
     if (!Array.isArray(list) || list.length === 0) return;
     try {
       const accountId = getCurrentYouTubeAccountId();
+      if (!accountId) return;
       sessionStorage.setItem(
         SUBS_CACHE_LIST_KEY,
         JSON.stringify({ list, ts: Date.now(), accountId, sort: guideSort })
@@ -3116,39 +3132,20 @@
   }
 
   /**
-   * 現在ログイン中の YouTube アカウントを識別する文字列を返す。`<script>` タグ内の
-   * `ytcfg.set({...})` 経由で埋め込まれている DELEGATED_SESSION_ID（unique hash）を最優先で、
-   * 見つからなければ SESSION_INDEX（"0" = デフォルトアカウント、"1" "2" ... = 追加アカウント）に
-   * フォールバックする。content script は page world の `window.ytcfg` に直接アクセスできない
-   * ため、SSR で埋め込まれた script tag を正規表現で読み取る方式を採る。
-   *
-   * 取得不能なら null を返す。読み取り側はこのときキャッシュ検証をスキップする (graceful fallback)。
+   * 現在ログイン中の YouTube アカウントを区別する文字列（ハッシュ。ID そのものは含まない）を返す。取れなければ null。
+   * SESSION_INDEX だけでは、ログインし直した別アカウントでも同じ値になるため、DATASYNC_ID を含めて作る。
    */
   function getCurrentYouTubeAccountId() {
     // YouTube のログインセッションは page reload まで変わらない (アカウント切替も
     // navigate で content script が再起動する) ため module スコープにメモ化する。
-    // <script> タグ 20-50 個 × textContent 文字列検索のコスト削減 (/rere C 2-E)。
     if (_cachedYtAccountId !== undefined) return _cachedYtAccountId;
+    let text = "";
     try {
-      for (const s of document.querySelectorAll("script")) {
-        const t = s.textContent || "";
-        if (t.indexOf("DELEGATED_SESSION_ID") === -1 && t.indexOf("SESSION_INDEX") === -1) continue;
-        let m = t.match(/"DELEGATED_SESSION_ID":\s*"([^"]+)"/);
-        if (m) {
-          _cachedYtAccountId = "ds:" + m[1];
-          return _cachedYtAccountId;
-        }
-        m = t.match(/"SESSION_INDEX":\s*"([^"]*)"/);
-        if (m) {
-          _cachedYtAccountId = "si:" + m[1];
-          return _cachedYtAccountId;
-        }
-      }
-    } catch {
-      // 失敗時は null で安全側に倒す
-    }
-    _cachedYtAccountId = null;
-    return null;
+      // ログイン状態と各 ID は別の script に分かれることがあるので、つなげて読む。
+      text = Array.from(document.querySelectorAll("script"), (s) => s.textContent || "").join("\n");
+    } catch { /* 取れないときは null にする */ }
+    _cachedYtAccountId = SearchFixer.extractYouTubeAccountKey(text) || null;
+    return _cachedYtAccountId;
   }
 
   // ----- A2: ショートカットボタン -----
@@ -4480,6 +4477,12 @@
     // グリッド撤去の有無にかかわらずここで止める（停止済みなら no-op）。
     try { stopSubsSortLabelRepair(); } catch {}
     try { applySubscriptionsRelevant(false); } catch {}
+    // 失効後は OFF にする手段が無いので、付けた見た目（列数・グレー化・サムネイル枠）も外す。
+    active = false;
+    try { applyHomeGridStyle(); } catch {}
+    try { applySearchGridStyle(); } catch {}
+    try { applyDemoteStyleInjection(); } catch {}
+    try { clearThumbnailHighlight(); } catch {}
     try { detachResultsObserver(); } catch {}
     try { detachLiveChatObserver(); } catch {}
     try { stopCommentsControl(); } catch {}

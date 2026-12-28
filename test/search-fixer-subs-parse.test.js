@@ -10,6 +10,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, scriptsDocument } = require("./_search-fixer-harness");
 const { createDocument, FakeElement } = require("./_fake-dom");
+const G = require("./_load-actions");
 
 const uc = (n) => "UC" + String(n).padStart(22, "a");
 const CACHE_KEY = "__cpa_subs_list_v4";
@@ -349,21 +350,28 @@ describe("extractCleanText", () => {
   });
 });
 
+/** ログイン中のページに埋め込まれる ytcfg。 */
+const ytcfg = (values = {}) => `ytcfg.set(${JSON.stringify({ LOGGED_IN: true, SESSION_INDEX: "0", DATASYNC_ID: "me||", ...values })});`;
+const ME = G.SearchFixer.extractYouTubeAccountKey(ytcfg());
+
 describe("getCurrentYouTubeAccountId", () => {
-  // Cases: DELEGATED 優先 / SESSION_INDEX（無関係な script は読み飛ばす）/ 値が読めない / メモ化（null も）/ querySelectorAll の例外
-  it("DELEGATED_SESSION_ID を SESSION_INDEX より優先して ds: で返す", () => {
-    const document = scriptsDocument('ytcfg.set({"SESSION_INDEX": "1", "DELEGATED_SESSION_ID": "abc123"})');
-    assert.equal(load({ document }).fns.getCurrentYouTubeAccountId(), "ds:abc123");
+  // Cases: 設定が別々の script に分かれる / SESSION_INDEX が同じ別アカウント / ログインしていない / メモ化（null も）/ querySelectorAll の例外
+  const idOf = (...texts) => load({ document: scriptsDocument(...texts) }).fns.getCurrentYouTubeAccountId();
+
+  it("別々の script に分かれた設定からも、同じアカウントの値を作る", () => {
+    assert.equal(idOf("var other = 1;", 'ytcfg.set({"LOGGED_IN":true,"SESSION_INDEX":"0"});', 'ytcfg.set({"DATASYNC_ID":"me||"});'), ME);
   });
 
-  it("DELEGATED が無ければ SESSION_INDEX を si: で返し、無関係な script は読み飛ばす", () => {
-    const document = scriptsDocument("var other = 1;", 'ytcfg.set({"SESSION_INDEX":"2"})');
-    assert.equal(load({ document }).fns.getCurrentYouTubeAccountId(), "si:2");
+  it("SESSION_INDEX が同じでも、DATASYNC_ID が違えば別のアカウントとする", () => {
+    assert.notEqual(idOf(ytcfg({ DATASYNC_ID: "other||" })), ME);
   });
 
-  it("キーの値が読めない script だけなら null", () => {
-    const document = scriptsDocument('"SESSION_INDEX": 5', "other");
-    assert.equal(load({ document }).fns.getCurrentYouTubeAccountId(), null);
+  it("ID そのものを含まない", () => {
+    assert.equal(idOf(ytcfg({ DATASYNC_ID: "123456789||" })).includes("123456789"), false);
+  });
+
+  it("ログインしていなければ null", () => {
+    assert.equal(idOf(ytcfg({ LOGGED_IN: false })), null);
   });
 
   it("初回が null でも結果をメモ化し、後から script が増えても変えない", () => {
@@ -371,17 +379,17 @@ describe("getCurrentYouTubeAccountId", () => {
     const document = { querySelectorAll: () => texts.map((textContent) => ({ textContent })) };
     const { getCurrentYouTubeAccountId } = load({ document }).fns;
     getCurrentYouTubeAccountId();
-    texts.push('"DELEGATED_SESSION_ID":"late"');
+    texts.push(ytcfg());
     assert.equal(getCurrentYouTubeAccountId(), null);
   });
 
   it("初回に取れた結果も、2 回目以降は同じ値を返す", () => {
-    const texts = ['"DELEGATED_SESSION_ID":"first"'];
+    const texts = [ytcfg()];
     const document = { querySelectorAll: () => texts.map((textContent) => ({ textContent })) };
     const { getCurrentYouTubeAccountId } = load({ document }).fns;
     getCurrentYouTubeAccountId();
-    texts[0] = '"DELEGATED_SESSION_ID":"second"';
-    assert.equal(getCurrentYouTubeAccountId(), "ds:first");
+    texts[0] = ytcfg({ DATASYNC_ID: "other||" });
+    assert.equal(getCurrentYouTubeAccountId(), ME);
   });
 
   it("querySelectorAll が失敗しても null を返す", () => {
@@ -393,16 +401,16 @@ describe("getCurrentYouTubeAccountId", () => {
 describe("readSubsListCache", () => {
   // Cases: 有効 / なし / 壊れた JSON / list が配列でない / JSON null / sort が空 / sort 不一致 / 24 時間の内側すれすれ・ちょうど・外側すれすれ / ts なし /
   //        アカウント不一致・現在の ID が取れない・キャッシュに ID なし / sessionStorage の例外
-  const withCache = (data, document = scriptsDocument('"DELEGATED_SESSION_ID":"me"')) => {
+  const withCache = (data, document = scriptsDocument(ytcfg())) => {
     const env = load({ document });
     env.store.set(CACHE_KEY, typeof data === "string" ? data : JSON.stringify(data));
     return env;
   };
   const list = [{ handle: "@a", name: "A" }];
-  const stored = { list, sort: "alpha", ts: NOW };
+  const stored = { list, sort: "alpha", ts: NOW, accountId: ME };
 
   it("同じ sort・同じアカウントの新しいキャッシュは一覧を返す", () => {
-    assert.deepEqual(withCache({ ...stored, ts: NOW - 1000, accountId: "ds:me" }).fns.readSubsListCache("alpha"), list);
+    assert.deepEqual(withCache({ ...stored, ts: NOW - 1000 }).fns.readSubsListCache("alpha"), list);
   });
 
   it("キャッシュが無ければ null", () => {
@@ -442,19 +450,19 @@ describe("readSubsListCache", () => {
   });
 
   it("ts が無いキャッシュは期限切れ扱いで null", () => {
-    assert.equal(withCache({ list, sort: "alpha" }).fns.readSubsListCache("alpha"), null);
+    assert.equal(withCache({ list, sort: "alpha", accountId: ME }).fns.readSubsListCache("alpha"), null);
   });
 
   it("アカウントが食い違えば null", () => {
-    assert.equal(withCache({ ...stored, accountId: "ds:someone-else" }).fns.readSubsListCache("alpha"), null);
+    assert.equal(withCache({ ...stored, accountId: "someone-else" }).fns.readSubsListCache("alpha"), null);
   });
 
-  it("現在のアカウント ID が取れなければ、キャッシュを信用する", () => {
-    assert.deepEqual(withCache({ ...stored, accountId: "ds:me" }, scriptsDocument("nothing")).fns.readSubsListCache("alpha"), list);
+  it("現在のアカウントが分からなければ null", () => {
+    assert.equal(withCache(stored, scriptsDocument("nothing")).fns.readSubsListCache("alpha"), null);
   });
 
-  it("キャッシュにアカウント ID が無ければ、照合しない", () => {
-    assert.deepEqual(withCache(stored).fns.readSubsListCache("alpha"), list);
+  it("どのアカウントのものか分からないキャッシュは null", () => {
+    assert.equal(withCache({ ...stored, accountId: null }).fns.readSubsListCache("alpha"), null);
   });
 
   it("sessionStorage が例外を投げても null", () => {

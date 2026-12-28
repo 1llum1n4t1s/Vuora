@@ -68,10 +68,8 @@
           if (a.href) anchors.push(a);
         });
     }
-    if (anchors.length === 0) return null;
-    const subs = anchors.filter((a) => AmazonRankingJump.isSubcategoryHref(a.href));
-    const pool = subs.length > 0 ? subs : anchors;
-    return pool[pool.length - 1] ?? null;
+    const href = AmazonRankingJump.selectTargetHref(anchors.map((a) => a.href));
+    return anchors.findLast((a) => a.href === href) ?? null;
   }
 
   function scanAndRender() {

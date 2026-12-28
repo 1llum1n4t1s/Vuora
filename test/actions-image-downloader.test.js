@@ -116,6 +116,8 @@ describe("ImageDownloader.isAllowedFetchUrl", () => {
   describe("tiktok", () => {
     it("許可: p16-sign-sg.tiktokcdn.com", () => { assert.equal(allow("tiktok", "https://p16-sign-sg.tiktokcdn.com/foo.jpg"), true); });
     it("許可: p19-pu-sign-useast.tiktokcdn-us.com", () => { assert.equal(allow("tiktok", "https://p19-pu-sign-useast.tiktokcdn-us.com/foo.jpg"), true); });
+    it("許可: p16-sign-va.tiktokcdn-eu.com（EU）", () => { assert.equal(allow("tiktok", "https://p16-sign-va.tiktokcdn-eu.com/foo.jpg"), true); });
+    it("拒否: 任意サブドメイン（tracking, eu）", () => { assert.equal(allow("tiktok", "https://tracking.tiktokcdn-eu.com/foo.jpg"), false); });
     it("許可: p-sign.tiktokcdn.com（番号なし）", () => { assert.equal(allow("tiktok", "https://p-sign.tiktokcdn.com/foo.jpg"), true); });
     it("許可: p77.tiktokcdn.com（p<数字> だけ）", () => { assert.equal(allow("tiktok", "https://p77.tiktokcdn.com/foo.jpg"), true); });
 
