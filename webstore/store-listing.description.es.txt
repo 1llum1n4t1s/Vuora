@@ -12,7 +12,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   La calidad, la velocidad, el volumen, los indicadores del directo, la ampliación de la pantalla de juego y la hora de emisión aparecen como pequeños chips en una sola fila justo encima de la barra de controles, por lo que casi no tapan el video. El resto de los ajustes se abre desde el botón de engranaje y se puede cambiar durante la reproducción. Para cambiar la calidad, la velocidad y el volumen puede asignar teclas en los ajustes de atajos de extensiones del navegador.
 
 ・🐦 Limpiador de X
-  10 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
+  11 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
   Diseño: oculta el panel derecho (la cronología se amplía en el espacio liberado) / tendencias / usuarios sugeridos / el dock de mensajes de la parte inferior derecha
   Ruido: oculta las publicaciones promocionadas / las invitaciones a Premium / Grok / los recuentos de reacciones (respuestas, reposts, Me gusta, visualizaciones) / las respuestas a los posts
   Cronología: abre la página de inicio en la pestaña «Siguiendo»

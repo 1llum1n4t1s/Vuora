@@ -12,7 +12,7 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   Qualidade, velocidade, volume, indicadores da live, ampliação da tela do jogo e horário da transmissão aparecem como pequenos chips em uma única linha logo acima da barra de controle, cobrindo muito pouco o vídeo. As demais configurações abrem pelo botão de engrenagem e podem ser alteradas durante a reprodução. Para trocar qualidade, velocidade e volume, você pode atribuir teclas nas configurações de atalhos de extensões do navegador.
 
 ・🐦 Limpeza do X (desativada por padrão)
-  10 subfunções que organizam os elementos que distraem no X (antigo Twitter).
+  11 subfunções que organizam os elementos que distraem no X (antigo Twitter).
   Layout: ocultar o painel direito (a linha do tempo se alarga no espaço liberado) / assuntos do momento / sugestões de contas / o dock de mensagens no canto inferior direito
   Ruído: ocultar posts promovidos / convites ao Premium / Grok / contagens de reações (respostas, reposts, curtidas, visualizações) / respostas aos posts
   Linha do tempo: abrir a página inicial na aba «Seguindo»

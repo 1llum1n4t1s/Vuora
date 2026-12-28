@@ -12,7 +12,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   La qualité, la vitesse, le volume, les indicateurs du direct, l’agrandissement de l’écran de jeu et l’heure de diffusion s’affichent sous forme de petites puces alignées sur une ligne juste au-dessus de la barre de commande, et ne couvrent donc presque pas la vidéo. Les autres réglages s’ouvrent depuis le bouton en forme de roue dentée et peuvent être modifiés pendant la lecture. Pour changer la qualité, la vitesse et le volume, vous pouvez attribuer des touches dans les réglages des raccourcis d’extensions du navigateur.
 
 ・🐦 Nettoyeur X
-  10 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
+  11 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
   Mise en page : masquer le volet de droite (la timeline s’élargit dans l’espace libéré) / les tendances / les suggestions de comptes / le dock de messages en bas à droite
   Bruit : masquer les posts sponsorisés / les incitations à Premium / Grok / les compteurs de réactions (réponses, reposts, mentions J’aime, vues) / les réponses aux posts
   Fil : ouvrir l’accueil sur l’onglet « Abonnements »

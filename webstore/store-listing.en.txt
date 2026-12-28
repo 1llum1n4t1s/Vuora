@@ -26,7 +26,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Quality, speed, volume, live stats, game-screen zoom and broadcast time sit in one row of compact chips just above the control bar, so they barely cover the video. Everything else opens from a gear button and can be changed during playback. You can assign keyboard shortcuts for quality, speed and volume in your browser's extension shortcut settings.
 
 · 🐦 X Cleaner (OFF by default)
-  10 sub-features to calm down X (formerly Twitter).
+  11 sub-features to calm down X (formerly Twitter).
   Layout: hide the right pane (the timeline widens into the freed space) / trends / who to follow / the messages dock
   Noise: hide promoted posts / Premium upsells / Grok / engagement counts (replies, reposts, likes, views) / replies to posts
   Timeline: open Home on the "Following" tab

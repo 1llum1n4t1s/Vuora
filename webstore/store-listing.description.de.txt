@@ -12,7 +12,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   Qualität, Geschwindigkeit, Lautstärke, Live-Werte, Spielbild-Zoom und Sendezeit erscheinen als kleine Chips in einer Zeile direkt über der Steuerleiste und verdecken das Video kaum. Alle weiteren Einstellungen öffnen Sie über die Zahnrad-Schaltfläche und können sie während der Wiedergabe ändern. Für das Umschalten von Qualität, Geschwindigkeit und Lautstärke lassen sich in den Tastenkürzel-Einstellungen für Erweiterungen Ihres Browsers Tasten zuweisen.
 
 ・🐦 X-Aufräumer
-  10 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
+  11 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
   Layout: Rechte Spalte ausblenden (die Timeline wird entsprechend breiter) / Trends / Konto-Vorschläge / das Nachrichten-Dock unten rechts
   Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) / Antworten auf Posts ausblenden
   Timeline: Die Startseite auf dem Tab „Folge ich“ öffnen

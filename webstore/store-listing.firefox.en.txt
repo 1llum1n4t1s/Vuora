@@ -24,7 +24,7 @@ Reduce live latency and switch video quality, playback speed, and player volume.
 A "Reverse" button plays playlists saved backwards (Part 10 → Part 1) from the last video forward, including next, previous and autoplay. Drag over the game area of a stream to zoom the player to just that area (saved per channel on your device).
 Blocked words (one per line, regular expressions allowed) hide videos whose title or channel name matches from lists and end screens, skip matching Shorts, and cancel autoplay of a matching next video.
 
-🔹 X Cleaner (10 sub-features)
+🔹 X Cleaner (11 sub-features)
 Hide the right pane (widening the timeline into it) / trends / who to follow / messages dock / promoted posts / Premium upsells / Grok / engagement counts / replies to posts, and open Home on the "Following" tab. Selectors are structural data-testid matches only, so they do not depend on the display language. Enable image download under Extras to save post images in original quality using the button shown on hover. On click only, image downloads send the image path, format, name=orig and IP address to HTTPS pbs.twimg.com/media/. No cookies or referrer are sent, and redirects are rejected.
 
 🔹 Amazon Subscribe & Save totals
