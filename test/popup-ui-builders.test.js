@@ -101,12 +101,19 @@ describe("feature dependency notes", () => {
 });
 
 describe("the NG word editor", () => {
-  const setup = ({ save = async () => {} } = {}) => {
+  const setup = ({ save = async () => {}, session = new Map() } = {}) => {
     const document = createPopupDocument();
     const saved = [];
     const context = loadPopupFunctions(
-      ["_buildNgWordsEditor", "checkNgWords", "refreshNgWordsEditor", "applyStoredNgWords", "saveNgWords", "i18n"],
+      ["_buildNgWordsEditor", "checkNgWords", "refreshNgWordsEditor", "applyStoredNgWords", "saveNgWords", "i18n",
+        "keepNgWordsDraft", "restoreNgWordsDraft"],
       {
+        NG_WORDS_DRAFT_KEY: "draft",
+        sessionStorage: {
+          getItem: (key) => session.get(key) ?? null,
+          setItem: (key, value) => session.set(key, value),
+          removeItem: (key) => session.delete(key),
+        },
         document, StorageKeys: K, SearchFixer: G.SearchFixer, chrome: { i18n: { getMessage } },
         savedNgWords: [], ngWordsBaseText: "", ngWordsRevision: 0, ngWordsSaving: false,
         savePopupStorage: async (data) => { saved.push(copy(data)); await save(); },
@@ -156,6 +163,48 @@ describe("the NG word editor", () => {
     s.type("APEX\nAPEX");
     s.context.applyStoredNgWords(["Splatoon"]);
     assert.deepEqual([s.input.value, s.button.disabled], ["APEX\nAPEX", false]);
+  });
+
+  it("unsaved input survives one reload and stays unsaved", () => {
+    const session = new Map();
+    const before = setup({ session });
+    before.context.applyStoredNgWords(["APEX"]);
+    before.type("APEX\nVALO");
+    before.context.keepNgWordsDraft();
+
+    const after = setup({ session });
+    after.context.applyStoredNgWords(["Splatoon"]);
+    after.context.restoreNgWordsDraft();
+    assert.deepEqual([after.input.value, after.button.disabled, session.size], ["APEX\nVALO", false, 0]);
+  });
+
+  it("a whitespace-only difference is not kept across a reload", () => {
+    const session = new Map();
+    const before = setup({ session });
+    before.context.applyStoredNgWords(["APEX"]);
+    before.type("APEX\n");
+    before.context.keepNgWordsDraft();
+    assert.equal(session.size, 0);
+  });
+
+  it("a stored list with an invalid line is not kept without edits", () => {
+    const session = new Map();
+    const before = setup({ session });
+    before.context.applyStoredNgWords(["/(/"]);
+    before.context.keepNgWordsDraft();
+    assert.equal(session.size, 0);
+  });
+
+  it("input without edits is not kept across a reload", () => {
+    const session = new Map();
+    const before = setup({ session });
+    before.context.applyStoredNgWords(["APEX"]);
+    before.context.keepNgWordsDraft();
+
+    const after = setup({ session });
+    after.context.applyStoredNgWords(["Splatoon"]);
+    after.context.restoreNgWordsDraft();
+    assert.equal(after.input.value, "Splatoon");
   });
 
   it("a double click saves once", async () => {

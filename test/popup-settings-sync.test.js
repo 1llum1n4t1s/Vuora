@@ -97,6 +97,16 @@ describe("a storage change notification", () => {
     assert.equal(log.reads, 0);
   });
 
+  it("a failed draft copy does not stop the reload", async () => {
+    const { log, context, emit } = await setup();
+    let copies = 0;
+    context.keepNgWordsDraft = () => { copies++; throw new Error("denied"); };
+
+    await emit({ [K.SETTINGS_SYNC_APPLIED]: { newValue: "remote" } });
+
+    assert.deepEqual([copies, log.reloads], [1, 1]);
+  });
+
   it("an applied generation during this popup's own import", async () => {
     const { log, emit } = await setup({ importing: true });
 

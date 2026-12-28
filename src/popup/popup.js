@@ -44,7 +44,7 @@
 function createErrorLogger(failure) {
   return (context) => (err) => {
     const msg = err && err.message ? err.message : String(err);
-    console.warn(`[WebViewingAssist popup] ${failure} (${context}): ${msg}`);
+    console.warn(`[Vuora popup] ${failure} (${context}): ${msg}`);
   };
 }
 
@@ -280,6 +280,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   /** NG ワードの保存済みの値と、入力欄を最後に保存値と揃えたときの本文（未編集の判定に使う）。 */
   let savedNgWords = [];
   let ngWordsBaseText = "";
+  const NG_WORDS_DRAFT_KEY = "vuoraNgWordsDraft";
   let ngWordsRevision = 0;
   let ngWordsSaving = false;
   /** @type {Map<string, (subId: string) => void>} 親タブ id → 保存済みサブタブ id を選び直す関数。
@@ -366,7 +367,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 開発者コンソールに警告のみ出して、自動的にセンチネルを再書き込みする（次回以降は警告なし）。
   if (stored[StorageKeys.INSTALL_SENTINEL] !== 1) {
     console.warn(
-      "[WebViewingAssist] storage センチネルが見つかりません。chrome.storage.local が" +
+      "[Vuora] storage センチネルが見つかりません。chrome.storage.local が" +
         "リセットまたは破損された可能性があります。設定が初期状態（全マスタートグル OFF）に" +
         "戻っている場合は再度トグルを有効化してください。"
     );
@@ -481,6 +482,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   blockedChannels = SearchFixer.normalizeBlockedChannels(stored[StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS]);
   renderBlockedChannels();
   applyStoredNgWords(stored[StorageKeys.SEARCH_FIXER_NG_WORDS]);
+  restoreNgWordsDraft();
 
   restoreFeatureInputs(igFeatureInputs, InstagramCleaner, stored[StorageKeys.INSTAGRAM_CLEANER_FEATURES]);
 
@@ -1607,6 +1609,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     refreshNgWordsEditor();
   }
 
+  /** 設定同期の反映で popup を再読込する直前に、未保存の NG ワードを控える（settings-sync.js から呼ばれる）。 */
+  function keepNgWordsDraft() {
+    const input = document.getElementById("ngWordsInput");
+    if (!input || input.value === ngWordsBaseText) return;
+    // 空白・改行・重複だけの違いは控えない（戻すと、同期で届いた語を古い内容で上書きできてしまう）。
+    const { lines, errors } = checkNgWords(input.value);
+    if (errors.length === 0 && JSON.stringify(lines) === JSON.stringify(checkNgWords(ngWordsBaseText).lines)) return;
+    sessionStorage.setItem(NG_WORDS_DRAFT_KEY, input.value);
+  }
+  globalThis.keepNgWordsDraft = keepNgWordsDraft;
+
+  /** 控えた NG ワードを 1 回だけ入力欄へ戻す。保存値は変えず、未保存の編集として扱う。 */
+  function restoreNgWordsDraft() {
+    let draft = null;
+    try {
+      draft = sessionStorage.getItem(NG_WORDS_DRAFT_KEY);
+      sessionStorage.removeItem(NG_WORDS_DRAFT_KEY);
+    } catch { /* sessionStorage が使えなければ保存値のまま続ける */ }
+    const input = document.getElementById("ngWordsInput");
+    if (draft === null || !input) return;
+    input.value = draft;
+    refreshNgWordsEditor();
+  }
+
   /** 「保存」ボタン。background の保存キューで書き込む。 */
   async function saveNgWords() {
     const input = document.getElementById("ngWordsInput");
@@ -2469,7 +2495,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     // 不明なエラー: ユーザーには汎用メッセージのみ提示し、原文は DevTools console に。
     // raw error text を UI に出すと内部実装が漏れるため意図的に隠す。
-    console.warn("[WebViewingAssist popup] Unknown volume error:", s);
+    console.warn("[Vuora popup] Unknown volume error:", s);
     return i18n("volumeErrorUnknown");
   }
 

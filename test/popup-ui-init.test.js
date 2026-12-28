@@ -173,7 +173,7 @@ describe("the tab shown on open", () => {
 
   it("the last tab saved in storage", async () => {
     const popup = await runPopup({ stored: { [K.POPUP_LAST_TAB]: G.PopupTabs.PICKER } });
-    assert.deepEqual([activePanels(popup), popup.log.sessionRemoved], [["panelPicker"], ["settingsImportSuccess"]]);
+    assert.deepEqual([activePanels(popup), popup.log.sessionRemoved.includes("settingsImportSuccess")], [["panelPicker"], true]);
   });
 
   it("no saved tab", async () => {
@@ -183,7 +183,7 @@ describe("the tab shown on open", () => {
 
   it("right after a settings import", async () => {
     const popup = await runPopup({ stored: { [K.POPUP_LAST_TAB]: G.PopupTabs.PICKER }, session: { settingsImportSuccess: "1" } });
-    assert.deepEqual([activePanels(popup), popup.log.sessionRemoved], [["panelSettings"], ["settingsImportSuccess"]]);
+    assert.deepEqual([activePanels(popup), popup.log.sessionRemoved.includes("settingsImportSuccess")], [["panelSettings"], true]);
   });
 
   it("the tab is not saved again while opening", async () => {

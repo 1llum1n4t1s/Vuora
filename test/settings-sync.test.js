@@ -708,6 +708,39 @@ describe("SettingsSync", () => {
       assert.equal(h.state.local.searchFixerBlockedChannels.length, 500);
       assert.deepEqual(records(h), before);
     });
+
+    it("an oversized channel list does not hold back the other settings", async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 220 }); await h.tick();
+      const list = Array.from({ length: 500 }, (_, i) => ({ key: "@channel" + i, name: "長".repeat(100) }));
+      h.now(2500); await h.edit({ searchFixerBlockedChannels: list, loupeSize: 500 });
+
+      await h.tick();
+
+      assert.equal(h.state.local[K.SETTINGS_SYNC_STATUS], "error");
+      assert.equal(h.state.sync[PREFIX + "loupeSize"].items.loupeSize.value, 500);
+      assert.equal(Object.keys(h.state.sync).some((key) => key.startsWith(PREFIX + "channels.")), false);
+    });
+
+    it("turning sync off between the two uploads stops the channel upload", async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 220 }); await h.tick();
+      h.now(2500); await h.edit({ searchFixerBlockedChannels: [{ key: "@a", name: "A" }], loupeSize: 500 });
+      h.beforeUpload(() => h.edit({ settingsSyncEnabled: false }));
+
+      await h.tick(); await h.tick();
+
+      assert.equal(h.state.sync[PREFIX + "loupeSize"].items.loupeSize.value, 500);
+      assert.equal(Object.keys(h.state.sync).some((key) => key.startsWith(PREFIX + "channels.")), false);
+    });
+  });
+
+  it("a failure after turning sync off does not replace the off status", async () => {
+    const h = host({ settingsSyncEnabled: true, loupeSize: 220 }); await h.tick();
+    h.now(2500); await h.edit({ loupeSize: 500 });
+    h.beforeUpload(async () => { await h.edit({ settingsSyncEnabled: false }); throw new Error("offline"); });
+
+    await h.tick(); await h.tick();
+
+    assert.equal(h.state.local[K.SETTINGS_SYNC_STATUS], "off");
   });
 
   describe("retrying after a failure", () => {

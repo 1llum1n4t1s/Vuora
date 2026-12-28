@@ -55,6 +55,7 @@
     for (const name of Object.keys(spec.DEFAULT_FEATURES)) fixedBuckets.set(`${key}/${name}`, key);
   }
   const channelPrefix = `${K.SEARCH_FIXER_BLOCKED_CHANNELS}/`;
+  const CHANNEL_BUCKET = "channels.";
   const channelId = (key) => channelPrefix + encodeURIComponent(key);
   // 配列の並べ替えやオブジェクトの列挙順を編集と誤認しない。
   const stable = (value) => {
@@ -90,7 +91,7 @@
     // 固定32分割。追加・削除記録が増えても sync の512キー上限を食い潰さない。
     let hash = 2166136261;
     for (const char of key) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
-    return `channels.${(hash >>> 0) % 32}`;
+    return `${CHANNEL_BUCKET}${(hash >>> 0) % 32}`;
   };
   const validStamp = (s) => Array.isArray(s) && s.length === 3 && Number.isSafeInteger(s[0]) && s[0] >= 0 &&
     s[0] <= 8640000000000000 && Number.isSafeInteger(s[1]) && s[1] >= 0 && s[1] < Number.MAX_SAFE_INTEGER &&
@@ -326,10 +327,17 @@
         .filter(([key, value]) => !equal(remote[key], value)));
     });
     if (!uploads || !active || epoch !== generation) return;
-    if (Object.keys(uploads).length) await chrome.storage.sync.set(uploads);
-    if (!active || epoch !== generation) return;
+    // 除外チャンネルだけが容量を超えることがあるので、通常設定を先に別の書込みで送る（1回の set は全体が失敗する）。
+    const isChannel = ([key]) => key.startsWith(PREFIX + CHANNEL_BUCKET);
+    const parts = [Object.entries(uploads).filter((entry) => !isChannel(entry)), Object.entries(uploads).filter(isChannel)];
+    for (const part of parts) {
+      if (!part.length) continue;
+      await chrome.storage.sync.set(Object.fromEntries(part));
+      if (!active || epoch !== generation) return;
+    }
     const legacyKeys = keys.map((key) => LEGACY_PREFIX + key).filter((key) => key in remote);
     if (legacyKeys.length) await chrome.storage.sync.remove(legacyKeys);
+    if (!active || epoch !== generation) return;
     attempts = 0;
     await setStatus("ready");
   }
@@ -337,14 +345,17 @@
   function failed(err) {
     // 容量超過・通信失敗・保存失敗のどれかを開発者コンソールで切り分けられるよう原因を残す
     // （状態値は従来どおり "error" のみで、外部送信は増えない）。
-    console.warn("[WebViewingAssist] settings sync failed:", err);
+    console.warn("[Vuora] settings sync failed:", err);
     setStatus("error").catch(() => {});
     if (active && ++attempts <= 3) schedule(15000);
   }
   function schedule(delay = 5000) {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      networkQueue = networkQueue.then(synchronize).catch(failed);
+      networkQueue = networkQueue.then(synchronize).catch((err) => {
+        // 待つ間に OFF にされたら、OFF の表示を上書きしない。
+        if (active) failed(err);
+      });
     }, delay);
   }
 

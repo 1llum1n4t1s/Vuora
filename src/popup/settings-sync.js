@@ -43,7 +43,11 @@
     if (area !== "local") return;
     if (K.SETTINGS_SYNC_APPLIED in changes) {
       // 全機能の UI と内部状態を一緒に復元する。保存要求の失効判定は background が担う。
-      if (!globalThis.settingsImportInProgress) location.reload();
+      if (!globalThis.settingsImportInProgress) {
+        // 控えに失敗しても、設定の反映（再読込）は必ず行う。
+        try { globalThis.keepNgWordsDraft?.(); } catch { /* 入力中の文字だけを諦める */ }
+        location.reload();
+      }
       return;
     }
     if (K.SETTINGS_SYNC_ENABLED in changes || K.SETTINGS_SYNC_STATUS in changes) {

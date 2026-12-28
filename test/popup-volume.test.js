@@ -75,7 +75,7 @@ describe("formatVolumeError", () => {
     const { context, warnings } = setup();
 
     assert.equal(context.formatVolumeError("internal detail 42"), "volumeErrorUnknown");
-    assert.deepEqual(warnings, [["[WebViewingAssist popup] Unknown volume error:", "internal detail 42"]]);
+    assert.deepEqual(warnings, [["[Vuora popup] Unknown volume error:", "internal detail 42"]]);
   });
 });
 
