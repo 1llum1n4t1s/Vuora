@@ -1,4 +1,4 @@
-# WebRestrictionRemoval アーキテクチャ詳細
+# Vuora アーキテクチャ詳細
 
 このファイルは `AGENTS.md` から Architecture の詳細を分離したもの。毎ターンは要らないが、該当機能を触る前には必ず該当節を読む。
 

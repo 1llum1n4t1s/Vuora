@@ -16,8 +16,8 @@ LLM (Claude / Codex 等) 向けの詳細な実装規約は [AGENTS.md](AGENTS.md
 ## セットアップ
 
 ```bash
-git clone https://github.com/1llum1n4t1s/WebRestrictionRemoval.git
-cd WebRestrictionRemoval
+git clone https://github.com/1llum1n4t1s/Vuora.git
+cd Vuora
 bun run deps
 ```
 
