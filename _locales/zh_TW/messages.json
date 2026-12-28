@@ -359,7 +359,7 @@
     "message": "X 清理器"
   },
   "xCleanerMasterDesc": {
-    "message": "以單一開關隱藏右側欄、廣告與升級推銷等干擾介面。"
+    "message": "只啟用你在下方選擇的功能（預設全部關閉）"
   },
   "youtubeFeaturesHint": { "message": "選擇要使用的 YouTube 功能。僅在上方開關開啟時生效。" },
   "xFeaturesHint": { "message": "選擇要隱藏的 X 部分。僅在上方開關開啟時生效。" },
@@ -1011,13 +1011,13 @@
     "message": "已驗證頻道的影片"
   },
   "feat_sf_verified_desc": {
-    "message": "移除帶有驗證標章的頻道（官方帳號、新聞）的影片。動態消息頁面的支援即將推出。"
+    "message": "移除帶有驗證標章的頻道（官方帳號、新聞）的影片。僅限搜尋結果。"
   },
   "feat_sf_artist_label": {
     "message": "藝人頻道的影片"
   },
   "feat_sf_artist_desc": {
-    "message": "移除帶有官方藝人頻道標章的影片（例如官方 MV）。動態消息頁面的支援即將推出。"
+    "message": "移除帶有官方藝人頻道標章的影片（例如官方 MV）。僅限搜尋結果。"
   },
   "feat_sf_chapter_label": {
     "message": "含章節的影片"
@@ -1720,15 +1720,6 @@
   },
   "wikipedia_color": {
     "message": "色彩"
-  },
-  "wikipedia_coverImage": {
-    "message": "封面圖片"
-  },
-  "wikipedia_show": {
-    "message": "顯示"
-  },
-  "wikipedia_hide": {
-    "message": "隱藏"
   },
   "wikipedia_articleStyle": {
     "message": "條目檢視"

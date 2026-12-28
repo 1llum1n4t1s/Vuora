@@ -359,7 +359,7 @@
     "message": "X 清理器"
   },
   "xCleanerMasterDesc": {
-    "message": "一键隐藏右侧栏、广告、升级推广等干扰界面。"
+    "message": "仅启用你在下方选择的功能（默认全部关闭）"
   },
   "youtubeFeaturesHint": { "message": "选择要使用的 YouTube 功能。仅在上方开关开启时生效。" },
   "xFeaturesHint": { "message": "选择要隐藏的 X 部分。仅在上方开关开启时生效。" },
@@ -1011,13 +1011,13 @@
     "message": "已认证频道的视频"
   },
   "feat_sf_verified_desc": {
-    "message": "移除带有认证标识的频道（官方账号、新闻）的视频。信息流页面支持即将推出。"
+    "message": "移除带有认证标识的频道（官方账号、新闻）的视频。仅限搜索结果。"
   },
   "feat_sf_artist_label": {
     "message": "艺人频道的视频"
   },
   "feat_sf_artist_desc": {
-    "message": "移除带有官方艺人频道标识的视频（如官方 MV）。信息流页面支持即将推出。"
+    "message": "移除带有官方艺人频道标识的视频（如官方 MV）。仅限搜索结果。"
   },
   "feat_sf_chapter_label": {
     "message": "带章节的视频"
@@ -1720,15 +1720,6 @@
   },
   "wikipedia_color": {
     "message": "颜色"
-  },
-  "wikipedia_coverImage": {
-    "message": "封面图片"
-  },
-  "wikipedia_show": {
-    "message": "显示"
-  },
-  "wikipedia_hide": {
-    "message": "隐藏"
   },
   "wikipedia_articleStyle": {
     "message": "条目视图"

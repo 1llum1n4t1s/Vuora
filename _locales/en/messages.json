@@ -170,7 +170,7 @@
   "tiktokCleanerMasterDesc": { "message": "Turns on only the features you pick below (all are off by default)" },
 
   "xCleanerMaster": { "message": "X Cleaner" },
-  "xCleanerMasterDesc": { "message": "Hide distracting UI such as the right pane, ads, and upsells in one toggle." },
+  "xCleanerMasterDesc": { "message": "Turns on only the features you pick below (all are off by default)" },
 
   "youtubeFeaturesHint": { "message": "Choose which YouTube features to use. They only work while the switch above is on." },
   "xFeaturesHint": { "message": "Choose which parts of X to hide. They only work while the switch above is on." },
@@ -446,9 +446,9 @@
   "feat_sf_secondary_label": { "message": "Related search block" },
   "feat_sf_secondary_desc": { "message": "Remove the \"Related search keywords\" suggestion block at the bottom (ytd-secondary-search-container-renderer)." },
   "feat_sf_verified_label": { "message": "Verified-channel videos" },
-  "feat_sf_verified_desc": { "message": "Remove videos from channels with a Verified badge (official accounts, news). Feed-page support coming." },
+  "feat_sf_verified_desc": { "message": "Remove videos from channels with a Verified badge (official accounts, news). Search results only." },
   "feat_sf_artist_label": { "message": "Artist-channel videos" },
-  "feat_sf_artist_desc": { "message": "Remove videos with an Official Artist Channel badge (e.g. official MVs). Feed-page support coming." },
+  "feat_sf_artist_desc": { "message": "Remove videos with an Official Artist Channel badge (e.g. official MVs). Search results only." },
   "feat_sf_chapter_label": { "message": "Videos with chapters" },
   "feat_sf_chapter_desc": { "message": "Remove videos that expose expandable chapter info (expandable-metadata-renderer)." },
   "feat_sf_demoteUnmatched_label": { "message": "Grey out keyword non-matches" },
@@ -777,15 +777,6 @@
   },
   "wikipedia_color": {
     "message": "Color"
-  },
-  "wikipedia_coverImage": {
-    "message": "Cover image"
-  },
-  "wikipedia_show": {
-    "message": "Show"
-  },
-  "wikipedia_hide": {
-    "message": "Hide"
   },
   "wikipedia_articleStyle": {
     "message": "Article view"

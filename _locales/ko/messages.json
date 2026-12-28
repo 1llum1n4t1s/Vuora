@@ -359,7 +359,7 @@
     "message": "X 클리너"
   },
   "xCleanerMasterDesc": {
-    "message": "오른쪽 패널, 광고, 유료 구독 유도 등 방해되는 UI를 한 번에 숨깁니다."
+    "message": "아래에서 고른 기능만 켭니다(기본값은 모두 꺼짐)"
   },
   "youtubeFeaturesHint": { "message": "사용할 YouTube 기능을 선택하세요. 위의 스위치가 켜져 있을 때만 적용됩니다." },
   "xFeaturesHint": { "message": "숨길 X의 요소를 선택하세요. 위의 스위치가 켜져 있을 때만 적용됩니다." },
@@ -1011,13 +1011,13 @@
     "message": "인증 채널 영상"
   },
   "feat_sf_verified_desc": {
-    "message": "인증 뱃지가 있는 채널(공식 계정, 뉴스)의 영상을 제거합니다. 피드 페이지 지원은 추후 제공됩니다."
+    "message": "인증 뱃지가 있는 채널(공식 계정, 뉴스)의 영상을 제거합니다. 검색 결과에만 적용됩니다."
   },
   "feat_sf_artist_label": {
     "message": "아티스트 채널 영상"
   },
   "feat_sf_artist_desc": {
-    "message": "공식 아티스트 채널 뱃지가 있는 영상(공식 MV 등)을 제거합니다. 피드 페이지 지원은 추후 제공됩니다."
+    "message": "공식 아티스트 채널 뱃지가 있는 영상(공식 MV 등)을 제거합니다. 검색 결과에만 적용됩니다."
   },
   "feat_sf_chapter_label": {
     "message": "챕터가 있는 영상"
@@ -1720,15 +1720,6 @@
   },
   "wikipedia_color": {
     "message": "색상"
-  },
-  "wikipedia_coverImage": {
-    "message": "대표 이미지"
-  },
-  "wikipedia_show": {
-    "message": "표시"
-  },
-  "wikipedia_hide": {
-    "message": "숨김"
   },
   "wikipedia_articleStyle": {
     "message": "문서 보기"

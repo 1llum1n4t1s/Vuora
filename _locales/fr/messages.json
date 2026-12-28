@@ -359,7 +359,7 @@
     "message": "Nettoyeur X"
   },
   "xCleanerMasterDesc": {
-    "message": "Masque les éléments distrayants comme la colonne de droite, les publicités et les offres payantes d’un seul bouton."
+    "message": "Active uniquement les fonctions que vous choisissez ci-dessous (toutes sont désactivées par défaut)"
   },
   "youtubeFeaturesHint": { "message": "Choisissez les fonctions YouTube à utiliser. Elles ne s’appliquent que lorsque l’interrupteur ci-dessus est activé." },
   "xFeaturesHint": { "message": "Choisissez les éléments de X à masquer. Ils ne s’appliquent que lorsque l’interrupteur ci-dessus est activé." },
@@ -1011,13 +1011,13 @@
     "message": "Vidéos de chaînes certifiées"
   },
   "feat_sf_verified_desc": {
-    "message": "Supprime les vidéos des chaînes avec un badge de certification (comptes officiels, actualités). Prise en charge des pages de flux à venir."
+    "message": "Supprime les vidéos des chaînes avec un badge de certification (comptes officiels, actualités). Résultats de recherche uniquement."
   },
   "feat_sf_artist_label": {
     "message": "Vidéos de chaînes d’artistes"
   },
   "feat_sf_artist_desc": {
-    "message": "Supprime les vidéos avec un badge de chaîne officielle d’artiste (ex. clips officiels). Prise en charge des pages de flux à venir."
+    "message": "Supprime les vidéos avec un badge de chaîne officielle d’artiste (ex. clips officiels). Résultats de recherche uniquement."
   },
   "feat_sf_chapter_label": {
     "message": "Vidéos avec chapitres"
@@ -1720,15 +1720,6 @@
   },
   "wikipedia_color": {
     "message": "Couleur"
-  },
-  "wikipedia_coverImage": {
-    "message": "Image de couverture"
-  },
-  "wikipedia_show": {
-    "message": "Afficher"
-  },
-  "wikipedia_hide": {
-    "message": "Masquer"
   },
   "wikipedia_articleStyle": {
     "message": "Vue de l’article"

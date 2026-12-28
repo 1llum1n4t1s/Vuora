@@ -1,7 +1,7 @@
 # Runbook — Vuora
 
 本拡張機能のユーザー報告対応・リリースロールバック・Day-2 Ops 障害対応の初動ガイド。
-詳細な実装パターンは [AGENTS.md](../AGENTS.md) の「Important Patterns」を参照。
+詳細な実装パターンは [references/patterns.md](../references/patterns.md) を参照。
 
 > 本ドキュメントは /rere レビュー F-002 で初版作成。「障害が起きたとき気づける／切り分けられる／復旧できる」観点を集約。
 
@@ -26,8 +26,8 @@
 1. ユーザーに依頼する確認:
    - 対象タブ URL / Chrome / Edge / Firefox のバージョン
    - 音量ブースタートグル ON か / スライダー値 / サブトグルの状態
-   - DevTools (background SW) の console ログ。`[WebViewingAssist]` で grep してもらう
-   - `chrome://inspect/#other` から `chrome-extension://<id>/src/offscreen/offscreen.html` を開き、offscreen のログも取得（`[WebViewingAssist]` prefix）
+   - DevTools (background SW) の console ログ。`[Vuora]` で grep してもらう
+   - `chrome://inspect/#other` から `chrome-extension://<id>/src/offscreen/offscreen.html` を開き、offscreen のログも取得（`[Vuora]` prefix）
 2. 切り分けフロー:
    - `AudioContext.resume() failed` のログあり → autoplay policy / user gesture 経路喪失
    - `createAudioState failed` のログあり → getUserMedia / chromeMediaSourceId 失効
@@ -38,7 +38,7 @@
 
 ### 2-B. DOM 機能停止
 
-各サイトの DOM 変更が原因の可能性。[AGENTS.md](../AGENTS.md) の各機能セクションで使用 selector を確認:
+各サイトの DOM 変更が原因の可能性。[references/architecture.md](../references/architecture.md) の各機能の節で使用 selector を確認:
 - YouTube: `ytd-channel-renderer` / `ytd-live-chat-frame` / `ytd-shelf-renderer` 等
 - Instagram: aria-label / role / data-pagelet ベース（難読化 class 非依存）
 - TikTok: `[class*="RightPanelContainer"]` / `[class*="DivCommentListContainer"]`
@@ -47,7 +47,7 @@
 確認手順:
 1. ユーザーから「該当ページのスクリーンショット」 + 「DevTools Elements パネルの該当 selector のスクリーンショット」を取得
 2. 各 content script のセレクターと実際の DOM を照合する。Instagram / Amazon / TikTok / search-fixer に selector mismatch の自動警告はない
-3. selector 修正は [AGENTS.md](../AGENTS.md) の各機能セクション + 過去のコミット履歴を参照
+3. selector 修正は [references/architecture.md](../references/architecture.md) の各機能の節 + 過去のコミット履歴を参照
 
 ### 2-C. リリース失敗（publish.yml）
 
@@ -82,7 +82,7 @@
 
 ### 2-E. 拡張機能リロード後の挙動
 
-extension reload / 自動更新で content script が orphan 化する。`chrome.runtime?.id` が undefined になり、MutationObserver / setInterval が止まらず CPU を消費し続けるリスク → [AGENTS.md](../AGENTS.md)「PATTERN SYNC」記載の対象ファイルで対策済み。
+extension reload / 自動更新で content script が orphan 化する。`chrome.runtime?.id` が undefined になり、MutationObserver / setInterval が止まらず CPU を消費し続けるリスク → [references/patterns.md](../references/patterns.md)「PATTERN SYNC」記載の対象ファイルで対策済み。
 
 Firefox の音量ブースターは、旧 content script sandbox が即時 cleanup できない場合も、AudioContext timeline に予約した dry/wet lease により最大約 20 秒で通常音量の dry bypass へ戻る。旧 MES は新 sandbox から再制御できないため、ブーストを再開するには対象タブの再読み込みが必要。
 
@@ -130,9 +130,9 @@ API 経由で送る `<ul>` 等の HTML は `&lt;ul&gt;` としてエスケープ
 `test/actions.test.js` の「FEATURES 件数の固定アサート」テスト群が **ドキュメント整合性の単一情報源**。件数を増減する場合は以下を必ず同時更新する:
 
 1. `src/lib/actions.js` の FEATURES 配列
-2. `_locales/{en,ja}/messages.json` の label/desc
+2. `_locales/*/messages.json`（9 言語）の label/desc
 3. `test/actions.test.js` のアサート値
-4. `AGENTS.md` の Architecture / Important Patterns / Key Files 記述
+4. `references/architecture.md` / `references/patterns.md` / `docs/agents/key-files.md` の記述
 5. `README.md` / `README.en.md` の機能列挙
 6. `docs/privacy-policy.{md,en.md}` の storage 説明
 7. `webstore/store-listing.{,en,firefox.ja,firefox.en}.txt` の機能リスト
@@ -144,8 +144,8 @@ API 経由で送る `<ul>` 等の HTML は `&lt;ul&gt;` としてエスケープ
 
 ## 7. インシデント記録
 
-過去のインシデントは `memory-bank/WebRestrictionRemoval/progress.md` と `activeContext.md` を参照。重大なものは本ファイルに追記。
+重大なインシデントは本ファイルに追記する。
 
 ### 既知の事故事例
 
-- **新機能追加時の永久 OFF 化バグ防止 (歴史的教訓)**: 過去に `normalizeSettings` / `toStorageRecord` / `notifyContentScripts` / popup の `chrome.storage.local.get` リスト / `APPLY_SETTINGS_KEYS` のいずれかへの追加忘れで、popup から ON にしても storage に書き戻されず永久 OFF 固定になる事故があった。新機能追加時は [AGENTS.md](../AGENTS.md)「設計の起点」と「APPLY_SETTINGS 経路の partial payload 防御」の 6 ポイントチェックリストを必ず通す。`test/actions.test.js` の SettingsSchema / popup get list drift 検知で構造的に防御済み。
+- **新機能追加時の永久 OFF 化バグ防止 (歴史的教訓)**: 過去に `normalizeSettings` / `toStorageRecord` / `notifyContentScripts` / popup の `chrome.storage.local.get` リスト / `APPLY_SETTINGS_KEYS` のいずれかへの追加忘れで、popup から ON にしても storage に書き戻されず永久 OFF 固定になる事故があった。新機能追加時は [references/patterns.md](../references/patterns.md)「設計の起点」と「APPLY_SETTINGS 経路の partial payload 防御」の 6 ポイントチェックリストを必ず通す。`test/actions.test.js` の SettingsSchema / popup get list drift 検知で構造的に防御済み。

@@ -169,7 +169,7 @@
   "tiktokCleanerMasterDesc": { "message": "下で選んだ機能だけを有効にします（既定ではすべて OFF）" },
 
   "xCleanerMaster": { "message": "X クリーナー" },
-  "xCleanerMasterDesc": { "message": "右ペイン / 広告 / 勧誘などの気が散る UI を一括非表示" },
+  "xCleanerMasterDesc": { "message": "下で選んだ機能だけを有効にします（既定ではすべて OFF）" },
 
   "youtubeFeaturesHint": { "message": "使う YouTube の機能を選びます。上のスイッチが ON のときだけ動作します。" },
   "xFeaturesHint": { "message": "非表示にする X の要素を選びます。上のスイッチが ON のときだけ動作します。" },
@@ -445,9 +445,9 @@
   "feat_sf_secondary_label": { "message": "関連検索ブロック" },
   "feat_sf_secondary_desc": { "message": "下部の「関連する検索キーワード」候補ブロック (ytd-secondary-search-container-renderer) を除去" },
   "feat_sf_verified_label": { "message": "認証チャンネルの動画" },
-  "feat_sf_verified_desc": { "message": "Verified バッジを持つチャンネル（公式アカウント・ニュース）の動画を除去（次版でフィード対応予定）" },
+  "feat_sf_verified_desc": { "message": "Verified バッジを持つチャンネル（公式アカウント・ニュース）の動画を除去（検索結果のみ）" },
   "feat_sf_artist_label": { "message": "アーティストチャンネルの動画" },
-  "feat_sf_artist_desc": { "message": "Official Artist Channel バッジ付きの動画（ミュージック公式 MV 等）を除去（次版でフィード対応予定）" },
+  "feat_sf_artist_desc": { "message": "Official Artist Channel バッジ付きの動画（ミュージック公式 MV 等）を除去（検索結果のみ）" },
   "feat_sf_chapter_label": { "message": "チャプター付き動画" },
   "feat_sf_chapter_desc": { "message": "チャプター情報 (expandable-metadata-renderer) が展開可能な動画を除去" },
   "feat_sf_demoteUnmatched_label": { "message": "キーワード非マッチをグレー化" },
@@ -776,15 +776,6 @@
   },
   "wikipedia_color": {
     "message": "色"
-  },
-  "wikipedia_coverImage": {
-    "message": "カバー画像"
-  },
-  "wikipedia_show": {
-    "message": "表示"
-  },
-  "wikipedia_hide": {
-    "message": "非表示"
   },
   "wikipedia_articleStyle": {
     "message": "記事の表示"

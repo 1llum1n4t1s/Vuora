@@ -1,6 +1,6 @@
 # Vuora 実装パターンと過去の罠
 
-このファイルは `AGENTS.md` から Important Patterns の詳細を分離したもの。目次は `AGENTS.md` 側にあるので、そこで当たりを付けてから該当節を読む。
+このファイルは `AGENTS.md` から Important Patterns の詳細を分離したもの。入口は [docs/agents/architecture-map.md](../docs/agents/architecture-map.md)。該当節だけを読む。
 
 ---
 
@@ -45,7 +45,7 @@ Vuora は Chrome + Firefox 両対応。**音量ブースターは per-browser 2 
 ### 設計の起点
 - **共有定義は用途別の単一情報源** — Actions / StorageKeys / ExtensionPaths / SenderCheck は `src/lib/actions-core.js`、映像は `actions-video.js`、ルーペは `actions-loupe.js`、音量は `actions-volume.js`、サイト別 FEATURES / SettingsSchema 等は `actions.js` に定義する。FEATURES の追加は popup の動的生成に反映される。各ファイルは IIFE と `globalThis` 公開を使い、background（Chrome の `importScripts()` / Firefox の `background.scripts`）、各 content_scripts エントリ、popup / offscreen の `<script>` から依存順に読み込む。全サイトには映像・ルーペ・Firefox 音量それぞれの共通→必要定義だけを注入する。
 - **バージョン番号は手動で書き換えない** — `manifest.json` / `package.json` の `version` フィールド（および `/vava` での lockfile 再生成で連動する `bun.lock`）およびドキュメント中の `v1.x.y` 表記は `/vava` スキル経由でのみ更新する。コード変更コミットでバージョン番号には触れない。
-- **デフォルト OFF 方針徹底** — 全マスタートグル（件数の正本は AGENTS.md の早見表）が `onInstalled` で false 初期化、復元は `=== true` で防御的に判定。音量ブースターはマスター OFF に加え、ON でも「スライダー 100% かつ全サブトグル OFF かつミュート OFF」のときリソース解放される（インストール直後はマスター OFF かつ全サブトグル OFF = 完全に無処理）。ルーペもマスター OFF で content script 内の DOM / リスナーがすべて撤去される（Blob URL も revoke）。
+- **デフォルト OFF 方針徹底** — 全マスタートグル（件数の正本は [docs/agents/feature-counts.md](../docs/agents/feature-counts.md)）が `onInstalled` で false 初期化、復元は `=== true` で防御的に判定。音量ブースターはマスター OFF に加え、ON でも「スライダー 100% かつ全サブトグル OFF かつミュート OFF」のときリソース解放される（インストール直後はマスター OFF かつ全サブトグル OFF = 完全に無処理）。ルーペもマスター OFF で content script 内の DOM / リスナーがすべて撤去される（Blob URL も revoke）。
 
 ### メッセージング・content script
 - **sender 検証必須** — background の各ハンドラ冒頭で `SenderCheck.isFromPopup()` / `isFromContentScript()` を呼ぶ。新メッセージ追加時はどちらの由来を許可するか明示。
@@ -60,12 +60,13 @@ Vuora は Chrome + Firefox 両対応。**音量ブースターは per-browser 2 
 ### Extension context invalidation guard PATTERN SYNC (/rere v1.0.28+ 確立)
 拡張機能リロード / 自動更新後、既存タブの content script は **orphan 化** する。`chrome.runtime.id` が `undefined` になり、`chrome.i18n.getMessage` / `chrome.runtime.sendMessage` 等が "Extension context invalidated" で throw する。MutationObserver / setInterval は orphan でも止まらないため、自前で停止する必要がある。
 
-**実装済みファイル (12 ファイル + early 3 ファイル)**: `image-downloader.js` / `amazon-delivery-total.js` / `amazon-ranking-jump.js` / `amazon-merchant-info.js` / `search-fixer.js` (5 つの MO callback + pagehide + 共通 `cleanupAllSearchFixerStateForOrphan` で集約、/rere B2-012+B2-018 で v1.0.30 に追加) / `video-gamma.js` / `video-fill.js` / `loupe.js` / `tiktok-cleaner.js` / `youtube-shorts.js` / `instagram-cleaner.js` / `youtube-broadcast-clock.js` (instagram-early.js / youtube-early.js も同パターン: early-framework の `storage.onChanged` guard に加え、各 early script 自身の MutationObserver callback 冒頭に `chrome.runtime?.id` guard + OFF 時 `disconnect` を持つ。tiktok-early.js / x-early.js は自前の MutationObserver を持たないため、early-framework が pre クラス付与中だけ `visibilitychange` / `focus` / `pageshow` で失効を確認し、失効時に pre クラスを撤去する。/rere F-1 で youtube-early.js の frameObserver の guard 欠落を修正し instagram-early.js と統一)
+**実装済みファイル**: `image-downloader.js` / `amazon-delivery-total.js` / `amazon-ranking-jump.js` / `amazon-merchant-info.js` / `search-fixer.js` (5 つの MO callback + pagehide + 共通 `cleanupAllSearchFixerStateForOrphan` で集約、/rere B2-012+B2-018 で v1.0.30 に追加) / `video-gamma.js` / `video-fill.js` / `video-rotate.js` / `video-crop.js` / `video-tools.js` / `video-adjust-overlay.js` / `loupe.js` / `x-cleaner.js` / `tiktok-cleaner.js` / `youtube-shorts.js` / `instagram-cleaner.js` / `youtube-broadcast-clock.js` (instagram-early.js / youtube-early.js も同パターン: early-framework の `storage.onChanged` guard に加え、各 early script 自身の MutationObserver callback 冒頭に `chrome.runtime?.id` guard + OFF 時 `disconnect` を持つ。tiktok-early.js / x-early.js は自前の MutationObserver を持たないため、early-framework が pre クラス付与中だけ `visibilitychange` / `focus` / `pageshow` で失効を確認し、失効時に pre クラスを撤去する。/rere F-1 で youtube-early.js の frameObserver の guard 欠落を修正し instagram-early.js と統一)
 
 **実装パターン** (PATTERN SYNC):
 - 主要 timer / observer callback / 高頻度発火関数の入口で `if (!chrome.runtime?.id)` チェック
 - 検知時に: ① 該当 timer の `clearInterval` / `clearTimeout` ② MutationObserver の `disconnect` ③ 必要なら body class / DOM marker / Blob URL の cleanup
 - chrome API 非依存の cleanup 関数 (`removeAllOverlays` / `removeAllTotals` / `deactivate` / `cleanup` 等) は orphan 後でも安全に呼べる
+- 画面が静かで timer / observer が動かないと失効に気付けない機能は、`CleanerCore.watchInvalidation(cleanup)`（`visibilitychange` / `focus` / `pageshow`、使用中だけ監視）も使う。manifest の CSS は拡張を外しても既存ページに残るので、`<html>` のクラスも cleanup で外す
 - 1 回検知したらフラグで「以後検知しない」状態に固定して CPU 浪費ゼロ化
 
 **新規 content script を書く場合**:
@@ -211,7 +212,7 @@ video element に視覚エフェクト (filter / transform) を inline style で
 
 **採用パターン**:
 - **Instagram fbcdn** は `scontent-` prefix 限定 (`/^scontent-[a-z0-9-]+\.fna\.fbcdn\.net$/` 等) — `evil.fbcdn.net` 等を通さない設計
-- **TikTok** は `p\d+` プレフィックス必須 (`/^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us)?\.com$/`) — `evil.tiktokcdn.com` / `tracking.tiktokcdn-us.com` / `static.tiktokcdn.com` を全部拒否 (/rere レビュー A2-SC-1 で確立)
+- **TikTok** は `p\d+` プレフィックス必須 (`/^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us|-eu)?\.com$/`) — `evil.tiktokcdn.com` / `tracking.tiktokcdn-us.com` / `static.tiktokcdn.com` を全部拒否 (/rere レビュー A2-SC-1 で確立)
 - 新サブドメインを追加する場合は **prefix 必須化** を守ること (実 prefix が「p<数字>」「scontent-」のような構造プレフィックスを持っている場合のみ許可)
 
 **fetch セキュリティ 4 原則** (**external cross-origin fetch 向け** — image-downloader.js の fbcdn / tiktokcdn / i.ytimg.com 等の CDN fetch):

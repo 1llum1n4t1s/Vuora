@@ -1,5 +1,5 @@
 "use strict";
-/* global window, document, Event, SettingsBackup, SearchFixer */
+/* global window, document, Event, SettingsBackup */
 // 未使用の絶対パス VUORA_BROWSER_TEST_DIR に専用プロファイルと確認画像を作る。
 // 外部通信は遮断し、同梱popup全体のstorage/runtime境界だけをmockする。
 const {test}=require("node:test");

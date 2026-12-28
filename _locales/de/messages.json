@@ -10,7 +10,7 @@
   "settingsSyncPrep2": { "message": "Erweiterungssynchronisierung im Browser aktiviert und diese Option auf jedem PC eingeschaltet." },
   "settingsSyncExcludedTitle": { "message": "Was nicht synchronisiert wird" },
   "settingsSyncExcluded1": { "message": "Chrome und Firefox synchronisieren nicht miteinander." },
-  "settingsSyncExcluded2": { "message": "Authentifizierung, Zielkonten, Farbverlauf und Panelpositionen bleiben auf diesem PC." },
+  "settingsSyncExcluded2": { "message": "Authentifizierung, Zielkonten, Farbhistorie und Panelpositionen bleiben auf diesem PC." },
   "settingsSyncBehaviorNote": { "message": "Beim Aktivieren haben bereits synchronisierte Einstellungen Vorrang; spätere Konflikte werden pro Einstellung anhand der neueren Änderung gelöst. Notizen (Chiffretext und Schlüssel) werden ebenfalls synchronisiert. Beim Ausschalten werden keine Cloud-Daten gelöscht." },
   "settingsSyncOff": {
     "message": "Synchronisierung aus. Einstellungen werden auf diesem PC gespeichert."
@@ -359,7 +359,7 @@
     "message": "X-Aufräumer"
   },
   "xCleanerMasterDesc": {
-    "message": "Ablenkende Oberfläche wie rechte Spalte, Werbung und Upsells mit einem Schalter ausblenden."
+    "message": "Schaltet nur die unten ausgewählten Funktionen ein (standardmäßig sind alle aus)"
   },
   "youtubeFeaturesHint": { "message": "Wählen Sie die gewünschten YouTube-Funktionen. Sie wirken nur bei eingeschaltetem Schalter oben." },
   "xFeaturesHint": { "message": "Wählen Sie, welche Teile von X ausgeblendet werden. Sie wirken nur bei eingeschaltetem Schalter oben." },
@@ -1011,13 +1011,13 @@
     "message": "Videos verifizierter Kanäle"
   },
   "feat_sf_verified_desc": {
-    "message": "Videos von Kanälen mit Verifizierungs-Badge (offizielle Konten, Nachrichten) entfernen. Unterstützung für Feed-Seiten folgt."
+    "message": "Videos von Kanälen mit Verifizierungs-Badge (offizielle Konten, Nachrichten) entfernen. Nur in den Suchergebnissen."
   },
   "feat_sf_artist_label": {
     "message": "Videos von Künstlerkanälen"
   },
   "feat_sf_artist_desc": {
-    "message": "Videos mit dem Badge „Offizieller Künstlerkanal“ (z. B. offizielle MVs) entfernen. Unterstützung für Feed-Seiten folgt."
+    "message": "Videos mit dem Badge „Offizieller Künstlerkanal“ (z. B. offizielle MVs) entfernen. Nur in den Suchergebnissen."
   },
   "feat_sf_chapter_label": {
     "message": "Videos mit Kapiteln"
@@ -1392,7 +1392,7 @@
   "settingsBackupDescription": {
     "message": "Einstellungen als JSON für einen anderen PC oder Browser speichern; der Import überschreibt passende Einträge."
   },
-  "settingsBackupMore": { "message": "Alle Funktionseinstellungen, EQ, gesperrte Kanäle, Farbverlauf und gewählte Tabs für einen anderen PC oder Browser als JSON speichern. Der Import überschreibt die in der Datei enthaltenen Einträge. Ausgenommen sind Sync ein/aus, Zielkonten, Authentifizierung, Caches und Overlay-Positionen auf Websites. Ist die Synchronisierung an, werden importierte Funktionseinstellungen auch auf andere PCs synchronisiert." },
+  "settingsBackupMore": { "message": "Alle Funktionseinstellungen, EQ, gesperrte Kanäle, Farbhistorie und gewählte Tabs für einen anderen PC oder Browser als JSON speichern. Der Import überschreibt die in der Datei enthaltenen Einträge. Ausgenommen sind Sync ein/aus, Zielkonten, Authentifizierung, Caches und Overlay-Positionen auf Websites. Ist die Synchronisierung an, werden importierte Funktionseinstellungen auch auf andere PCs synchronisiert." },
   "settingsExport": {
     "message": "Exportieren"
   },
@@ -1720,15 +1720,6 @@
   },
   "wikipedia_color": {
     "message": "Farbig"
-  },
-  "wikipedia_coverImage": {
-    "message": "Titelbild"
-  },
-  "wikipedia_show": {
-    "message": "Anzeigen"
-  },
-  "wikipedia_hide": {
-    "message": "Ausblenden"
   },
   "wikipedia_articleStyle": {
     "message": "Artikelansicht"

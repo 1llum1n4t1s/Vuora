@@ -17,7 +17,7 @@ Firefox 用 background の Chrome 専用ブロック除去は `scripts/strip-fir
 ## 動作確認
 
 - Chrome: `chrome://extensions` でデベロッパーモード ON →「パッケージ化されていない拡張機能を読み込む」でプロジェクトルートを選ぶ。コード変更後は拡張機能カードのリロード、content script 変更時は対象タブの再読込、background SW 変更時は SW 再起動が必要。
-- デバッグ: popup は右クリック →「検証」。background SW は `chrome://extensions` の「Service Worker」。offscreen は `chrome://inspect/#other` で `chrome-extension://<id>/src/offscreen/offscreen.html`。content script は対象タブの DevTools Console（ログ prefix `[WebViewingAssist]`）。
+- デバッグ: popup は右クリック →「検証」。background SW は `chrome://extensions` の「Service Worker」。offscreen は `chrome://inspect/#other` で `chrome-extension://<id>/src/offscreen/offscreen.html`。content script は対象タブの DevTools Console（ログ prefix `[Vuora]`）。
 
 ## Chrome を起動するスクリプトのシード（必須）
 

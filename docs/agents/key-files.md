@@ -15,5 +15,5 @@
 旧称は `docs/privacy-policy.en.md` の `formerly` 表記・`docs/privacy-policy.md` の「旧称:」表記（意図的な改名履歴）以外に残さない。
 
 ```bash
-rg -i "WEB閲覧アシスト|Web Viewing Assist|Web Restriction Removal Helper" -g '!node_modules' -g '!*.lock'
+rg -i "WEB閲覧アシスト|Web ?Viewing ?Assist|Web Restriction Removal Helper" -g '!node_modules' -g '!*.lock'
 ```
