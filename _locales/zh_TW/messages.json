@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "僅隱藏回覆／轉發／喜歡／觀看次數。按鈕會保留，因此互動操作與先前相同。"
   },
+  "feat_x_hideReplies_label": {
+    "message": "隱藏貼文的回覆"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "在貼文頁面和圖片檢視器中，隱藏貼文下方的回覆和推薦貼文。作者本人的連續貼文和回覆輸入框會保留。"
+  },
   "feat_x_followingTabDefault_label": {
     "message": "首頁預設開啟「追蹤中」"
   },

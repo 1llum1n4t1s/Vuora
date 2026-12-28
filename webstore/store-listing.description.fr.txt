@@ -14,7 +14,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
 ・🐦 Nettoyeur X
   10 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
   Mise en page : masquer le volet de droite (la timeline s’élargit dans l’espace libéré) / les tendances / les suggestions de comptes / le dock de messages en bas à droite
-  Bruit : masquer les posts sponsorisés / les incitations à Premium / Grok / les compteurs de réactions (réponses, reposts, mentions J’aime, vues)
+  Bruit : masquer les posts sponsorisés / les incitations à Premium / Grok / les compteurs de réactions (réponses, reposts, mentions J’aime, vues) / les réponses aux posts
   Fil : ouvrir l’accueil sur l’onglet « Abonnements »
   Extras : au survol de l’image d’un post, affiche un bouton d’enregistrement et l’enregistre en qualité originale
 

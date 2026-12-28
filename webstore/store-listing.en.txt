@@ -28,7 +28,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
 · 🐦 X Cleaner (OFF by default)
   10 sub-features to calm down X (formerly Twitter).
   Layout: hide the right pane (the timeline widens into the freed space) / trends / who to follow / the messages dock
-  Noise: hide promoted posts / Premium upsells / Grok / engagement counts (replies, reposts, likes, views)
+  Noise: hide promoted posts / Premium upsells / Grok / engagement counts (replies, reposts, likes, views) / replies to posts
   Timeline: open Home on the "Following" tab
   Extras: hover a post image to show a save button and download it in original quality
 

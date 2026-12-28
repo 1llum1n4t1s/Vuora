@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "Nur die Zahlen für Antworten, Reposts, Likes und Aufrufe ausblenden. Die Buttons bleiben, Interaktionen funktionieren wie zuvor."
   },
+  "feat_x_hideReplies_label": {
+    "message": "Antworten auf Posts ausblenden"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "Blendet auf der Post-Seite und in der Bildansicht die Antworten und empfohlenen Posts unter einem Post aus. Der eigene Thread des Autors und das Antwortfeld bleiben."
+  },
   "feat_x_followingTabDefault_label": {
     "message": "Startseite bei „Folge ich“ öffnen"
   },

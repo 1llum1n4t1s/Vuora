@@ -315,12 +315,14 @@ Instagram の冗長 UI（Reels / Explore / Stories / Threads / いいね数 / �
 - modal viewer で `DivCommentContainer` 全体非表示 → プロフィール + キャプション巻き込み
 
 ### X クリーナー (`src/content/x-cleaner.{js,css}` + `src/content/x-early.js`)
-`*://x.com/*` / `*://*.x.com/*` / `*://twitter.com/*` / `*://*.twitter.com/*` の top frame 限定。TikTok クリーナーと同じ master + FEATURES の 2 段構造（`xCleanerEnabled` / `xCleanerFeatures`）+ CleanerCore 購読 + `<html>` クラス駆動 CSS で、**10 サブ機能**（レイアウト 4 / ノイズ除去 4 / タイムライン 1 / 追加機能 1）を提供する。`window.__cpaXCleanerRunning` で二重実行防止。旧ドメイン `twitter.com` は x.com へ転送されるだけで残っているため、manifest matches と background の `isXUrl` の両方で併記する。
+`*://x.com/*` / `*://*.x.com/*` / `*://twitter.com/*` / `*://*.twitter.com/*` の top frame 限定。TikTok クリーナーと同じ master + FEATURES の 2 段構造（`xCleanerEnabled` / `xCleanerFeatures`）+ CleanerCore 購読 + `<html>` クラス駆動 CSS で、**11 サブ機能**（レイアウト 4 / ノイズ除去 5 / タイムライン 1 / 追加機能 1）を提供する。`window.__cpaXCleanerRunning` で二重実行防止。旧ドメイン `twitter.com` は x.com へ転送されるだけで残っているため、manifest matches と background の `isXUrl` の両方で併記する。
 
 **画像ダウンロード**: 「追加機能」の `imageDownload` は既定 OFF。マスターとサブ機能の両方が ON の場合だけ共有 `image-downloader.js` が投稿画像へ保存ボタンを表示する。クリック時のみ HTTPS の `pbs.twimg.com/media/` に `name=orig` を指定して取得し、Cookie・リファラを送らず、リダイレクトを拒否する。表示形式の原寸が取得できない場合は JPG / PNG の原寸を順に試し、縮小画像では代用しない。写真へのリンクや画像ビューアーを対象にし、ボタンはリンク・inert 領域の外側に配置する。動画サムネイル・アバターは対象外。OFF・遷移・context 失効時にボタンと処理を片付ける。 `srcset` は記述子（`100w` / `2x`）の直後のカンマか、空白が続くカンマだけで区切る（URL 自体にカンマを含む CDN があるため）。
 
 **セレクタ戦略（最重要）: `data-testid` + `:has()` の構造マッチ。`aria-label` の翻訳される文言に依存しない（投稿内 Grok ボタンの製品名だけ例外）。**
 X の aria-label は UI 言語でローカライズされる（実機で「トレンド」「プレミアムプラスにアップグレード」を確認）ため、文言マッチだと日本語環境でしか動かない。難読化 class（`css-146c3p1` 等）はビルドごとに変わるので当然使わない。`:has()` は minimum_chrome_version 140 / Firefox 142 のどちらでも使える。
+
+**投稿への返信の非表示（`hideReplies`）**: 投稿ページ本体と画像の拡大表示は別々の一覧を持つので、一覧ごとに処理する。返信先の投稿・投稿者本人の連投（直後に続くもの）・返信の入力欄は残し、それより後ろ（返信・「さらに表示」・おすすめの投稿）を隠す。判定は純粋関数 `XCleaner.classifyReplyCells`。長い連投の下まで進むと開いている投稿が DOM から外れるため、一覧ごとに覚えた投稿 ID との大小で前後を決める。**返信セルを `display: none` にしない**: X の仮想リストはセルの高さから読み込む量を決めるので、高さが 0 になると返信を読み込み続ける（2026-12-28 に実機で確認）。`visibility: hidden` のまま一覧の上側へ退避させ、一覧の高さを残すセルの分に縮める。
 
 実機確認済みの構造（2026-07-28 / ログイン状態の `x.com/home`、3 ペイン幅は左ナビ 659 + タイムライン 600 + 右ペイン 350）:
 
@@ -333,6 +335,7 @@ X の aria-label は UI 言語でローカライズされる（実機で「ト�
 | Grok | `[data-testid="GrokDrawer"]` + 左ナビ `a[href^="/i/grok"]` + `[data-testid="grokImgGen"]` + 投稿内 `article button[aria-label*="Grok"]`（大文字小文字を区別。`@` を含むユーザー名入りのラベルは除く） |
 | 広告投稿 | `[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"])`（セル単位で消さないと余白が残る） |
 | 反応数 | `[data-testid="{reply,retweet,like,…}"] [data-testid="app-text-transition-container"]`（ボタンは残しカウンタだけ消す） |
+| 投稿への返信 | 開いている投稿 `article[data-testid="tweet"][tabindex="-1"]` を含むセルより後ろの `[data-testid="cellInnerDiv"]`（下記） |
 | メッセージドック | `[data-testid="chat-drawer-root"]`（旧 `DMDrawer` も併記） |
 
 **`hideRightPane` は幅の制約を 2 段階で外す**（実機で確認 / 2026-07-28）。X はタイムライン幅を ①`[data-testid="primaryColumn"]` の `max-width: 600px` と ②その内側で timeline `section` を包む div の `max-width: 600px`（auto マージンで中央寄せ）の**2 か所**で止めている。①だけ外すと列は 1050px に広がるのに**投稿セルが 600px のまま中央に取り残される**ので、②も外す。②はクラス名が難読化されるため位置ではなく `div:has(> section)` の構造で特定する。ホーム / プロフィール / 投稿詳細で横スクロールが出ないことを実機確認済み。

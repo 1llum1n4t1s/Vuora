@@ -32,7 +32,7 @@ The Extension stores the following settings on the user's device (`chrome.storag
 - **`tiktokCleanerEnabled`** (boolean): whether the TikTok cleaner is enabled.
 - **`tiktokCleanerFeatures`** (object): on/off state of each of the 3 TikTok cleaner sub-features (Hide comments / Hide suggested accounts / Image download button).
 - **`xCleanerEnabled`** (boolean): whether the X (formerly Twitter) cleaner is enabled. Default OFF.
-- **`xCleanerFeatures`** (object): on/off state of each of the 10 X cleaner sub-features (Hide right pane / Hide trends / Hide who to follow / Hide messages dock / Hide promoted posts / Hide Premium upsells / Hide Grok / Hide engagement counts / Open Home on "Following" / Image download button). Image download requests are described in Exception 1; the other sub-features only apply local CSS visibility rules and select a tab.
+- **`xCleanerFeatures`** (object): on/off state of each of the 11 X cleaner sub-features (Hide right pane / Hide trends / Hide who to follow / Hide messages dock / Hide promoted posts / Hide Premium upsells / Hide Grok / Hide engagement counts / Hide replies to posts / Open Home on "Following" / Image download button). Image download requests are described in Exception 1; the other sub-features only apply local CSS visibility rules and select a tab.
 - **`volumeBoosterEnabled`** (boolean): Volume Booster master toggle. Default OFF.
 - **`volumeBoosterLastGain`** (number, 0–300): Volume Booster slider position (%). Default 100.
 - **`volumeBoosterAntiClipEnabled`** (boolean): whether the Volume Booster's "Auto Distortion Guard" sub-toggle (a `DynamicsCompressor` followed by a `WaveShaper` that clamps only samples outside ±1) is enabled. Default OFF.

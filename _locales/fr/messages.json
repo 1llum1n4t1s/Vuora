@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "Masque uniquement les compteurs de réponses / reposts / J’aime / vues. Les boutons restent, les interactions fonctionnent comme avant."
   },
+  "feat_x_hideReplies_label": {
+    "message": "Masquer les réponses aux posts"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "Masque les réponses et les posts recommandés sous un post, sur sa page et dans la visionneuse de photos. Le fil de l’auteur et le champ de réponse restent."
+  },
   "feat_x_followingTabDefault_label": {
     "message": "Ouvrir l’accueil sur « Abonnements »"
   },

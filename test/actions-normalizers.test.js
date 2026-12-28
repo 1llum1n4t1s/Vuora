@@ -20,7 +20,7 @@ const INSTAGRAM_DEFAULTS = {
 };
 const X_DEFAULTS = {
   hideRightPane: false, hideTrends: false, hideWhoToFollow: false, hideMessagesDock: false, hidePromoted: false,
-  hidePremiumUpsell: false, hideGrok: false, hideEngagementCounts: false, followingTabDefault: false, imageDownload: false,
+  hidePremiumUpsell: false, hideGrok: false, hideEngagementCounts: false, hideReplies: false, followingTabDefault: false, imageDownload: false,
 };
 
 // 公開経路で観測できる既定値はすべて false のため、`stored[key] === false` で false を採る分岐は
@@ -128,6 +128,25 @@ describe("XCleaner.isHomePath", () => {
   ];
   for (const [name, path] of notHome) {
     it(`${name}は false`, () => assert.equal(G.XCleaner.isHomePath(path), false));
+  }
+});
+
+describe("XCleaner.classifyReplyCells", () => {
+  const post = { id: "100", author: "op" };
+  const focal = { focal: true, id: "100", author: "op", article: true };
+  const tweet = (id, author) => ({ focal: false, id: String(id), author, article: true });
+  const gap = { focal: false, id: "", author: "", article: false };
+  const cases = [
+    ["返信先と表示中の投稿は対象外、後ろの返信は隠す", [tweet(50, "parent"), focal, gap, tweet(101, "a"), gap], ["", "", "hide", "hide", "hide"]],
+    ["直後に続く本人の連投と「さらに表示」は残す", [focal, gap, tweet(101, "op"), tweet(102, "op"), gap, gap, tweet(103, "a")], ["", "hide", "keep", "keep", "keep", "hide", "hide"]],
+    ["他人の返信より後ろにある本人の返信は隠す", [focal, tweet(101, "a"), tweet(102, "op")], ["", "hide", "hide"]],
+    ["ID が小さいおすすめの投稿も、後ろなら隠す", [focal, tweet(101, "a"), tweet(9, "b")], ["", "hide", "hide"]],
+    ["表示中の投稿が DOM から外れたら ID で前後を決める", [tweet(50, "parent"), tweet(101, "op"), tweet(102, "a")], ["", "keep", "hide"]],
+    ["ID は桁数が違っても数値として比べる", [tweet(99, "a"), tweet(1000, "a")], ["", "hide"]],
+    ["投稿者を読み取れない投稿は隠す", [focal, { ...tweet("", ""), article: true }], ["", "hide"]],
+  ];
+  for (const [name, cells, expected] of cases) {
+    it(name, () => assert.deepEqual(G.XCleaner.classifyReplyCells(cells, post), expected));
   }
 });
 

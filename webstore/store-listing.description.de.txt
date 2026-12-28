@@ -14,7 +14,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
 ・🐦 X-Aufräumer
   10 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
   Layout: Rechte Spalte ausblenden (die Timeline wird entsprechend breiter) / Trends / Konto-Vorschläge / das Nachrichten-Dock unten rechts
-  Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) ausblenden
+  Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) / Antworten auf Posts ausblenden
   Timeline: Die Startseite auf dem Tab „Folge ich“ öffnen
   Extras: Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird
 

@@ -578,6 +578,8 @@
   "feat_x_hideGrok_desc": { "message": "Hide the Grok entry in the left menu, the Grok drawer in the bottom-right corner, and Grok buttons inside posts." },
   "feat_x_hideEngagementCounts_label": { "message": "Hide engagement counts" },
   "feat_x_hideEngagementCounts_desc": { "message": "Hide reply / repost / like / view counts only. The buttons stay, so interactions work as before." },
+  "feat_x_hideReplies_label": { "message": "Hide replies to posts" },
+  "feat_x_hideReplies_desc": { "message": "Hide the replies and recommended posts listed below a post, on the post page and in the photo viewer. The author's own thread and the reply box stay." },
   "feat_x_followingTabDefault_label": { "message": "Open Home on \"Following\"" },
   "feat_x_followingTabDefault_desc": { "message": "Switch Home from \"For you\" to \"Following\" (once per page view; if you switch back to \"For you\" yourself, it stops interfering)." },
   "tabSettings": {"message":"Settings"},

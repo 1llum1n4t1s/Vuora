@@ -55,6 +55,7 @@ const createEnv = ({ file, guardKey, pathname = "/home", topFrame = true, guard 
     XCleaner: G.XCleaner,
     TikTokCleaner: G.TikTokCleaner,
     MutationObserver: FakeObserver,
+    ResizeObserver: FakeObserver,
     requestAnimationFrame: (callback) => { const id = nextId++; frames.set(id, callback); return id; },
     cancelAnimationFrame: (id) => frames.delete(id),
     setTimeout: (callback, delay) => { const id = nextId++; timeouts.set(id, { callback, delay }); return id; },
@@ -207,6 +208,35 @@ describe("x-cleaner.js", () => {
       h.observers[0].callback();
       h.observers[0].callback();
       assert.equal(h.pendingFrames(), 1);
+    });
+  });
+
+  describe("返信の監視の開始と停止", () => {
+    it("hideReplies を ON にすると監視と走査を始める", () => {
+      const h = xEnv();
+      h.update(on("hideReplies"));
+      assert.deepStrictEqual([h.observers[0].targets, h.pendingFrames(), h.pendingTimeouts()], [[[h.root, { childList: true, subtree: true }]], 1, [250]]);
+    });
+
+    it("OFF にすると監視と走査を止め、付けた印を外す", () => {
+      const h = xEnv();
+      h.update(on("hideReplies"));
+      const cell = new FakeNode("div");
+      cell.setAttribute("data-cpa-x-reply", "hide");
+      h.document.keyed.set("[data-cpa-x-reply]", [cell]);
+      h.update({ active: false });
+      assert.deepStrictEqual(
+        [h.observers.map((o) => o.disconnected), h.pendingFrames(), h.pendingTimeouts(), cell.getAttribute("data-cpa-x-reply")],
+        [[true, true], 0, [], null]
+      );
+    });
+
+    it("拡張機能が失効した後の走査は、クラスを外して監視を止める", () => {
+      const h = xEnv();
+      h.update(on("hideReplies"));
+      h.chrome.runtime.id = undefined;
+      h.runFrames();
+      assert.deepStrictEqual([h.classes(), h.observers.map((o) => o.disconnected)], [[], [true, true]]);
     });
   });
 

@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "Oculta solo los contadores de respuestas / reposts / Me gusta / vistas. Los botones se mantienen, así que las interacciones funcionan como antes."
   },
+  "feat_x_hideReplies_label": {
+    "message": "Ocultar respuestas a los posts"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "Oculta las respuestas y los posts recomendados debajo de un post, en su página y en el visor de fotos. El hilo del propio autor y el campo de respuesta se mantienen."
+  },
   "feat_x_followingTabDefault_label": {
     "message": "Abrir Inicio en «Siguiendo»"
   },

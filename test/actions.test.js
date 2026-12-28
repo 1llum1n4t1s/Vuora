@@ -1086,7 +1086,7 @@ describe("SearchFixer.DEFAULT_FEATURES imageDownload", () => {
 
 // 件数を増減した場合はこことドキュメントを同時更新する。
 describe("FEATURES counts (drift against the documents)", () => {
-  for (const [name, count] of [["SearchFixer", 42],["InstagramCleaner", 12], ["TikTokCleaner", 3], ["XCleaner", 10]]) {
+  for (const [name, count] of [["SearchFixer", 42],["InstagramCleaner", 12], ["TikTokCleaner", 3], ["XCleaner", 11]]) {
     it(`${name} has ${count}`, () => {
       assert.equal(G[name].FEATURES.length, count);
     });

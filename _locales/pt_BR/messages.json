@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "Oculta apenas as contagens de respostas / reposts / curtidas / visualizações. Os botões permanecem, então as interações funcionam como antes."
   },
+  "feat_x_hideReplies_label": {
+    "message": "Ocultar respostas aos posts"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "Oculta as respostas e os posts recomendados abaixo de um post, na página do post e no visualizador de fotos. A sequência do próprio autor e o campo de resposta permanecem."
+  },
   "feat_x_followingTabDefault_label": {
     "message": "Abrir o Início em \"Seguindo\""
   },

@@ -577,6 +577,8 @@
   "feat_x_hideGrok_desc": { "message": "左メニューの Grok 項目・画面右下の Grok ドロワー・投稿内の Grok ボタンを非表示にする" },
   "feat_x_hideEngagementCounts_label": { "message": "反応数（いいね等）を非表示" },
   "feat_x_hideEngagementCounts_desc": { "message": "返信 / リポスト / いいね / 表示回数の数字だけを隠す（ボタンは残るので操作は今までどおり）" },
+  "feat_x_hideReplies_label": { "message": "投稿への返信を非表示" },
+  "feat_x_hideReplies_desc": { "message": "投稿ページと画像の拡大表示で、投稿の下に並ぶ返信とおすすめの投稿を隠す（投稿者本人の連投と返信の入力欄は残る）" },
   "feat_x_followingTabDefault_label": { "message": "ホームを「フォロー中」で開く" },
   "feat_x_followingTabDefault_desc": { "message": "ホームで「おすすめ」が選ばれていたら「フォロー中」タブへ切り替える（1 ページにつき 1 回だけ。自分で「おすすめ」に戻したあとは介入しない）" },
   "tabSettings": {"message":"設定"},

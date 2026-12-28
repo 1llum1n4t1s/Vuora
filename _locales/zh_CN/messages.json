@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "仅隐藏回复 / 转帖 / 点赞 / 查看数。按钮保留，互动操作照常使用。"
   },
+  "feat_x_hideReplies_label": {
+    "message": "隐藏帖子的回复"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "在帖子页面和图片查看器中，隐藏帖子下方的回复和推荐帖子。作者本人的连续帖子和回复输入框会保留。"
+  },
   "feat_x_followingTabDefault_label": {
     "message": "首页默认打开“正在关注”"
   },

@@ -5,11 +5,12 @@
  *
  * 設定は `chrome.storage.local` の `xCleanerEnabled` (master) と `xCleanerFeatures`
  * (オブジェクト) の 2 キーで管理する。TikTok クリーナーと同じ body クラス駆動 CSS が基本で、
- * 唯一 `followingTabDefault` だけ DOM 操作（タブのクリック）が要る。
+ * `followingTabDefault`（タブのクリック）と `hideReplies`（返信セルの印付け）だけ JS の処理が要る。
  *
  * 役割:
  *   - master + features に応じて `<html>` にクラスを付け外しし、CSS 側の表示制御を駆動
  *   - followingTabDefault ON のとき、ホームで「おすすめ」が選ばれていたら「フォロー中」へ切り替える
+ *   - hideReplies ON のとき、投稿ページと画像の拡大表示で、返信と投稿者本人の連投を見分けて印を付ける
  *
  * 設計方針:
  *   - セレクタは `data-testid` + `:has()` の**構造マッチのみ**。X の `aria-label` は UI 言語で
@@ -78,6 +79,7 @@
   function onSettingsChanged() {
     applyBodyClasses();
     syncTabWatcher();
+    syncReplyWatcher();
   }
 
   /** 各機能フラグに応じて `<html>` にクラスを付け外し。 */
@@ -215,12 +217,148 @@
     following.click();
   }
 
+  // ---------- hideReplies（投稿の返信を隠す） ----------
+
+  const CELL_SELECTOR = '[data-testid="cellInnerDiv"]';
+  /** 表示中の投稿。一覧の投稿は tabindex="0"、開いている投稿だけ "-1" になる */
+  const FOCAL_SELECTOR = 'article[data-testid="tweet"][tabindex="-1"]';
+  const REPLY_ATTR = "data-cpa-x-reply";
+  const REPLY_LIST_ATTR = "data-cpa-x-reply-list";
+  const REPLY_HEIGHT_VAR = "--cpa-x-reply-list-height";
+  const AVATAR_PREFIX = "UserAvatar-Container-";
+
+  /** @type {MutationObserver | null} */
+  let replyObserver = null;
+  /** @type {ResizeObserver | null} 残すセルの高さの変化（返信の入力欄が伸びる等）を拾う */
+  let replyResizeObserver = null;
+  /** @type {number | null} */
+  let replyRaf = null;
+  /** @type {number | null} rAF が発火しないバックグラウンドタブ用 */
+  let replyTimer = null;
+  /** @type {WeakMap<Element, {id: string, author: string}>} 一覧 → 表示中の投稿 */
+  const replyPosts = new WeakMap();
+  /** 大きさを監視中のセル */
+  let observedCells = new Set();
+
+  function syncReplyWatcher() {
+    if (!f("hideReplies") || !chrome.runtime?.id) {
+      detachReplyWatcher();
+      return;
+    }
+    if (!replyObserver) {
+      replyObserver = new MutationObserver(scheduleReplyScan);
+      replyObserver.observe(document.documentElement, { childList: true, subtree: true });
+      replyResizeObserver = new ResizeObserver(scheduleReplyScan);
+    }
+    scheduleReplyScan();
+  }
+
+  function detachReplyWatcher() {
+    if (replyRaf !== null) cancelAnimationFrame(replyRaf);
+    if (replyTimer !== null) clearTimeout(replyTimer);
+    replyRaf = replyTimer = null;
+    if (!replyObserver) return;
+    replyObserver.disconnect();
+    replyResizeObserver.disconnect();
+    replyObserver = replyResizeObserver = null;
+    observedCells = new Set();
+    for (const cell of document.querySelectorAll(`[${REPLY_ATTR}]`)) cell.removeAttribute(REPLY_ATTR);
+    for (const list of document.querySelectorAll(`[${REPLY_LIST_ATTR}]`)) clearReplyList(list);
+  }
+
+  function scheduleReplyScan() {
+    replyRaf ??= requestAnimationFrame(() => {
+      replyRaf = null;
+      scanReplies();
+    });
+    replyTimer ??= setTimeout(() => {
+      replyTimer = null;
+      scanReplies();
+    }, RESCAN_FALLBACK_MS);
+  }
+
+  function clearReplyList(list) {
+    list.removeAttribute(REPLY_LIST_ATTR);
+    list.style.removeProperty(REPLY_HEIGHT_VAR);
+  }
+
+  function readReplyCell(element) {
+    const article = element.querySelector("article");
+    const href = article?.querySelector("a:has(time)")?.getAttribute("href") ?? "";
+    const avatar = article?.querySelector(`[data-testid^="${AVATAR_PREFIX}"]`)?.getAttribute("data-testid") ?? "";
+    return {
+      article: article !== null,
+      focal: element.querySelector(FOCAL_SELECTOR) !== null,
+      id: /\/status\/(\d+)/.exec(href)?.[1] ?? "",
+      author: avatar.slice(AVATAR_PREFIX.length).toLowerCase(),
+    };
+  }
+
+  /** 投稿ページ本体と画像の拡大表示は別々の一覧を持つので、一覧ごとに判定する。 */
+  function scanReplies() {
+    if (!chrome.runtime?.id) {
+      active = false;
+      applyBodyClasses();
+      detachReplyWatcher();
+      return;
+    }
+    if (!f("hideReplies")) return;
+
+    const lists = new Set();
+    for (const cell of document.querySelectorAll(CELL_SELECTOR)) lists.add(cell.parentElement);
+    const visibleCells = new Set();
+    for (const list of lists) scanReplyList(list, visibleCells);
+
+    for (const cell of observedCells) if (!visibleCells.has(cell)) replyResizeObserver?.unobserve(cell);
+    for (const cell of visibleCells) if (!observedCells.has(cell)) replyResizeObserver?.observe(cell);
+    observedCells = visibleCells;
+  }
+
+  function scanReplyList(list, visibleCells) {
+    const elements = [...list.children].filter((child) => child.matches(CELL_SELECTOR));
+    const cells = elements.map(readReplyCell);
+    const focal = cells.find((cell) => cell.focal);
+    if (focal) {
+      if (focal.id) replyPosts.set(list, { id: focal.id, author: focal.author });
+      else replyPosts.delete(list);
+    }
+    let post = replyPosts.get(list);
+    // 一覧の要素が別の投稿に使い回されたときは、前の投稿の判定を持ち越さない。
+    const pathId = /\/status\/(\d+)/.exec(location.pathname)?.[1];
+    if (!focal && post && pathId && pathId !== post.id) post = undefined;
+    if (!post) {
+      for (const element of elements) element.removeAttribute(REPLY_ATTR);
+      clearReplyList(list);
+      return;
+    }
+
+    const states = XCleaner.classifyReplyCells(cells, post);
+    let height = 0;
+    elements.forEach((element, index) => {
+      const state = states[index];
+      if (state) {
+        if (element.getAttribute(REPLY_ATTR) !== state) element.setAttribute(REPLY_ATTR, state);
+      } else {
+        element.removeAttribute(REPLY_ATTR);
+      }
+      if (state === "hide") return;
+      visibleCells.add(element);
+      const top = Number(/translateY\((-?[\d.]+)px\)/.exec(element.style.transform)?.[1] ?? 0);
+      height = Math.max(height, top + element.offsetHeight);
+    });
+    list.setAttribute(REPLY_LIST_ATTR, "");
+    const value = `${Math.ceil(height)}px`;
+    if (list.style.getPropertyValue(REPLY_HEIGHT_VAR) !== value) list.style.setProperty(REPLY_HEIGHT_VAR, value);
+  }
+
   // SPA 遷移（pushState / popstate）でも走査する。X は history API で画面遷移するため、
   // MutationObserver だけだと「DOM が変わらない遷移」を取りこぼす。
   window.addEventListener("popstate", scheduleTabScan);
 
   window.addEventListener("pagehide", (ev) => {
     // bfcache 凍結（persisted=true）は observer も凍結されるので温存する。
-    if (!ev.persisted) detachTabWatcher();
+    if (ev.persisted) return;
+    detachTabWatcher();
+    detachReplyWatcher();
   });
 })();

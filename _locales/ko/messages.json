@@ -1371,6 +1371,12 @@
   "feat_x_hideEngagementCounts_desc": {
     "message": "답글 / 리포스트 / 좋아요 / 조회 수만 숨깁니다. 버튼은 그대로여서 기존처럼 사용할 수 있습니다."
   },
+  "feat_x_hideReplies_label": {
+    "message": "게시물의 답글 숨기기"
+  },
+  "feat_x_hideReplies_desc": {
+    "message": "게시물 페이지와 사진 확대 화면에서 게시물 아래의 답글과 추천 게시물을 숨깁니다. 작성자 본인의 스레드와 답글 입력란은 남습니다."
+  },
   "feat_x_followingTabDefault_label": {
     "message": "홈을 \"팔로잉\"으로 열기"
   },

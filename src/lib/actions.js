@@ -1606,6 +1606,7 @@ const XCleanerFeatures = Object.freeze([
   Object.freeze({ key: "hidePremiumUpsell", category: "x_noise" }),
   Object.freeze({ key: "hideGrok", category: "x_noise" }),
   Object.freeze({ key: "hideEngagementCounts", category: "x_noise" }),
+  Object.freeze({ key: "hideReplies", category: "x_noise" }),
   Object.freeze({ key: "followingTabDefault", category: "x_timeline" }),
   Object.freeze({ key: "imageDownload", category: "x_extra" }),
 ]);
@@ -1637,6 +1638,7 @@ const XCleaner = Object.freeze({
     hidePremiumUpsell: "__cpa-x-premium",
     hideGrok: "__cpa-x-grok",
     hideEngagementCounts: "__cpa-x-counts",
+    hideReplies: "__cpa-x-replies",
     // followingTabDefault は CSS ではなく JS（タブ選択）なので BODY_CLASS を持たない。
   }),
 
@@ -1655,6 +1657,40 @@ const XCleaner = Object.freeze({
     if (typeof pathname !== "string") return false;
     const path = pathname.replace(/\/+$/, "") || "/";
     return XCleaner.HOME_PATHS.includes(path);
+  },
+
+  /**
+   * 投稿ページの一覧のセルを「返信として隠す / 残す」に分ける（純粋関数）。
+   *
+   * 表示中の投稿より後ろを隠す。ただし、直後に続く投稿者本人の連投と、それに続く「さらに表示」は
+   * 本文の続きなので残す。長い連投を下まで読むと表示中の投稿が DOM から外れるため、そのときは
+   * 投稿 ID（後の投稿ほど大きい）で前後を判定する。
+   *
+   * @param {{focal: boolean, id: string, author: string, article: boolean}[]} cells DOM 順のセル
+   * @param {{id: string, author: string}} post 表示中の投稿
+   * @returns {("" | "keep" | "hide")[]} "" は表示中の投稿とそれより前（返信先）
+   */
+  classifyReplyCells(cells, post) {
+    const hasFocal = cells.some((cell) => cell.focal);
+    let after = false;
+    let threadEnded = false;
+    let previousKept = false;
+    return cells.map((cell) => {
+      if (cell.focal) {
+        after = true;
+        return "";
+      }
+      if (!after && !hasFocal && cell.id && BigInt(cell.id) > BigInt(post.id)) after = true;
+      if (!after) return "";
+      if (cell.article) {
+        previousKept = !threadEnded && cell.author !== "" && cell.author === post.author;
+        if (!previousKept) threadEnded = true;
+        return previousKept ? "keep" : "hide";
+      }
+      const state = previousKept ? "keep" : "hide";
+      previousKept = false;
+      return state;
+    });
   },
 
   mergeFeatures(stored) {

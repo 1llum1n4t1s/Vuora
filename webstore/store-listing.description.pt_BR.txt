@@ -14,7 +14,7 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
 ・🐦 Limpeza do X (desativada por padrão)
   10 subfunções que organizam os elementos que distraem no X (antigo Twitter).
   Layout: ocultar o painel direito (a linha do tempo se alarga no espaço liberado) / assuntos do momento / sugestões de contas / o dock de mensagens no canto inferior direito
-  Ruído: ocultar posts promovidos / convites ao Premium / Grok / contagens de reações (respostas, reposts, curtidas, visualizações)
+  Ruído: ocultar posts promovidos / convites ao Premium / Grok / contagens de reações (respostas, reposts, curtidas, visualizações) / respostas aos posts
   Linha do tempo: abrir a página inicial na aba «Seguindo»
   Extras: ao passar o mouse sobre a imagem de um post, mostra um botão de salvar e a salva em qualidade original
 
