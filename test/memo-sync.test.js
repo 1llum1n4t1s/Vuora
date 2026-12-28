@@ -88,7 +88,37 @@ describe("MemoSync.decideReconcile / nextSyncState", () => {
   };
   const none = { adopt: false, upload: false, loser: null };
 
+  describe("nextSeen", () => {
+    const stamp = (time, device = "d") => [time, 0, device];
+
+    it("端末ごとに最新の更新印だけを残し、受信の seen・p・更新印も数える", () => {
+      const st = { seen: [stamp(1, "a"), stamp(5, "b")], base: { stamp: stamp(3, "a") } };
+      const rv = { stamp: stamp(9, "c"), seen: [stamp(4, "b")], p: { stamp: stamp(7, "e") } };
+      assert.deepEqual(copy(MemoSync.nextSeen(st, { stamp: stamp(8, "a") }, rv)), [stamp(9, "c"), stamp(8, "a"), stamp(7, "e"), stamp(5, "b")]);
+    });
+
+    it("端末が多いときは新しいほうから 32 件にする", () => {
+      const seen = Array.from({ length: 40 }, (_, i) => stamp(i, `d${i}`));
+      const next = MemoSync.nextSeen({ seen }, null, null);
+      assert.deepEqual([next.length, next[0][0], next[31][0]], [32, 39, 8]);
+    });
+
+    it("壊れた更新印は捨てる", () => {
+      assert.deepEqual(copy(MemoSync.nextSeen({ seen: [null, [1, 2], stamp(1)] }, null, null)), [stamp(1)]);
+    });
+  });
+
   describe("decideReconcile", () => {
+    it("受信の seen に手元版が無ければ、p が手元より新しくても退避する", () => {
+      const rv = v(9, { p: id(v(8)), seen: [[9, 0, "other"]] });
+      assert.equal(decide(v(5), rv, { joined: true, base: id(v(5)) }).loser, "local");
+    });
+
+    it("受信の seen に手元版があれば退避しない", () => {
+      const rv = v(9, { p: id(v(8)), seen: [[5, 0, "d"]] });
+      assert.equal(decide(v(5), rv, { joined: true, base: id(v(5)) }).loser, null);
+    });
+
     it("同期先が空で手元に保管庫があれば送る", () => {
       assert.deepStrictEqual(decide(v(1), null, {}), { ...none, upload: true });
     });
@@ -217,6 +247,21 @@ describe("MemoSync", () => {
       await edit(host, "オフ後の編集");
       await host.runTimers();
       assert.equal(status(host), "off");
+    });
+
+    it("送信に失敗する間に OFF にしても、status は off のまま", async () => {
+      const { host } = await uploaded("ひみつ");
+      await edit(host, "b");
+      const { storage } = host.sandbox.chrome;
+      storage.sync.set = async () => {
+        await storage.local.set({ [K.SETTINGS_SYNC_ENABLED]: false });
+        // OFF の変更通知が届いてから失敗させる。
+        await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+        throw new Error("offline");
+      };
+      await host.runTimers();
+      for (let i = 0; i < 4; i++) await host.settle();
+      assert.deepEqual([status(host), host.pendingTimers()], ["off", 0]);
     });
 
     it("OFF にした後の編集は送らない", async () => {
@@ -681,6 +726,58 @@ describe("MemoSync", () => {
       });
     });
 
+    it("先に送った版を知らない端末が 2 回保存しても、先に送った側の版を退避する", async () => {
+      const { world, a, b } = await pair();
+      const before = copy(world.sync);
+      world.now += 10000;
+      await edit(a, "A版");
+      await a.runTimers();
+      world.sync = before;
+      for (const body of ["B1", "B2"]) {
+        world.now += 20000;
+        await edit(b, body);
+        await b.runTimers();
+      }
+      await a.runTimers();
+      assert.deepEqual([await text(a), await conflictText(a)], ["B2", "A版"]);
+    });
+
+    it("参加前に時計が進んでいた端末でも、参加後に書いた版を退避する", async () => {
+      const world = createWorld();
+      const [a, b] = ["A", "B"].map((device) => createHost(world, { device }));
+      await edit(b, "B版");
+      await enable(b);
+      world.now += 9 * 3600000;
+      await edit(a, "参加前");
+      world.now -= 9 * 3600000;
+      await enable(a);
+      world.now += 20000;
+      await edit(a, "A2");
+      await a.runTimers();
+      await b.runTimers();
+      world.now += 20000;
+      await edit(a, "A3");
+      world.now += 20000;
+      await edit(b, "B3");
+      await b.runTimers();
+      await a.runTimers();
+      assert.deepEqual([await text(a), (await conflictText(a)).includes("A3")], ["B3", true]);
+    });
+
+    it("相手が取り込んだ別の端末の版は、休止していた端末で退避しない", async () => {
+      const { world, a, b } = await pair();
+      const c = createHost(world, { device: "C" });
+      await enable(c);
+      for (const [host, body] of [[a, "A1"], [b, "B1"], [a, "A2"]]) {
+        world.now += 20000;
+        await edit(host, body);
+        await host.runTimers();
+        await (host === a ? b : a).runTimers();
+      }
+      await c.runTimers();
+      assert.deepEqual([await text(c), K.MEMO_CONFLICT in c.data.local], ["A2", false]);
+    });
+
     it("途中の版を飛ばして受信しても、元にした版が自分の版より新しければ退避しない", async () => {
       const { world, a, b } = await pair();
       world.now += 20000;
@@ -768,6 +865,7 @@ describe("MemoSync", () => {
         await edit(a, "A newer");
         await a.runTimers();
         delete world.sync[HEAD].p;
+        delete world.sync[HEAD].seen;
         await b.runTimers();
         return b;
       };

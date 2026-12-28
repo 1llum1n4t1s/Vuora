@@ -12,6 +12,7 @@
   const MIN_INTERVAL = 10000;
   const RETRY_DELAY = 15000;
   const MAX_RETRY = 3;
+  const SEEN_MAX = 32; // head に載せる更新印の上限（1項目の容量に収める）。超えたら古いものから外す。
   const REPAIR_AFTER = 3; // incomplete がこの回数連続したときだけ修復する。
   let incompleteStreak = 0;
   let enabled = false;
@@ -26,6 +27,15 @@
   const validStamp = (s) => Array.isArray(s) && s.length === 3 && Number.isSafeInteger(s[0]) && s[0] >= 0 &&
     Number.isSafeInteger(s[1]) && s[1] >= 0 && typeof s[2] === "string" && /^[\w-]{1,64}$/.test(s[2]);
   const validIdent = (p) => Boolean(p) && typeof p.keyId === "string" && Number.isSafeInteger(p.rev) && validStamp(p.stamp);
+  // 端末ごとに最新の更新印だけを残す。同じ端末の版は、後のものが前のものを取り込むか退避している。
+  function mergeSeen(...stamps) {
+    const latest = new Map();
+    for (const s of stamps) {
+      if (validStamp(s) && !(latest.has(s[2]) && MS.compareStamp(latest.get(s[2]), s) >= 0)) latest.set(s[2], s.slice());
+    }
+    return [...latest.values()].sort((a, b) => MS.compareStamp(b, a)).slice(0, SEEN_MAX);
+  }
+  const isSeen = (seen, stamp) => seen.some((s) => s[2] === stamp[2] && MS.compareStamp(s, stamp) >= 0);
   const validHead =(h) => Boolean(h) && h.v === 1 && typeof h.keyId === "string" && /^[\w-]{1,64}$/.test(h.keyId) &&
     Number.isSafeInteger(h.rev) && h.rev >= 0 && validStamp(h.stamp) && Number.isInteger(h.n) && h.n >= 1 && h.n <= 16 &&
     typeof h.iv === "string";
@@ -34,7 +44,7 @@
 
   const setStatus = (status) => chrome.storage.local.set({ [K.MEMO_SYNC_STATUS]: status });
 
-  // head `{v,keyId,rev,stamp,n,iv,p?}` と、チャンク `{id(=head.iv),d}` の全部が揃い、key の keyId が head と一致するまで組み立てない。
+  // head `{v,keyId,rev,stamp,n,iv,p?,seen?}` と、チャンク `{id(=head.iv),d}` の全部が揃い、key の keyId が head と一致するまで組み立てない。
   // 揃わない間は incomplete（head を添える）を返し、repair が手元の版で上書きして直せるか判定する。
   async function readRemote() {
     const base = await chrome.storage.sync.get([HEAD, KEY]);
@@ -55,6 +65,7 @@
     const key = rec && typeof rec.raw === "string" ? { keyId: rec.keyId, raw: rec.raw } : null;
     const vault = { v: 1, keyId: head.keyId, rev: head.rev, stamp: head.stamp.slice(), iv: head.iv, ct: MemoCrypto.joinChunks(parts) };
     if (validIdent(head.p)) vault.p = { keyId: head.p.keyId, rev: head.p.rev, stamp: head.p.stamp.slice() };
+    if (Array.isArray(head.seen)) vault.seen = mergeSeen(...head.seen);
     return { state: "ok", n: head.n, key, vault };
   }
 
@@ -75,10 +86,12 @@
       } else if (MS.compareStamp(rv.stamp, vault.stamp) > 0) {
         adopt = true;
         // 受信の元にした版 p が手元版なら、手元版は受信側に取り込み済み。違えば手元版は受信側を知らない並行の版。
-        // p が無い受信は元の版が分からないので並行とみなす（同じ本文なら退避されない）。
+        // 相手が取り込んだ版は seen で分かる。seen の無い（以前の版の拡張が書いた）受信だけ、p の新しさから推定する。
+        // p も無い受信は元の版が分からないので並行とみなす（同じ本文なら退避されない）。
         const derived = Boolean(rv.p) && sameVault(rv.p, vault);
-        const parallel = rv.p ? MS.compareStamp(rv.p.stamp, vault.stamp) < 0 : true;
-        if (!derived && (dirty || parallel)) loser = "local";
+        const parallel = rv.seen ? !isSeen(rv.seen, vault.stamp)
+          : dirty || !rv.p || MS.compareStamp(rv.p.stamp, vault.stamp) < 0;
+        if (!derived && parallel) loser = "local";
       } else {
         // 古い stamp の受信は巻き戻しとして無視し、新しい local を送る。
         // ただし、見たことのない版（base・その元にした版・退避済みの版のどれでもない）は並行の版なので、dirty に関係なく退避する。
@@ -102,7 +115,13 @@
     return next;
   }
 
-  globalThis.MemoSync = { decideReconcile, nextSyncState };
+  // この端末が取り込んだか退避した版の更新印。reconcile の後は、手元の版も受信した版も必ずどちらかになっている（初回参加で退避した手元の版だけは渡さない）。
+  function nextSeen(st, vault, rv) {
+    return mergeSeen(...(Array.isArray(st.seen) ? st.seen : []), st.base?.stamp, st.baseParent?.stamp, vault?.stamp,
+      ...(rv ? [...(rv.seen || []), rv.p?.stamp, rv.stamp] : []));
+  }
+
+  globalThis.MemoSync = { decideReconcile, nextSyncState, nextSeen };
 
   // 保管庫の入れ替えは MemoService の保存と同じキューで直列化する。
   async function reconcile(remote, gen) {
@@ -128,16 +147,20 @@
     }
     if (conflict && conflict !== s[K.MEMO_CONFLICT]) out[K.MEMO_CONFLICT] = conflict;
     if (adopt) {
-      const { p: _p, ...adopted } = rv; // p は同期用の付帯情報で、local の保管庫には持ち込まない。
+      const { p: _p, seen: _seen, ...adopted } = rv; // p と seen は同期用の付帯情報で、local の保管庫には持ち込まない。
       out[K.MEMO_VAULT] = adopted;
       if (!keyRec || keyRec.keyId !== rv.keyId) out[K.MEMO_KEY] = { keyId: rv.keyId, raw: remoteRaw };
     }
-    out[K.MEMO_SYNC_STATE] = nextSyncState(st, vault, rv, adopt, upload, lastLoser);
+    // 初回参加で退避した手元の版は一度も送っていないので数えない（時計が進んでいた間の更新印が残ると、この端末の後の版が取り込み済みに見える）。
+    const seen = nextSeen(st, adopt && st.joined !== true ? null : vault, rv);
+    out[K.MEMO_SYNC_STATE] = { ...nextSyncState(st, vault, rv, adopt, upload, lastLoser), seen };
+    // 復号と暗号化を待つ間に同期を切られたら、受信した版で上書きしない。
+    if (!enabled || gen !== generation) return { upload: null };
     await chrome.storage.local.set(out);
     if (!upload || !localRaw) return { upload: null };
     // 送り直し（base と同じ版）は、前回送ったときの p をそのまま使う。自分自身を p にしない。
     const parent = loser === "remote" ? ident(rv) : (sameVault(st.base, vault) ? st.baseParent : st.base);
-    return { upload: { vault, key: { keyId: keyRec.keyId, raw: localRaw }, remoteN: remote.n || 0, base: parent || null } };
+    return { upload: { vault, key: { keyId: keyRec.keyId, raw: localRaw }, remoteN: remote.n || 0, base: parent || null, seen } };
   }
 
   // チャンクの欠けが続いて組み立てられないとき、head が手元の版そのもの、または手元のほうが新しければ、手元の版で上書きして直す。
@@ -153,13 +176,13 @@
     if (!same && MS.compareStamp(vault.stamp, head.stamp) <= 0) return null;
     const st = s[K.MEMO_SYNC_STATE] || {};
     const parent = sameVault(st.base, vault) ? st.baseParent : st.base;
-    return { vault, key: { keyId: keyRec.keyId, raw: keyRec.raw }, remoteN: head.n, base: parent || null };
+    return { vault, key: { keyId: keyRec.keyId, raw: keyRec.raw }, remoteN: head.n, base: parent || null, seen: nextSeen(st, vault, null) };
   }
 
   // 1回のアップロードは key / head / 全チャンクを1回の set にまとめる。余剰チャンクはチャンク数が減ったときだけ消す。
-  async function uploadVault({ vault, key, remoteN, base }) {
+  async function uploadVault({ vault, key, remoteN, base, seen }) {
     const chunks = MemoCrypto.splitChunks(vault.ct);
-    const head = { v: 1, keyId: vault.keyId, rev: vault.rev, stamp: vault.stamp, n: chunks.length, iv: vault.iv };
+    const head = { v: 1, keyId: vault.keyId, rev: vault.rev, stamp: vault.stamp, n: chunks.length, iv: vault.iv, seen };
     if (base) head.p = { keyId: base.keyId, rev: base.rev, stamp: base.stamp };
     const data = { [HEAD]: head, [KEY]: { keyId: key.keyId, raw: key.raw } };
     chunks.forEach((d, i) => { data[chunkKey(i)] = { id: vault.iv, d }; });
@@ -180,6 +203,7 @@
   async function synchronize(gen) {
     if (!enabled || gen !== generation) return;
     await MS.flush();
+    if (!enabled || gen !== generation) return;
     await setStatus("working");
     const remote = await readRemote();
     let result;
@@ -194,11 +218,14 @@
     }
     if (!enabled || gen !== generation) return;
     if (result.upload) await uploadVault(result.upload);
+    if (!enabled || gen !== generation) return;
     attempts = 0;
     await setStatus("ready");
   }
 
-  function failed(err) {
+  function failed(err, gen) {
+    // 待つ間に OFF にされたら、OFF の表示を上書きしない。
+    if (!enabled || gen !== generation) return;
     // 原因の切り分けのため種別だけ残す。鍵・平文は出さない。
     const quota = /quota|MAX_ITEMS|MAX_WRITE|QUOTA_BYTES/i.test(String(err?.message));
     console.warn("[Vuora] memo sync failed:", quota ? "quota" : String(err?.message));
@@ -212,7 +239,7 @@
     const wait = fixed ? delay : Math.max(delay, lastUpload + MIN_INTERVAL - Date.now());
     const gen = generation;
     timer = setTimeout(() => {
-      networkQueue = networkQueue.then(() => synchronize(gen)).catch(failed);
+      networkQueue = networkQueue.then(() => synchronize(gen)).catch((err) => failed(err, gen));
     }, wait);
   }
 

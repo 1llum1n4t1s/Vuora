@@ -103,13 +103,13 @@ describe("MemoService", () => {
       assert.equal((await savedText(host)).length, LIMIT / 2);
     });
 
-    it("未保存の編集があれば、その編集の元にした版の baseId と本文を返す", async () => {
+    it("未保存の編集があれば、保存済みの版と違う baseId と、その本文を保存中として返す", async () => {
       const { host, conn } = await stored("元");
       const { baseId } = await conn.request({ type: "status" });
       conn.send({ type: "edit", text: "未保存", seq: 1, baseId });
       await adoptExternal(host, "他PC");
       const res = await conn.request({ type: "status" });
-      assert.deepEqual([res.text, res.baseId], ["未保存", baseId]);
+      assert.deepEqual([res.text, res.unsaved, res.baseId === baseId], ["未保存", "saving", false]);
     });
 
     it("rev を改ざんした保管庫は unreadable で返す", async () => {
@@ -225,7 +225,7 @@ describe("MemoService", () => {
     it("初回の保存で鍵・保管庫・端末 ID を作る。保管庫は v1・rev 1", async () => {
       const { host } = await stored("初回");
       const key = host.data.local[K.MEMO_KEY];
-      assert.deepEqual(withoutCipher(host.data.local[K.MEMO_VAULT]), { v: 1, keyId: key.keyId, rev: 1, stamp: [1_000_000, 0, "A-1"] });
+      assert.deepEqual(withoutCipher(host.data.local[K.MEMO_VAULT]), { v: 1, keyId: key.keyId, rev: 1, stamp: [1_000_000, 0, host.data.local[K.MEMO_SYNC_STATE].device] });
     });
 
     it("storage に平文を残さない", async () => {
@@ -275,6 +275,158 @@ describe("MemoService", () => {
       host.fail.localSet = null;
       await host.sandbox.MemoService.flush();
       assert.equal(await savedText(host), "retry");
+    });
+
+    it("保存に失敗した編集は、続けて失敗した別の popup の編集に押し出されない", async () => {
+      const host = fresh();
+      const [a, b] = [host.connect(), host.connect()];
+      host.fail.localSet = new Error("disk");
+      a.send({ type: "edit", text: "A の編集" });
+      await a.close();
+      b.send({ type: "edit", text: "B の編集" });
+      await host.runTimers();
+      host.fail.localSet = null;
+      await host.sandbox.MemoService.flush();
+      assert.deepEqual([await savedText(host), await conflictText(host)], ["B の編集", "A の編集"]);
+    });
+
+    it("同じ popup の続きの編集は、失敗した分をまとめて 1 回で保存する", async () => {
+      const host = fresh();
+      const conn = host.connect();
+      host.fail.localSet = new Error("disk");
+      conn.send({ type: "edit", text: "retry" });
+      await host.runTimers();
+      conn.send({ type: "edit", text: "retry 2" });
+      await host.runTimers();
+      host.fail.localSet = null;
+      await host.sandbox.MemoService.flush();
+      assert.deepEqual([await savedText(host), host.data.local[K.MEMO_VAULT].rev, K.MEMO_CONFLICT in host.data.local], ["retry 2", 1, false]);
+    });
+
+    it("保存に失敗した編集は、開き直した popup に未保存として見せる", async () => {
+      const host = fresh();
+      const conn = host.connect();
+      host.fail.localSet = new Error("disk");
+      conn.send({ type: "edit", text: "retry" });
+      await conn.close();
+      const res = await host.connect().request({ type: "status" });
+      assert.deepEqual([res.text, res.unsaved], ["retry", "failed"]);
+    });
+
+    it("失敗後に開き直して続きを書いたら、途中の本文を退避せず 1 回で保存する", async () => {
+      const { host, conn } = await stored("base");
+      const { baseId } = await conn.request({ type: "status" });
+      host.fail.localSet = new Error("disk");
+      conn.send({ type: "edit", text: "abc", baseId });
+      await conn.close();
+      const again = host.connect();
+      const reopened = await again.request({ type: "status" });
+      for (const text of ["abcd", "abcde", "abcdef"]) {
+        again.send({ type: "edit", text, baseId: reopened.baseId });
+        await host.runTimers();
+      }
+      host.fail.localSet = null;
+      await host.sandbox.MemoService.flush();
+      assert.deepEqual([await savedText(host), host.data.local[K.MEMO_VAULT].rev, K.MEMO_CONFLICT in host.data.local], ["abcdef", 2, false]);
+    });
+
+    // 版 a を元に p2 が aY、p1 が aX を書き、aY の保存後に書込みが失敗し始めて aX が残った状態。
+    const stuckBehind = async () => {
+      const { host, conn: p2 } = await stored("a");
+      const p1 = host.connect();
+      const { baseId } = await p1.request({ type: "status" });
+      p2.send({ type: "edit", text: "aY", baseId });
+      p1.send({ type: "edit", text: "aX", baseId });
+      await host.settle();
+      host.fail.localSet = new Error("disk");
+      await host.runTimers();
+      const shown = await p2.request({ type: "status" });
+      const continueOnP2 = () => p2.send({ type: "edit", text: "aXZ", baseId: shown.baseId, rootId: shown.rootId });
+      const recover = async () => {
+        host.fail.localSet = null;
+        await host.sandbox.MemoService.flush();
+        return [await savedText(host), await conflictText(host)];
+      };
+      return { host, p1, continueOnP2, recover };
+    };
+
+    it("閉じた popup の編集の続きを、直前の版の書き手が書いても、その版を退避する", async () => {
+      const { p1, continueOnP2, recover } = await stuckBehind();
+      await p1.close();
+      continueOnP2();
+      assert.deepEqual(await recover(), ["aXZ", "aY"]);
+    });
+
+    it("書込みの失敗で続きの編集へまとめるときも、見ていない版を退避する", async () => {
+      const { p1, continueOnP2, recover } = await stuckBehind();
+      continueOnP2();
+      await p1.close();
+      assert.deepEqual(await recover(), ["aXZ", "aY"]);
+    });
+
+    it("書込み中に書いた続きが失敗し、開き直して書き足しても、途中の本文を退避しない", async () => {
+      const { host, conn } = await stored("a");
+      const { baseId } = await conn.request({ type: "status" });
+      const area = host.sandbox.chrome.storage.local;
+      const { set } = area;
+      area.set = (values) => {
+        area.set = set;
+        conn.send({ type: "edit", text: "abc", baseId });
+        return set(values);
+      };
+      conn.send({ type: "edit", text: "ab", baseId });
+      await host.sandbox.MemoService.flush();
+      host.fail.localSet = new Error("disk");
+      await conn.close();
+      const again = host.connect();
+      const shown = await again.request({ type: "status" });
+      again.send({ type: "edit", text: "abcd", baseId: shown.baseId, rootId: shown.rootId });
+      host.fail.localSet = null;
+      await host.runTimers();
+      assert.deepEqual([shown.text, await savedText(host), K.MEMO_CONFLICT in host.data.local], ["abc", "abcd", false]);
+    });
+
+    it("保存失敗の表示中に service worker が再起動しても、元の版を退避しない", async () => {
+      const { host, conn } = await stored("a");
+      const { baseId } = await conn.request({ type: "status" });
+      host.fail.localSet = new Error("disk");
+      conn.send({ type: "edit", text: "ab", baseId });
+      await host.runTimers();
+      const shown = await conn.request({ type: "status" });
+      const restarted = createHost(createWorld(), { local: host.data.local });
+      restarted.connect().send({ type: "edit", text: "abc", baseId: shown.baseId, rootId: shown.rootId });
+      await restarted.runTimers();
+      assert.deepEqual([await savedText(restarted), K.MEMO_CONFLICT in restarted.data.local], ["abc", false]);
+    });
+
+    it("保存前の本文を見て書いた編集は、その本文が保存された後でも退避しない", async () => {
+      const host = fresh();
+      const [a, b] = [host.connect(), host.connect()];
+      a.send({ type: "edit", text: "A" });
+      const { baseId } = await b.request({ type: "status" });
+      await host.runTimers();
+      b.send({ type: "edit", text: "AB", baseId });
+      await host.runTimers();
+      assert.deepEqual([await savedText(host), K.MEMO_CONFLICT in host.data.local], ["AB", false]);
+    });
+
+    it("見た後に書き足された本文は、続きとみなさず退避する", async () => {
+      const host = fresh();
+      const [a, b] = [host.connect(), host.connect()];
+      a.send({ type: "edit", text: "A" });
+      const { baseId } = await b.request({ type: "status" });
+      a.send({ type: "edit", text: "A2" });
+      await a.close();
+      b.send({ type: "edit", text: "B", baseId });
+      await host.runTimers();
+      assert.deepEqual([await savedText(host), await conflictText(host)], ["B", "A2"]);
+    });
+
+    it("状態を読む間に届いた編集は、古い本文で送り返さない", async () => {
+      const { conn } = await stored("old");
+      const asked = conn.request({ type: "status" });
+      conn.send({ type: "edit", text: "new" });
+      assert.equal((await asked).text, "new");
     });
 
     it("flush を二重に呼んでも二重保存しない（繰り返し）", async () => {
@@ -337,6 +489,51 @@ describe("MemoService", () => {
       assert.deepEqual([K.MEMO_CONFLICT in host.data.local, await savedText(host)], [false, "他PCの版を見て編集"]);
     });
 
+    // popup が元にした版を更新できないまま（上限超過の入力中など）追記した場合も、追記した本文を失わない。
+    for (const [name, oversized] of [["上限超過の入力を挟んだ", true], ["入力を挟まない", false]]) {
+      it(`${name}追記の後に古い版を元に編集したら、追記済みの本文を退避する`, async () => {
+        const { host, conn } = await stored("本文");
+        const { baseId } = await conn.request({ type: "status" });
+        await plant(host, "負けた側", "remote");
+        if (oversized) conn.send({ type: "edit", text: "x".repeat(LIMIT + 1), seq: 1, baseId });
+        await conn.request({ type: "resolveConflict", action: "append" });
+        conn.send({ type: "edit", text: "短くした本文", seq: 2, baseId });
+        await host.runTimers();
+        assert.deepEqual([await savedText(host), await conflictText(host), host.data.local[K.MEMO_CONFLICT].origin],
+          ["短くした本文", "本文\n\n---\n\n負けた側", "local"]);
+      });
+    }
+
+    it("別の popup が保存した本文は、古い版を元にした編集で失わない", async () => {
+      const { host, conn } = await stored("元");
+      const other = host.connect();
+      const { baseId } = await other.request({ type: "status" });
+      conn.send({ type: "edit", text: "1つ目", seq: 1, baseId });
+      await host.runTimers();
+      other.send({ type: "edit", text: "2つ目", seq: 1, baseId });
+      await host.runTimers();
+      assert.deepEqual([await savedText(host), await conflictText(host)], ["2つ目", "1つ目"]);
+    });
+
+    it("別の popup の未保存の編集は、上書きせずに先に保存する", async () => {
+      const { host, conn } = await stored("元");
+      const other = host.connect();
+      const { baseId } = await other.request({ type: "status" });
+      conn.send({ type: "edit", text: "1つ目", seq: 1, baseId });
+      other.send({ type: "edit", text: "2つ目", seq: 1, baseId });
+      await host.runTimers();
+      assert.deepEqual([await savedText(host), await conflictText(host)], ["2つ目", "1つ目"]);
+    });
+
+    it("保存の完了は送った popup だけへ返し、ほかの popup へは新しい本文を送る", async () => {
+      const { host, conn } = await stored("元");
+      const other = host.connect();
+      const { baseId } = await conn.request({ type: "status" });
+      conn.send({ type: "edit", text: "新しい", seq: 5, baseId });
+      await host.runTimers();
+      assert.deepEqual([conn.events("saved").at(-1).seq, other.events("saved"), other.events("state").at(-1).text], [5, [], "新しい"]);
+    });
+
     it("退避つきの保存で書込みに失敗したら io を通知し、退避を作らない（依存の失敗）", async () => {
       const { host, conn } = await stored("元");
       const { baseId } = await conn.request({ type: "status" });
@@ -391,7 +588,7 @@ describe("MemoService", () => {
       const res = await conn.request({ type: "status" });
       assert.deepEqual([res.text, res.conflict], ["新しい入力", true]);
       const merged = await conn.request({ type: "resolveConflict", action: "append" });
-      assert.equal(merged.text, "新しい入力\n\n---\n\n保存済み");
+      assert.equal(merged.text, "新しい入力\n\n===\n\n保存済み"); // この PC が書いた版なので local の区切り
     });
 
     it("初回で保存済みの本文が無ければ、baseId が無くても競合を出さない", async () => {
@@ -443,18 +640,33 @@ describe("MemoService", () => {
       assert.deepEqual([res.ok, res.conflict, res.text], [true, false, "現在\n\n---\n\n負けた側"]);
     });
 
+    // 表示中の退避（status が返した識別子）を破棄する。
+    const discard = async (conn, conflictId) => conn.request({
+      type: "resolveConflict", action: "discard", conflictId: conflictId ?? (await conn.request({ type: "status" })).conflictId });
+
     it("discard は本文を変えない", async () => {
       const { host, conn } = await stored("現在");
       await plant(host, "捨てる");
-      await conn.request({ type: "resolveConflict", action: "discard" });
+      await discard(conn);
       assert.equal(await savedText(host), "現在");
     });
 
     it("discard は退避を消して ok を返す", async () => {
       const { host, conn } = await stored("現在");
       await plant(host, "捨てる");
-      const res = await conn.request({ type: "resolveConflict", action: "discard" });
+      const res = await discard(conn);
       assert.deepEqual([res.ok, K.MEMO_CONFLICT in host.data.local], [true, false]);
+    });
+
+    it("discard は、押した後に増えた退避を消さず、今の状態を返す", async () => {
+      const { host, conn } = await stored("two");
+      await plant(host, "one");
+      const { conflictId } = await conn.request({ type: "status" });
+      const other = host.connect();
+      other.send({ type: "edit", text: "three" });
+      await other.close();
+      const res = await discard(conn, conflictId);
+      assert.deepEqual([res.conflict, (await conflictText(host)).includes("two")], [true, true]);
     });
 
     it("origin が local の退避は専用の区切りで足す", async () => {
@@ -531,6 +743,64 @@ describe("MemoService", () => {
       assert.equal(K.MEMO_CONFLICT in host.data.local, true);
     });
 
+    describe("本文が空で、退避が上限を超えるときの append", () => {
+      const move = async (conflict, origin) => {
+        const { host, conn } = await stored("");
+        await plant(host, conflict, origin);
+        const res = await conn.request({ type: "resolveConflict", action: "append" });
+        return { host, conn, res };
+      };
+
+      it("収まる分を本文へ移し、残りを退避に残す", async () => {
+        const text = `${"a".repeat(LIMIT - 100)}\n${"b".repeat(500)}`;
+        const { host, res } = await move(text, "remote");
+        assert.deepEqual([res.ok, res.conflict, res.conflictOrigin], [true, true, "remote"]);
+        assert.deepEqual([await savedText(host), await conflictText(host)], [`${"a".repeat(LIMIT - 100)}\n`, "b".repeat(500)]);
+      });
+
+      it("改行が後半に無ければ、絵文字を割らずに上限で切る", async () => {
+        const text = `x\n${"😀".repeat(LIMIT / 4 + 10)}`;
+        const { host } = await move(text, "local");
+        const [head, rest] = [await savedText(host), await conflictText(host)];
+        assert.equal(head + rest, text);
+        assert.equal(head.isWellFormed() && rest.isWellFormed(), true);
+      });
+
+      it("混在の退避の残りは、切った位置の部分の区切りで始まる", async () => {
+        const { host } = await move(`\n\n---\n\nA\n\n===\n\n${"b".repeat(LIMIT)}`, "mixed");
+        assert.match(await conflictText(host), /^\n\n===\n\nb+$/);
+      });
+
+      it("本文を空にして繰り返せば、退避を全部取り出せる", async () => {
+        const text = "c".repeat(LIMIT * 2 + 10);
+        const { host, conn } = await move(text, "remote");
+        let taken = (await savedText(host)).length;
+        while (K.MEMO_CONFLICT in host.data.local) {
+          const { baseId } = await conn.request({ type: "status" });
+          conn.send({ type: "edit", text: "", seq: 1, baseId });
+          await conn.request({ type: "resolveConflict", action: "append" });
+          taken += (await savedText(host)).length;
+        }
+        assert.equal(taken, text.length);
+      });
+
+      it("平文を storage に残さない", async () => {
+        const { host } = await move("秘密".repeat(LIMIT), "remote");
+        assert.equal(JSON.stringify(host.data.local).includes("秘密"), false);
+      });
+    });
+
+    it("discard は、未保存の編集がこれから退避する版まで消さない", async () => {
+      const { host, conn } = await stored("元");
+      const { baseId } = await conn.request({ type: "status" });
+      await plant(host, "表示中の退避", "remote");
+      await adoptExternal(host, "見ていない版");
+      conn.send({ type: "edit", text: "自分の編集", seq: 1, baseId });
+      await discard(conn);
+      await host.runTimers();
+      assert.deepEqual([await savedText(host), await conflictText(host)], ["自分の編集", "見ていない版"]);
+    });
+
     it("退避が無ければ none を返す", async () => {
       const res = await fresh().connect().request({ type: "resolveConflict", action: "append" });
       assert.deepEqual([res.ok, res.reason], [false, "none"]);
@@ -580,6 +850,13 @@ describe("MemoService", () => {
       host.data.local[K.MEMO_CONFLICT] = merged;
       await conn.request({ type: "resolveConflict", action: "append" });
       assert.equal(await savedText(host), "自分の編集\n\n---\n\n他PC版\n\n===\n\nこの PC の版");
+    });
+
+    it("読めない退避は、読める負け側で置き換える", async () => {
+      const { host } = await remoteConflict();
+      const broken = { ...host.data.local[K.MEMO_CONFLICT], rev: 999 };
+      const { merged } = await merge(host, broken);
+      assert.deepEqual([await cleartext(host, merged, merged), merged.origin], ["この PC の版", "local"]);
     });
 
     it("mixed の退避は status の conflictOrigin が mixed", async () => {

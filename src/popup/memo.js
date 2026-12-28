@@ -29,6 +29,7 @@
   // edit の送信ごとに増やす連番と、最後に採用した state の baseId（background が古い版への上書きを見分ける）。
   let seq = 0;
   let baseId;
+  let rootId; // baseId のほかに、今の本文の元になった保存済みの版。service worker が止まった後の照合に使う。
   // 最初の正常な state を受け取るまでは編集させない（読む前の空欄への入力で、保存済みの本文を上書きしないため）。
   let loaded = false;
   let loading = false;
@@ -73,9 +74,17 @@
     else if (message?.event === "saved") {
       // background が保存し終えた通知。以降は他端末の更新も受け取れるようにする。
       // 最後に送った edit への通知だけを保存済みとする（古い seq の通知で、後続の未保存の入力を済み扱いにしない）。
-      if (text.readOnly || message.seq !== seq) return;
+      if (text.readOnly) return;
+      if (message.seq !== seq) {
+        // 今の入力は、保存されたこの版の続きを書いたもの。service worker が止まっても見た版だと示せるように控える。
+        if (edited && message.baseId !== undefined) rootId = message.baseId;
+        return;
+      }
       // 自分が書いた版の識別子を取り込む（SW 再起動後に前回の書込みを他 PC の版と取り違えさせない）。
-      if (message.baseId !== undefined) baseId = message.baseId;
+      if (message.baseId !== undefined) {
+        baseId = message.baseId;
+        rootId = undefined;
+      }
       edited = false;
       saveState.textContent = t("memoSaved");
       saveState.classList.remove("is-error");
@@ -86,7 +95,9 @@
   }
 
   // 競合帯の表示。background の conflictOrigin が "local" ならこの PC の以前の版を退避した旨を、それ以外（"remote"・"mixed"・未指定）は別 PC の版を退避した旨を出す。
+  let conflictId; // 表示中の退避。破棄のときに添え、見ていない退避を消させない。
   function showConflict(state) {
+    conflictId = state.conflictId;
     conflict.hidden = state.conflict !== true;
     if (conflict.hidden) return;
     const note = conflict.querySelector?.(".memo-note");
@@ -114,10 +125,14 @@
     if (!edited || incoming === text.value) {
       if (incoming !== text.value) text.value = incoming;
       // 本文を採用したときだけ baseId を進める（採用しなかった state の baseId を持つと、他端末の更新を上書きしてしまう）。
-      if (state.baseId !== undefined) baseId = state.baseId;
-      edited = false;
-      saveState.textContent = t("memoSaved");
-      saveState.classList.remove("is-error");
+      if (state.baseId !== undefined) {
+        baseId = state.baseId;
+        rootId = state.rootId;
+      }
+      // まだ書けていない本文は「保存しました」と出さない。自分の編集なら saved が届くまで編集中のままにする。
+      if (state.unsaved === undefined) edited = false;
+      saveState.textContent = t({ failed: "memoSaveError", saving: "memoSaving" }[state.unsaved] ?? "memoSaved");
+      saveState.classList.toggle("is-error", state.unsaved === "failed");
     }
     if (!restored) {
       restored = true;
@@ -166,7 +181,7 @@
     saveState.classList.remove("is-error");
     showUsage(byteLength(text.value));
     seq += 1;
-    if (!send({ type: "edit", text: text.value, seq, baseId })) {
+    if (!send({ type: "edit", text: text.value, seq, baseId, rootId })) {
       saveState.textContent = t("memoSaveError");
       saveState.classList.add("is-error");
     }
@@ -177,12 +192,14 @@
   async function resolveConflict(action) {
     conflictAppend.disabled = true;
     conflictDiscard.disabled = true;
-    const response = await request({ type: "resolveConflict", action });
+    const response = await request({ type: "resolveConflict", action, conflictId });
     conflictAppend.disabled = false;
     conflictDiscard.disabled = false;
-    if (response?.ok) conflict.hidden = true;
+    // 上限に収まらない退避は一部だけ本文へ移り、残りがまだある。
+    if (response?.ok) showConflict(response);
+    else if (response?.reason === "none") conflict.hidden = true; // 別の popup が先に処理した。
     else {
-      saveState.textContent = t("memoSaveError");
+      saveState.textContent = t(response?.reason === "tooLarge" ? "memoTooLarge" : "memoSaveError");
       saveState.classList.add("is-error");
     }
   }

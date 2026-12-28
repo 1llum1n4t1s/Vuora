@@ -229,6 +229,22 @@ describe("popup のメモ帳欄 (memo.js)", () => {
       assert.equal(el.memoSaveState.textContent, "memoUnreadable");
     });
 
+    for (const [unsaved, label] of [["failed", "memoSaveError"], ["saving", "memoSaving"]]) {
+      it(`まだ書けていない本文（${unsaved}）は、保存済みと表示しない`, async () => {
+        const { el, send } = await setup();
+        await send(state({ text: "abc", unsaved }));
+        assert.deepEqual([el.memoText.value, el.memoSaveState.textContent], ["abc", label]);
+      });
+    }
+
+    it("まだ書けていない自分の編集は、同じ本文の state が来ても、別の本文で上書きさせない", async () => {
+      const { el, send } = await setup();
+      type(el, "mine");
+      await send(state({ text: "mine", unsaved: "failed" }));
+      await send(state({ text: "other" }));
+      assert.equal(el.memoText.value, "mine");
+    });
+
     it("カーソル位置だけを復元し、本文の長さで切り詰める", async () => {
       const { el, send } = await setup({ cursor: [3, 99], statusReply: { ok: false } });
       await send(state({ text: "abcde", bytes: 5 }));
@@ -447,7 +463,45 @@ describe("popup のメモ帳欄 (memo.js)", () => {
     });
   });
 
+  describe("rootId の引き継ぎ", () => {
+    it("まだ書けていない本文を採用したら、その元の版を次の edit に載せる", async () => {
+      const { el, log, send } = await setup();
+      await send(state({ text: "one", unsaved: "failed", baseId: "e1", rootId: "v1" }));
+      type(el, "one!");
+      assert.deepEqual([edits(log).at(-1).baseId, edits(log).at(-1).rootId], ["e1", "v1"]);
+    });
+
+    it("古い seq の saved の版は、入力中の本文の元の版として載せる", async () => {
+      const { el, log, send } = await setup();
+      await send(state({ text: "one", baseId: "b1" }));
+      type(el, "a");
+      type(el, "ab");
+      await send({ event: "saved", seq: 1, baseId: "v2" });
+      type(el, "abc");
+      assert.deepEqual([edits(log).at(-1).baseId, edits(log).at(-1).rootId], ["b1", "v2"]);
+    });
+
+    it("最後の seq の saved を受けたら、前の rootId を載せない", async () => {
+      const { el, log, send } = await setup();
+      await send(state({ text: "one", unsaved: "failed", baseId: "e1", rootId: "v1" }));
+      type(el, "a");
+      await send({ event: "saved", seq: 1, baseId: "v2" });
+      type(el, "ab");
+      assert.deepEqual([edits(log).at(-1).baseId, edits(log).at(-1).rootId], ["v2", undefined]);
+    });
+  });
+
   describe("resolveConflict（競合帯のボタン）", () => {
+    it("別の popup が先に処理していたら、失敗と表示せず競合帯を隠す", async () => {
+      const { el, log, reply } = await setup();
+      el.memoConflict.hidden = false;
+      const before = el.memoSaveState.textContent;
+      el.memoConflictAppend.fire("click");
+      reply({ id: log.posted.at(-1).id, ok: false, reason: "none" });
+      await settle();
+      assert.deepEqual([el.memoConflict.hidden, el.memoSaveState.textContent], [true, before]);
+    });
+
     it("append を要求 ID つきで送る", async () => {
       const { el, log } = await setup();
       el.memoConflictAppend.fire("click");
@@ -470,10 +524,28 @@ describe("popup のメモ帳欄 (memo.js)", () => {
       assert.deepEqual([el.memoConflict.hidden, el.memoConflictAppend.disabled], [true, false]);
     });
 
-    it("discard を送る", async () => {
-      const { el, log } = await setup();
+    it("成功しても退避が残っていれば競合帯を残す", async () => {
+      const { el, log, reply } = await setup();
+      el.memoConflict.hidden = false;
+      el.memoConflictAppend.fire("click");
+      reply({ id: log.posted.at(-1).id, ok: true, conflict: true, conflictOrigin: "local" });
+      await settle();
+      assert.equal(el.memoConflict.hidden, false);
+    });
+
+    it("上限超過の失敗は、上限を超えた旨を表示する", async () => {
+      const { el, log, reply } = await setup();
+      el.memoConflictAppend.fire("click");
+      reply({ id: log.posted.at(-1).id, ok: false, reason: "tooLarge" });
+      await settle();
+      assert.equal(el.memoSaveState.textContent, "memoTooLarge");
+    });
+
+    it("discard は、表示中の退避の識別子を添えて送る", async () => {
+      const { el, log, send } = await setup();
+      await send(state({ conflict: true, conflictId: "c1" }));
       el.memoConflictDiscard.fire("click");
-      assert.equal(log.posted.at(-1).action, "discard");
+      assert.deepEqual([log.posted.at(-1).action, log.posted.at(-1).conflictId], ["discard", "c1"]);
     });
 
     it("失敗の応答では競合帯を残し、保存エラーを表示する（依存の失敗）", async () => {
