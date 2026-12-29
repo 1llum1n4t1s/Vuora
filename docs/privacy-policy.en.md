@@ -1,6 +1,6 @@
 # Privacy Policy — Vuora
 
-Last updated: December 28, 2026
+Last updated: December 29, 2026
 
 ## Introduction
 
