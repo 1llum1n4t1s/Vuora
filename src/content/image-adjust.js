@@ -10,7 +10,7 @@
  *
  * X のように、透明な img の直前の要素へ背景として画像を描くサイトのため、その要素（背景の相方）も一緒に扱う。
  * 有効化: imageGammaEnabled / imageRotateEnabled（どちらも既定 OFF）。両方 OFF の間はページに何も加えない。
- * 操作部品は video-adjust-core.js、filter の組み立ては video-gamma.js と共有する。
+ * チップの見た目は overlay-chip.js、操作部品は video-adjust-core.js、filter の組み立ては video-gamma.js と共有する。
  */
 
 (() => {
@@ -19,6 +19,7 @@
   if (!chrome?.runtime?.id) return;
 
   const Adjust = globalThis.__cpaVideoAdjust;
+  const Chip = globalThis.__cpaOverlayChip;
   const MARK = "data-cpa-image-gamma";
   const FILTER_ID = "__cpa-image-gamma";
   const HOST_ID = "__cpa-image-gamma-svg";
@@ -26,12 +27,8 @@
   const MIN_SIDE = 100;
   /** チップを出す画像の最小の幅。 */
   const MIN_CHIP_WIDTH = 160;
-  /** ポインターが止まってからチップを出すまでと、出してから消すまでの時間（ミリ秒）。 */
+  /** ポインターが止まってからチップを出すまでの時間（ミリ秒）。 */
   const REST_MS = 200;
-  const HIDE_DELAY_MS = 2500;
-  /** これより狭い画像では項目名を省く。 */
-  const NARROW_WIDTH = 420;
-  const FONT = "500 13px / 1 Roboto, system-ui, sans-serif";
   const SETTINGS = Object.freeze({
     gamma: StorageKeys.IMAGE_GAMMA_ENABLED,
     gammaValue: StorageKeys.IMAGE_GAMMA_VALUE,
@@ -248,42 +245,27 @@
   let hideTimer = 0;
   let pointer = null;
 
-  function setStyle(element, styles) {
-    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
-    return element;
-  }
-
-  function styleButton(button) {
-    setStyle(button, {
-      flex: "none", height: "28px", padding: "0 8px", border: "0", "border-radius": "14px",
-      background: "transparent", color: "#ffffff", font: FONT, "white-space": "nowrap", cursor: "pointer",
-    });
-    // クリックでフォーカスを奪わない（サイトのキー操作がこのボタンへ向かうのを防ぐ）。
-    button.tabIndex = -1;
-    button.addEventListener("mousedown", (event) => event.preventDefault());
-    return button;
-  }
-
   function makeGroup(text, controls) {
-    const group = setStyle(document.createElement("div"), {
-      display: "none", "align-items": "center", gap: "2px", padding: "4px", "border-radius": "18px", background: "rgba(18, 18, 18, 0.88)",
-    });
-    const label = setStyle(document.createElement("span"), { padding: "0 4px 0 8px", color: "rgba(255, 255, 255, 0.7)", font: FONT, "white-space": "nowrap" });
-    label.textContent = text;
+    const label = Chip.createLabel(text);
     labels.push(label);
+    const group = Chip.setStyle(document.createElement("div"), Chip.SURFACE);
     group.append(label, ...controls);
     return group;
   }
 
   function buildChip() {
-    host = setStyle(document.createElement("div"), {
-      position: "fixed", left: "0", top: "0", width: "0", height: "0", "z-index": "2147483647", "pointer-events": "none",
-      // ポップオーバーにしたときの既定の枠・背景・切り抜きを消す。
-      margin: "0", padding: "0", border: "0", background: "none", overflow: "visible",
-    });
-    chip = setStyle(document.createElement("div"), {
-      position: "fixed", display: "none", "flex-wrap": "wrap", gap: "6px", width: "max-content", "pointer-events": "auto", "user-select": "none",
-    });
+    ({ host, chip } = Chip.createChip({ "flex-wrap": "wrap", gap: "6px", width: "max-content" }, {
+      onEnter() {
+        hovering = true;
+        clearTimeout(hideTimer);
+      },
+      onLeave() {
+        hovering = false;
+        scheduleHide();
+      },
+    }));
+    // ポップオーバーにしたときの既定の枠・背景・切り抜きを消す。
+    Chip.setStyle(host, { margin: "0", padding: "0", border: "0", background: "none", overflow: "visible" });
     gamma = Adjust.createGammaControl({
       action: Actions.IMAGE_GAMMA_SET_VALUE,
       preview: (value) => {
@@ -293,27 +275,14 @@
       },
     });
     gamma.slider.tabIndex = -1;
-    setStyle(gamma.slider, { flex: "none", width: "100px", margin: "0 4px", "accent-color": "#ffffff", cursor: "pointer" });
-    setStyle(styleButton(gamma.reset), { "min-width": "46px", "font-variant-numeric": "tabular-nums" });
+    Chip.setStyle(gamma.slider, { flex: "none", width: "100px", margin: "0 4px", "accent-color": Chip.TEXT, cursor: "pointer" });
+    Chip.styleButton(gamma.reset, { "min-width": "46px", "font-variant-numeric": "tabular-nums" });
     const name = Adjust.i18n("imageRotateName", "Rotate image");
     groups = {
       gamma: makeGroup(Adjust.i18n("videoGammaSubLabel", "Gamma value"), [gamma.slider, gamma.reset]),
-      rotate: makeGroup(name, Adjust.createRotateButtons(undefined, { rotate, name }).map(styleButton)),
+      rotate: makeGroup(name, Adjust.createRotateButtons(undefined, { rotate, name }).map((button) => Chip.styleButton(button))),
     };
     chip.append(groups.gamma, groups.rotate);
-    // チップ上の操作を、画像のリンクやビューアーのショートカットへ届かせない。
-    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "dblclick", "keydown", "keyup", "contextmenu"]) {
-      chip.addEventListener(type, (event) => event.stopPropagation());
-    }
-    chip.addEventListener("pointerenter", () => {
-      hovering = true;
-      clearTimeout(hideTimer);
-    });
-    chip.addEventListener("pointerleave", () => {
-      hovering = false;
-      scheduleHide();
-    });
-    host.attachShadow({ mode: "closed" }).append(chip);
   }
 
   /** 画像の枠。回した画像は見かけの矩形が縮むので、同じ中心で回す前の大きさに直す。 */
@@ -334,17 +303,16 @@
 
   /** チップを、画像と同じ最前面の層へ置く。 */
   function placeHost(img) {
-    // 全画面表示中は全画面の要素の中へ移す（外に置いたままだと見えない）。
     const full = document.fullscreenElement;
     // モーダルやポップオーバーの中の画像では、その外に置くと下に隠れ、モーダルなら押すこともできない。
     const layer = img.closest("dialog:modal, [popover]:popover-open");
     const inLayer = layer !== null && !(full && layer.contains(full));
-    const parent = inLayer ? layer : full && !/^(VIDEO|IMG)$/.test(full.tagName) ? full : document.documentElement;
-    if (host.parentNode !== parent) parent.append(host);
     if (!inLayer) {
+      Chip.mountHost(host);
       host.removeAttribute("popover");
       return;
     }
+    if (host.parentNode !== layer) layer.append(host);
     // 自分もポップオーバーにすると、枠の transform や overflow の影響を受けずに画面基準で置ける。
     host.setAttribute("popover", "manual");
     if (!host.matches(":popover-open")) host.showPopover();
@@ -358,7 +326,7 @@
     const box = frameOf(img);
     const left = Math.max(8, Math.min(Math.max(box.left, 0) + 8, window.innerWidth - 240));
     const right = Math.min(box.left + box.width, window.innerWidth) - 8;
-    for (const label of labels) label.style.setProperty("display", box.width < NARROW_WIDTH ? "none" : "");
+    for (const label of labels) label.style.setProperty("display", box.width < Chip.NARROW_WIDTH ? "none" : "");
     // 左上は画像ダウンロードのボタンが使うので、左下に置く。
     const bottom = window.innerHeight - (box.top + box.height) + 8;
     chip.style.setProperty("bottom", Math.max(8, Math.min(bottom, window.innerHeight - 44)) + "px");
@@ -373,7 +341,7 @@
     hideTimer = setTimeout(() => {
       if (gamma?.isDragging()) scheduleHide();
       else hideChip();
-    }, HIDE_DELAY_MS);
+    }, Chip.HIDE_DELAY_MS);
   }
 
   function hideChip() {

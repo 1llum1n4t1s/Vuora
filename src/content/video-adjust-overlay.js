@@ -24,20 +24,16 @@
   if (!chrome?.runtime?.id) return;
 
   const Adjust = globalThis.__cpaVideoAdjust;
+  const Chip = globalThis.__cpaOverlayChip;
   const { videoBox } = globalThis.__cpaCrop;
   const youtubeTop = window === window.top && /(^|\.)youtube\.com$/.test(location.hostname);
   /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
   const MIN_WIDTH = 240;
   const MIN_HEIGHT = 135;
-  /** これより狭い動画では、項目名を省く。再生速度のチップ（video-tools.js）が 1 段下がる幅でもある（PATTERN SYNC）。 */
-  const NARROW_WIDTH = 420;
   /** 上端からの位置（1 段目・2 段目・3 段目）。 */
   const ROWS = [8, 48, 84];
   /** YouTube（ショート・ミニプレーヤーなど）は自身のボタンが上端にあるので、その下に置く。 */
   const YOUTUBE_TOP = 72;
-  /** ポインターが動画の上で止まってから、チップを消すまでの時間（ミリ秒）。 */
-  const HIDE_DELAY_MS = 2500;
-  const FONT = "500 13px / 1 Roboto, system-ui, sans-serif";
 
   let state = null;
   let enabled = false;
@@ -54,73 +50,41 @@
 
   // ---------- チップ ----------
 
-  function setStyle(element, styles) {
-    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
-    return element;
-  }
-
-  function styleButton(button) {
-    setStyle(button, {
-      flex: "none", height: "28px", padding: "0 8px", border: "0", "border-radius": "14px",
-      background: "transparent", color: "#ffffff", font: FONT, "white-space": "nowrap", cursor: "pointer",
-    });
-    // クリックでフォーカスを奪わない（奪うとスペース・矢印などのサイトのキー操作がこのボタンへ向かう）。
-    button.tabIndex = -1;
-    button.addEventListener("mousedown", (event) => event.preventDefault());
-    return button;
-  }
-
   function makeGroup(text, controls) {
-    const group = setStyle(document.createElement("div"), {
-      display: "none", "align-items": "center", gap: "2px", padding: "4px", "border-radius": "18px", background: "rgba(18, 18, 18, 0.88)",
-    });
-    const label = setStyle(document.createElement("span"), { padding: "0 4px 0 8px", color: "rgba(255, 255, 255, 0.7)", font: FONT, "white-space": "nowrap" });
-    label.textContent = text;
+    const label = Chip.createLabel(text);
     labels.push(label);
+    const group = Chip.setStyle(document.createElement("div"), Chip.SURFACE);
     group.append(label, ...controls);
     return group;
   }
 
   function ensureHost() {
     if (host) return;
-    host = setStyle(document.createElement("div"), {
-      position: "fixed", left: "0", top: "0", width: "0", height: "0", "z-index": "2147483647", "pointer-events": "none",
-    });
-    const shadow = host.attachShadow({ mode: "closed" });
-    chip = setStyle(document.createElement("div"), {
-      position: "fixed", display: "none", "flex-wrap": "wrap", gap: "6px", width: "max-content", "pointer-events": "auto", "user-select": "none",
-    });
+    // チップの上にポインターがある間は消さず、位置も動かさない（回転直後にボタンが逃げないようにする）。
+    ({ host, chip } = Chip.createChip({ "flex-wrap": "wrap", gap: "6px", width: "max-content" }, {
+      onEnter() {
+        hovering = true;
+        clearTimeout(hideTimer);
+      },
+      onLeave() {
+        hovering = false;
+        scheduleHide();
+      },
+    }));
     gamma = Adjust.createGammaControl();
     gamma.slider.tabIndex = -1;
-    setStyle(gamma.slider, { flex: "none", width: "100px", margin: "0 4px", "accent-color": "#ffffff", cursor: "pointer" });
-    setStyle(styleButton(gamma.reset), { "min-width": "46px", "font-variant-numeric": "tabular-nums" });
+    Chip.setStyle(gamma.slider, { flex: "none", width: "100px", margin: "0 4px", "accent-color": Chip.TEXT, cursor: "pointer" });
+    Chip.styleButton(gamma.reset, { "min-width": "46px", "font-variant-numeric": "tabular-nums" });
     groups = {
       gamma: makeGroup(Adjust.i18n("videoGammaSubLabel", "Gamma value"), [gamma.slider, gamma.reset]),
-      rotate: makeGroup(Adjust.i18n("videoRotateName", "Rotate video"), Adjust.createRotateButtons(() => chipVideo).map(styleButton)),
+      rotate: makeGroup(Adjust.i18n("videoRotateName", "Rotate video"), Adjust.createRotateButtons(() => chipVideo).map((button) => Chip.styleButton(button))),
     };
     chip.append(groups.gamma, groups.rotate);
-    // チップ上の操作が、動画のプレーヤーの再生切り替えやショートカットへ届かないようにする。
-    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "dblclick", "keydown", "keyup", "contextmenu"]) {
-      chip.addEventListener(type, (event) => event.stopPropagation());
-    }
-    // チップの上にポインターがある間は消さず、位置も動かさない（回転直後にボタンが逃げないようにする）。
-    chip.addEventListener("pointerenter", () => {
-      hovering = true;
-      clearTimeout(hideTimer);
-    });
-    chip.addEventListener("pointerleave", () => {
-      hovering = false;
-      scheduleHide();
-    });
-    shadow.append(chip);
   }
 
-  /** 全画面表示中は全画面の要素の中へ移す（外に置いたままだと全画面では見えない）。 */
   function mountHost() {
     ensureHost();
-    const full = document.fullscreenElement;
-    const parent = full && full.tagName !== "VIDEO" ? full : document.documentElement;
-    if (host.parentNode !== parent) parent.append(host);
+    Chip.mountHost(host);
   }
 
   function updateChip() {
@@ -132,7 +96,7 @@
 
   function topOffset(width) {
     if (youtubeTop) return YOUTUBE_TOP;
-    if (state.tools) return width < NARROW_WIDTH ? ROWS[2] : ROWS[1];
+    if (state.tools) return width < Chip.NARROW_WIDTH ? ROWS[2] : ROWS[1];
     return state.crop ? ROWS[1] : ROWS[0];
   }
 
@@ -141,7 +105,7 @@
     const box = videoBox(chipVideo);
     const left = Math.max(8, Math.min(Math.max(box.left, 0) + 8, window.innerWidth - 120));
     const right = Math.min(box.left + box.width, window.innerWidth) - 8;
-    for (const label of labels) label.style.setProperty("display", box.width < NARROW_WIDTH ? "none" : "");
+    for (const label of labels) label.style.setProperty("display", box.width < Chip.NARROW_WIDTH ? "none" : "");
     chip.style.setProperty("top", `${Math.max(8, Math.min(box.top + topOffset(box.width), window.innerHeight - 44))}px`);
     chip.style.setProperty("left", `${left}px`);
     chip.style.setProperty("max-width", `${Math.max(112, right - left)}px`);
@@ -162,7 +126,7 @@
       // スライダーを動かしている間は、ポインターがチップの外へ出ても消さない。
       if (gamma?.isDragging()) scheduleHide();
       else hideChip();
-    }, HIDE_DELAY_MS);
+    }, Chip.HIDE_DELAY_MS);
   }
 
   function hideChip() {

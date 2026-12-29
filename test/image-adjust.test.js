@@ -8,7 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { Actions, StorageKeys: K, VideoGamma, VideoRotate } = require("./_load-actions");
 
-const scripts = ["video-adjust-core.js", "image-adjust.js"]
+const scripts = ["overlay-chip.js", "video-adjust-core.js", "image-adjust.js"]
   .map((name) => new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content", name), "utf8")));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const MARK = "data-cpa-image-gamma";

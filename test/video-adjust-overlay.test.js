@@ -9,7 +9,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { Actions, StorageKeys: K, VideoGamma, VideoRotate } = require("./_load-actions");
 
-const scripts = ["crop-core.js", "video-adjust-core.js", "video-adjust-overlay.js"]
+const scripts = ["crop-core.js", "overlay-chip.js", "video-adjust-core.js", "video-adjust-overlay.js"]
   .map((name) => new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content", name), "utf8")));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 

@@ -14,6 +14,7 @@ const { FakeElement, createDocument, createObserverClass } = require("./_fake-do
 
 const source = fs.readFileSync(path.join(__dirname, "../src/content/video-crop.js"), "utf8");
 const coreSource = fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8");
+const chipSource = fs.readFileSync(path.join(__dirname, "../src/content/overlay-chip.js"), "utf8");
 const HOLD_ATTR = "data-cpa-game-crop";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -53,6 +54,7 @@ const load = async ({ stored = false, hostname = "example.com", top = true } = {
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
     setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; }, setInterval: () => 1, clearInterval() {} });
   vm.runInContext(coreSource, context);
+  vm.runInContext(chipSource, context);
   vm.runInContext(source, context);
   await settle();
   const env = { document, video, values,

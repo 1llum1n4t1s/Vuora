@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const { Actions, StorageKeys } = require("./_load-actions");
 
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-tools.js"), "utf8"));
+const chipParts = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/overlay-chip.js"), "utf8"));
 const core = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8"));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -56,6 +57,7 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
     requestAnimationFrame: (fn) => fn(), setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; },
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
   core.runInContext(context);
+  chipParts.runInContext(context);
   script.runInContext(context);
   const chipOf = () => root.children[0]?.shadow?.children[0];
   const button = (index) => chipOf().children[index];

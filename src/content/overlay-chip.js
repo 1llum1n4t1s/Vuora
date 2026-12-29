@@ -1,0 +1,95 @@
+"use strict";
+
+/**
+ * 動画・画像の上に出す操作チップの共有部品（isolated world、全 http(s) ページの全フレーム）。
+ *
+ * 再生速度・PiP（video-tools.js）、ゲーム画面拡大（video-crop.js）、動画のガンマ補正・回転（video-adjust-overlay.js）、
+ * 画像のガンマ補正・回転（image-adjust.js）が使う。見た目の値、シャドウ DOM のホスト、操作の遮断だけを持ち、
+ * 中身・位置・出し入れの条件は呼び出し側が決める。YouTube の共通オーバーレイ内のチップは、プレーヤーの CSS に従うので対象外。
+ *
+ * 使い方:
+ *   const { host, shadow, chip } = Chip.createChip(Chip.SURFACE, { onEnter, onLeave });
+ *   chip.append(Chip.createLabel("名前"), Chip.createButton(onClick));
+ *   Chip.mountHost(host);
+ */
+(() => {
+  if (globalThis.__cpaOverlayChip) return;
+
+  /** ポインターが止まってから、チップを消すまでの時間（ミリ秒）。 */
+  const HIDE_DELAY_MS = 2500;
+  /** これより狭い動画・画像では、項目名を省く・段を下げるなどして、ほかのチップと重ならないようにする。 */
+  const NARROW_WIDTH = 420;
+  const FONT = "500 13px / 1 Roboto, system-ui, sans-serif";
+  /** 明るい映像の上でも読める文字色。muted は項目名や控えめな操作に使う。 */
+  const TEXT = "#ffffff";
+  const TEXT_MUTED = "rgba(255, 255, 255, 0.7)";
+  /** 操作を横に並べる、角の丸い暗い面。表示するときに display を flex にする。 */
+  const SURFACE = Object.freeze({
+    display: "none", "align-items": "center", gap: "2px", padding: "4px", "border-radius": "18px", background: "rgba(18, 18, 18, 0.88)",
+  });
+  const SHIELDED_EVENTS = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "dblclick", "keydown", "keyup", "contextmenu"];
+
+  function setStyle(element, styles) {
+    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
+    return element;
+  }
+
+  /** ボタンをチップの見た目にする。styles で一部だけ変えられる。 */
+  function styleButton(button, styles = {}) {
+    setStyle(button, {
+      flex: "none", height: "28px", padding: "0 8px", border: "0", "border-radius": "14px",
+      background: "transparent", color: TEXT, font: FONT, "white-space": "nowrap", cursor: "pointer", ...styles,
+    });
+    // クリックでフォーカスを奪わない（奪うとスペース・矢印などのサイトのキー操作がこのボタンへ向かう）。
+    button.tabIndex = -1;
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    return button;
+  }
+
+  function createButton(onClick, styles) {
+    const button = styleButton(document.createElement("button"), styles);
+    button.type = "button";
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onClick();
+    });
+    return button;
+  }
+
+  function createLabel(text, styles = {}) {
+    const label = setStyle(document.createElement("span"), { padding: "0 4px 0 8px", color: TEXT_MUTED, font: FONT, "white-space": "nowrap", ...styles });
+    label.textContent = text;
+    return label;
+  }
+
+  /**
+   * 画面基準で置くチップを、閉じたシャドウ DOM の中に作る（サイトの CSS・スクリプトの影響を受けず、こちらも影響しない）。
+   * onEnter / onLeave はポインターの出入り。チップの上にある間は消さないために使う。
+   */
+  function createChip(styles, { onEnter, onLeave }) {
+    const host = setStyle(document.createElement("div"), {
+      position: "fixed", left: "0", top: "0", width: "0", height: "0", "z-index": "2147483647", "pointer-events": "none",
+    });
+    const chip = setStyle(document.createElement("div"), { ...styles, position: "fixed", display: "none", "pointer-events": "auto", "user-select": "none" });
+    // チップ上の操作を、プレーヤーの再生切り替え・画像のリンク・外側クリックの判定・ショートカットへ届かせない。
+    for (const type of SHIELDED_EVENTS) chip.addEventListener(type, (event) => event.stopPropagation());
+    chip.addEventListener("pointerenter", onEnter);
+    chip.addEventListener("pointerleave", onLeave);
+    const shadow = host.attachShadow({ mode: "closed" });
+    shadow.append(chip);
+    return { host, shadow, chip };
+  }
+
+  /** ホストをページへ置く。全画面表示中は全画面の要素の中へ移す（外に置いたままだと見えない）。 */
+  function mountHost(host) {
+    const full = document.fullscreenElement;
+    // 動画・画像そのものの全画面では、中に要素を置いても表示されない。
+    const parent = full && !/^(VIDEO|IMG)$/.test(full.tagName) ? full : document.documentElement;
+    if (host.parentNode !== parent) parent.append(host);
+  }
+
+  globalThis.__cpaOverlayChip = Object.freeze({
+    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost,
+  });
+})();

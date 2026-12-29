@@ -34,6 +34,7 @@
   if (window.__cpaVideoCropRunning === true) return;
   window.__cpaVideoCropRunning = true;
   const Core = globalThis.__cpaCrop;
+  const Chip = globalThis.__cpaOverlayChip;
   if (!Core || !chrome?.runtime?.id) return;
   // YouTube 本体は専用の content script が担当する。
   if (window === window.top && /(^|\.)youtube\.com$/.test(location.hostname)) return;
@@ -45,9 +46,6 @@
   /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
   const MIN_WIDTH = 240;
   const MIN_HEIGHT = 135;
-  /** ポインターが動画の上で止まってから、チップを消すまでの時間（ミリ秒）。 */
-  const HIDE_DELAY_MS = 2500;
-  const FONT = '500 13px / 1 Roboto, system-ui, sans-serif';
   const STORAGE_KEY = StorageKeys.VIDEO_CROP_ENABLED;
 
   let enabled = false;
@@ -257,40 +255,21 @@
 
   // ---------- チップ ----------
 
-  function setStyle(element, styles) {
-    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
-    return element;
-  }
-
-  function makeButton(onClick) {
-    const button = setStyle(document.createElement("button"), {
-      flex: "none", height: "28px", padding: "0 10px", border: "0", "border-radius": "14px", background: "transparent",
-      color: "#ffffff", font: FONT, "white-space": "nowrap", cursor: "pointer",
-    });
-    button.type = "button";
-    // クリックでフォーカスを奪わない（奪うとスペース・矢印などのサイトのキー操作がこのボタンへ向かう）。
-    button.tabIndex = -1;
-    button.addEventListener("mousedown", (event) => event.preventDefault());
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      onClick();
-    });
-    return button;
-  }
-
   function ensureHost() {
     if (host) return;
-    host = setStyle(document.createElement("div"), {
-      position: "fixed", left: "0", top: "0", width: "0", height: "0", "z-index": "2147483647", "pointer-events": "none",
-    });
-    shadow = host.attachShadow({ mode: "closed" });
-    chip = setStyle(document.createElement("div"), {
-      position: "fixed", display: "none", "align-items": "center", gap: "4px", padding: "4px", "border-radius": "18px",
-      background: "rgba(18, 18, 18, 0.88)", "pointer-events": "auto", "user-select": "none",
-    });
-    const label = setStyle(document.createElement("span"), { padding: "0 6px 0 8px", color: "#ffffff", font: FONT, "white-space": "nowrap" });
-    label.textContent = i18n("gcLabel", "Game screen");
+    ({ host, shadow, chip } = Chip.createChip({ ...Chip.SURFACE, gap: "4px" }, {
+      onEnter() {
+        hovering = true;
+        clearTimeout(hideTimer);
+      },
+      onLeave() {
+        hovering = false;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hideChip, Chip.HIDE_DELAY_MS);
+      },
+    }));
+    const label = Chip.createLabel(i18n("gcLabel", "Game screen"), { padding: "0 6px 0 8px", color: Chip.TEXT });
+    const makeButton = (onClick) => Chip.createButton(onClick, { padding: "0 10px" });
     parts = {
       toggle: makeButton(() => {
         const region = chipVideo && regions.get(chipVideo);
@@ -308,29 +287,11 @@
       }),
     };
     chip.append(label, parts.toggle, parts.select, parts.remove);
-    // チップ上の操作が、動画のプレーヤーの再生切り替えやショートカットへ届かないようにする。
-    for (const type of ["pointerdown", "pointerup", "click", "dblclick", "keydown", "keyup", "contextmenu"]) {
-      chip.addEventListener(type, (event) => event.stopPropagation());
-    }
-    // チップの上にポインターがある間は消さない。
-    chip.addEventListener("pointerenter", () => {
-      hovering = true;
-      clearTimeout(hideTimer);
-    });
-    chip.addEventListener("pointerleave", () => {
-      hovering = false;
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(hideChip, HIDE_DELAY_MS);
-    });
-    shadow.append(chip);
   }
 
-  /** 全画面表示中は全画面の要素の中へ移す（外に置いたままだと全画面では見えない）。 */
   function mountHost() {
     ensureHost();
-    const full = document.fullscreenElement;
-    const parent = full && full.tagName !== "VIDEO" ? full : document.documentElement;
-    if (host.parentNode !== parent) parent.append(host);
+    Chip.mountHost(host);
   }
 
   function updateChip() {
@@ -347,12 +308,12 @@
       on ? i18n("gcToggleOnTitle", "Zoomed to the game screen. Click to show the whole video") : i18n("gcToggleOffTitle", "Showing the whole video. Click to zoom to the saved game screen"));
     parts.toggle.setAttribute("aria-pressed", String(on));
     parts.toggle.style.setProperty("background", on ? "#ffffff" : "transparent");
-    parts.toggle.style.setProperty("color", on ? "#0f0f0f" : "#ffffff");
+    parts.toggle.style.setProperty("color", on ? "#0f0f0f" : Chip.TEXT);
     parts.toggle.style.setProperty("display", region ? "" : "none");
     set(parts.select, region ? i18n("gcReselect", "Change area") : i18n("gcSelect", "Select area"), i18n("gcSelectTitle", "Drag on the video to select the game screen"));
     set(parts.remove, i18n("gcRemove", "Delete"), i18n("gcRemoveTitleVideo", "Delete the game screen area selected for this video"));
     parts.remove.style.setProperty("display", region ? "" : "none");
-    parts.remove.style.setProperty("color", "rgba(255, 255, 255, 0.7)");
+    parts.remove.style.setProperty("color", Chip.TEXT_MUTED);
   }
 
   function placeChip() {
@@ -370,7 +331,7 @@
     placeChip();
     chip.style.setProperty("display", "flex");
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(hideChip, HIDE_DELAY_MS);
+    hideTimer = setTimeout(hideChip, Chip.HIDE_DELAY_MS);
   }
 
   function hideChip() {
@@ -423,7 +384,7 @@
     if (host.parentNode === parent || !chipVideo) return;
     hovering = false;
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(hideChip, HIDE_DELAY_MS);
+    hideTimer = setTimeout(hideChip, Chip.HIDE_DELAY_MS);
   }
 
   // ---------- 有効化 / 無効化 ----------
