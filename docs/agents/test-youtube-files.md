@@ -16,7 +16,6 @@
 | `test/video-tools.test.js` | YouTube 以外の動画の再生速度・PiP チップ（`video-tools.js`）の有効化の切り替え、速度の段階と両端、PiP の出し分け、送信元の検証、OFF での撤去、YouTube 本体の除外 |
 | `test/video-rotate.test.js` | 動画の回転の適用・復元（元の inline 値の退避）、設定 OFF での不動作と復元、対象動画の選び方（指定を含む）、送信元の検証、ページ破棄での復元、ゲーム画面拡大の間の transform での回転と復帰（倍率の計算は `actions-video.test.js`） |
 | `test/video-adjust-overlay.test.js` | YouTube 以外の動画に出すガンマ補正・回転のチップ（`video-adjust-overlay.js`）を出す条件、他のチップを避ける段、回転の対象、操作中は消えないこと、OFF での撤去 |
-| `test/image-adjust.test.js` | 画像ガンマ補正・画像の回転（`image-adjust.js`）の対象の大きさ、背景で描く画像の扱い、保存と失敗時の巻き戻し、回転の復元と差し替え、チップの条件、OFF・context 失効での撤去 |
 | `test/live-chat-collapse` / `video-adjustments` / `loupe-bodyless` / `loupe`（`.test.js`） | ライブチャット折りたたみ、ガンマ補正・黒帯除去の OFF 時非接触と復元、body 無し文書でのルーペ起動、ルーペのライフサイクル・キャプチャ・Blob URL 管理 |
 | `test/youtube-broadcast-clock` / `youtube-player-overlay` / `youtube-video-adjust` / `youtube-player-controls` / `youtube-player-controls-main`（`.test.js`） | 配信時刻オーバーレイの描画追従と撤去、プレイヤー操作・ゲーム画面拡大・配信時刻が共有する表示先と、そこへ設定に従って出すガンマ補正・回転の操作（ガンマの試し・保存・失敗時の巻き戻しを含む）、isolated world の橋渡しと設定パネル、MAIN world のプレーヤー操作エンジン |
 | `test/youtube-playlist-reverse-ui` / `youtube-shorts` / `youtube-early`（`.test.js`） | 再生リスト逆順の isolated world 側、Shorts 関連 content script、ライブチャット枠の先制非表示 |

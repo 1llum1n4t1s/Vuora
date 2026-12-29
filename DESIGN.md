@@ -6,7 +6,7 @@ Vuora の設計の正本の要約です。利用方法は [README.md](README.md)
 
 ## 目的と範囲
 
-Manifest V3 の Chrome / Firefox 拡張機能です。YouTube・Amazon・Instagram・TikTok・X と汎用動画ページの閲覧支援、Google フォトの整理、音量処理、ルーペ、カラーピッカーを1つのポップアップに統合します。カラーピッカーとメモ帳を加えた15機能のうち、13機能が独立マスタートグルを持ち、初期値はすべて OFF です（カラーピッカーとメモ帳は popup タブとして常時利用可）。
+Manifest V3 の Chrome / Firefox 拡張機能です。YouTube・Amazon・Instagram・TikTok・X の閲覧支援、汎用ページの動画・画像の操作と表示調整、Google フォトの整理、音量処理、ルーペ、カラーピッカーを1つのポップアップに統合します。カラーピッカーとメモ帳を加えた15機能のうち、13機能が独立マスタートグルを持ち、初期値はすべて OFF です（カラーピッカーとメモ帳は popup タブとして常時利用可）。
 
 ## 主要部品と責務
 

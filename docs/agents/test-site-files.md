@@ -6,6 +6,7 @@
 |---|---|
 | `test/instagram-cleaner.test.js` / `instagram-video-controls.test.js` | Instagram のコメントと本文の分離・動画再生抑止と個別解除・リダイレクト通知・Space/repeat とシーク操作、OFF・context 失効時の復元 |
 | `test/image-downloader.test.js` | TikTok の挿入先、共有コンテナ内の画像別ボタンの所有・URL・位置・撤去 |
+| `test/image-adjust.test.js` | 画像ガンマ補正・画像の回転（`image-adjust.js`）の対象の大きさ、背景で描く画像の扱い、保存と失敗時の巻き戻し、回転の復元と差し替え、チップの条件、OFF・context 失効での撤去 |
 | `test/vitrina-checks` / `vitrina-compose` / `vitrina-config` / `vitrina-png`（`.test.js`） | `webstore/vitrina/lib/` の純粋関数: 画像の検査（フォント不一致・UI 欠け・寸法）、テンプレート差し込みとスライド本文、設定の検証と文言解決、PNG の RGB 変換と JPEG 寸法（差し込み値に別のプレースホルダーが含まれる場合の希望挙動は `it.skip` で記録） |
 | `test/wikipedia-reader-layout` / `wikipedia-reader-parts` / `wikipedia-reader-render`（`.test.js`） | wikipedia-reader.js の新レイアウトの移設と復元、目次・参照プレビューなどの部品、render と後始末 |
 | `test/wikipedia-reader-surfaces.test.js` | テーマと食い違う面の置換、省略した図表のボタン、サイトの明暗指定の同期、脚注カードのリンク組み直しと表示の譲り合い |
