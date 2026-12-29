@@ -48,6 +48,10 @@ Chrome は tabCapture と offscreen、Firefox は MediaElementSource を使い�
 
 YouTube は単一のプレイヤー内オーバーレイ、Instagram / TikTok は機能別の content script が所有し、OFF・DOM 切断・context 失効時に所有物を撤去します。詳細は [サイト内 DOM と操作 UI の所有境界](docs/design/dom-ownership.md)。Wikipedia の記事表示は [専用文書](docs/design/wikipedia-reader.md)、製品ページの配信先は [製品ページの配信先](docs/design/lp-hosting.md) を参照してください。
 
+### 操作チップ
+
+サイトの動画・画像の上に出す操作は共有部品で作ります。詳細は [操作チップの共有部品](docs/design/overlay-chip.md)。
+
 ## 検証と正本
 
 正本は manifest・CI（`publish.yml` / `cws-submit.yml`）・コード・テストです。コマンドは [ビルドと検証のコマンド](docs/agents/build-commands.md) を参照してください。
