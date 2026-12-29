@@ -208,6 +208,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ここでは取得せず、buildFeatureCategories の後で参照する。
   const $videoGammaToggle = document.getElementById("videoGammaToggle");
   const $videoRotateToggle = document.getElementById("videoRotateToggle");
+  const $imageGammaToggle = document.getElementById("imageGammaToggle");
+  const $imageRotateToggle = document.getElementById("imageRotateToggle");
   const $videoFillToggle = document.getElementById("videoFillToggle");
   const $videoFillRow = document.getElementById("videoFillRow");
   const $videoFillModeSegment = document.getElementById("videoFillModeSegment");
@@ -350,6 +352,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     StorageKeys.VIDEO_CROP_ENABLED,
     StorageKeys.VIDEO_TOOLS_ENABLED,
     StorageKeys.VIDEO_ROTATE_ENABLED,
+    StorageKeys.IMAGE_GAMMA_ENABLED,
+    StorageKeys.IMAGE_ROTATE_ENABLED,
     StorageKeys.LOUPE_ENABLED,
     StorageKeys.LOUPE_ZOOM,
     StorageKeys.LOUPE_SIZE,
@@ -416,6 +420,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $videoCropToggle.checked = stored[StorageKeys.VIDEO_CROP_ENABLED] === true;
   $videoToolsToggle.checked = stored[StorageKeys.VIDEO_TOOLS_ENABLED] === true;
   $videoRotateToggle.checked = stored[StorageKeys.VIDEO_ROTATE_ENABLED] === true;
+  $imageGammaToggle.checked = stored[StorageKeys.IMAGE_GAMMA_ENABLED] === true;
+  $imageRotateToggle.checked = stored[StorageKeys.IMAGE_ROTATE_ENABLED] === true;
 
   // ルーペの初期値設定
   $loupeToggle.checked = stored[StorageKeys.LOUPE_ENABLED] === true;
@@ -741,7 +747,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       case PopupTabs.TUNE: {
         const parts = [];
         if ($volumeBoosterToggle.checked) parts.push(i18n("categoryStatusVolume", $volumeValue.textContent));
-        const video = countOn([$videoGammaToggle, $videoFillToggle, $videoCropToggle, $videoToolsToggle, $videoRotateToggle, $loupeToggle]);
+        const video = countOn([$videoGammaToggle, $videoFillToggle, $videoCropToggle, $videoToolsToggle, $videoRotateToggle, $imageGammaToggle, $imageRotateToggle, $loupeToggle]);
         if (video > 0) parts.push(i18n("categoryStatusVideo", String(video)));
         return parts.join(" · ");
       }
@@ -910,6 +916,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (changes[StorageKeys.VIDEO_ROTATE_ENABLED]) {
       $videoRotateToggle.checked = changes[StorageKeys.VIDEO_ROTATE_ENABLED].newValue === true;
     }
+    if (changes[StorageKeys.IMAGE_GAMMA_ENABLED]) {
+      $imageGammaToggle.checked = changes[StorageKeys.IMAGE_GAMMA_ENABLED].newValue === true;
+    }
+    if (changes[StorageKeys.IMAGE_ROTATE_ENABLED]) {
+      $imageRotateToggle.checked = changes[StorageKeys.IMAGE_ROTATE_ENABLED].newValue === true;
+    }
     if (changes[StorageKeys.LOUPE_ENABLED]) {
       $loupeToggle.checked = changes[StorageKeys.LOUPE_ENABLED].newValue === true;
       // ルーペサブ UI (zoom/size) の表示切替も追従
@@ -955,6 +967,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 動画ガンマ補正・動画の回転: 動画上のオーバーレイへの表示だけを切り替える
   $videoGammaToggle.addEventListener("change", () => apply({ videoGammaEnabled: $videoGammaToggle.checked }));
   $videoRotateToggle.addEventListener("change", () => apply({ videoRotateEnabled: $videoRotateToggle.checked }));
+  // 画像ガンマ補正・画像の回転: 画像上のチップの表示だけを切り替える
+  $imageGammaToggle.addEventListener("change", () => apply({ imageGammaEnabled: $imageGammaToggle.checked }));
+  $imageRotateToggle.addEventListener("change", () => apply({ imageRotateEnabled: $imageRotateToggle.checked }));
 
   // 動画黒帯除去: master toggle / モードセグメント / 拡大率スライダー
   $videoFillToggle.addEventListener("change", () => {
@@ -2210,7 +2225,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       googlePhotosCleanupEnabled: $googlePhotosCleanupToggle,
       instagramCleanerEnabled: $instagramCleanerToggle, tiktokCleanerEnabled: $tiktokCleanerToggle,
       xCleanerEnabled: $xCleanerToggle, videoGammaEnabled: $videoGammaToggle,
-      videoFillEnabled: $videoFillToggle, videoCropEnabled: $videoCropToggle, videoToolsEnabled: $videoToolsToggle, videoRotateEnabled: $videoRotateToggle, loupeEnabled: $loupeToggle,
+      videoFillEnabled: $videoFillToggle, videoCropEnabled: $videoCropToggle, videoToolsEnabled: $videoToolsToggle, videoRotateEnabled: $videoRotateToggle,
+      imageGammaEnabled: $imageGammaToggle, imageRotateEnabled: $imageRotateToggle, loupeEnabled: $loupeToggle,
       wikipediaEnabled: document.getElementById("wikipediaToggle"),
     };
     const features = {
@@ -2259,6 +2275,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       [$videoCropToggle, "applyOkVideoCrop"],
       [$videoToolsToggle, "applyOkVideoTools"],
       [$videoRotateToggle, "applyOkVideoRotate"],
+      [$imageGammaToggle, "applyOkImageGamma"],
+      [$imageRotateToggle, "applyOkImageRotate"],
       [$loupeToggle, "applyOkLoupe"],
     ]) {
       if (checkbox.checked) parts.push(i18n(messageKey));

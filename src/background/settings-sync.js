@@ -36,6 +36,7 @@
     [K.SEARCH_FIXER_GRID_ITEMS, SearchFixer.clampGridItems],
     [K.VOLUME_BOOSTER_LAST_GAIN, VolumeBooster.clampValue],
     [K.VIDEO_GAMMA_VALUE, VideoGamma.clampValue],
+    [K.IMAGE_GAMMA_VALUE, VideoGamma.clampValue],
     [K.VIDEO_FILL_MODE, VideoFill.normalizeMode], [K.VIDEO_FILL_TARGET, VideoFill.normalizeTarget],
     [K.LOUPE_ZOOM, Loupe.validateZoom], [K.LOUPE_SIZE, Loupe.clampSize],
     [K.COLOR_PICKER_DEFAULT_FORMAT, ColorPicker.normalizeFormat],

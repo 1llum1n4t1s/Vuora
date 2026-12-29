@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "Voltar para 1.0"
   },
+  "imageGammaMaster": {
+    "message": "Gama da imagem"
+  },
+  "imageGammaMasterDesc": {
+    "message": "Pare o ponteiro sobre uma imagem para mostrar um controle de gama (1.0 = sem correção; clareia imagens escuras ou escurece as claras demais). O valor é compartilhado por todas as guias e, ao desativar, a correção é removida."
+  },
   "videoRotateName": {
     "message": "Girar vídeo"
   },
   "videoRotateDesc": {
     "message": "Mostra sobre os vídeos botões para girá-los 90° à esquerda ou à direita e restaurá-los. Recarregar a página ou desativar esta opção restaura o vídeo."
+  },
+  "imageRotateName": {
+    "message": "Girar imagem"
+  },
+  "imageRotateDesc": {
+    "message": "Pare o ponteiro sobre uma imagem para mostrar botões que a giram 90° para a esquerda ou direita e a restauram. Recarregar a página ou desativar o recurso restaura a imagem."
   },
   "videoRotateLeft": {
     "message": "Esquerda 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "Girar vídeo"
   },
+  "applyOkImageGamma": {
+    "message": "Gama da imagem"
+  },
+  "applyOkImageRotate": {
+    "message": "Girar imagem"
+  },
   "applyOkLoupe": {
     "message": "Lupa"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "Extras"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "Mostrar a aba Mídia na proporção original"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "Na aba Mídia dos perfis, mostra as imagens sem corte, na proporção original. A ordem e o número de imagens por linha continuam os mesmos."
   },
   "feat_x_imageDownload_label": {
     "message": "Mostrar botão de download nas imagens"

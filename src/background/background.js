@@ -161,6 +161,7 @@ chrome.runtime.onInstalled.addListener(() => globalThis.enqueueSettingsWrite(asy
     [StorageKeys.TIKTOK_CLEANER_ENABLED]: false,
     [StorageKeys.TIKTOK_CLEANER_FEATURES]: TikTokCleaner.mergeFeatures({}),
     // 後から足したマスター（WIKIPEDIA_ENABLED / VIDEO_CROP_ENABLED / VIDEO_TOOLS_ENABLED / VIDEO_ROTATE_ENABLED /
+    // IMAGE_GAMMA_ENABLED / IMAGE_ROTATE_ENABLED /
     // GOOGLE_PHOTOS_CLEANUP_ENABLED）と
     // WIKIPEDIA_APPEARANCE は補完しない。後から更新した端末が補完値を新しい時刻の編集として同期し、他端末の選択を消す。
     // 未設定は読み取り側が OFF / 既定値として扱う。
@@ -421,8 +422,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err?.message ?? err) }));
     return true;
-  } else if (request.action === Actions.VIDEO_GAMMA_SET_VALUE) {
-    // 動画上のチップのガンマ値。ポップアップで表示を ON にしている間だけ保存し、他のタブへは storage の変更通知で届く。
+  } else if (request.action === Actions.VIDEO_GAMMA_SET_VALUE || request.action === Actions.IMAGE_GAMMA_SET_VALUE) {
+    // 動画・画像の上のチップのガンマ値。ポップアップで表示を ON にしている間だけ保存し、他のタブへは storage の変更通知で届く。
     if (!SenderCheck.isFromContentScript(sender)) {
       sendResponse({ ok: false, error: "sender-rejected" });
       return false;
@@ -432,10 +433,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: "invalid-request" });
       return false;
     }
+    const [enabledKey, valueKey] = request.action === Actions.VIDEO_GAMMA_SET_VALUE
+      ? [StorageKeys.VIDEO_GAMMA_ENABLED, StorageKeys.VIDEO_GAMMA_VALUE]
+      : [StorageKeys.IMAGE_GAMMA_ENABLED, StorageKeys.IMAGE_GAMMA_VALUE];
     globalThis.enqueueSettingsWrite(async () => {
-      const current = await chrome.storage.local.get(StorageKeys.VIDEO_GAMMA_ENABLED);
-      if (current[StorageKeys.VIDEO_GAMMA_ENABLED] !== true) throw new Error("feature-disabled");
-      await chrome.storage.local.set({ [StorageKeys.VIDEO_GAMMA_VALUE]: VideoGamma.clampValue(value) });
+      const current = await chrome.storage.local.get(enabledKey);
+      if (current[enabledKey] !== true) throw new Error("feature-disabled");
+      await chrome.storage.local.set({ [valueKey]: VideoGamma.clampValue(value) });
     }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: String(error.message) }));
     return true;
   } else if (request.action === Actions.LOUPE_REQUEST_CAPTURE) {
@@ -1189,6 +1193,9 @@ function normalizeSettings(settings) {
     videoCropEnabled: settings?.videoCropEnabled === true,
     videoToolsEnabled: settings?.videoToolsEnabled === true,
     videoRotateEnabled: settings?.videoRotateEnabled === true,
+    imageGammaEnabled: settings?.imageGammaEnabled === true,
+    imageGammaValue: VideoGamma.clampValue(settings?.imageGammaValue),
+    imageRotateEnabled: settings?.imageRotateEnabled === true,
     loupeEnabled: settings?.loupeEnabled === true,
   };
 }
@@ -1245,6 +1252,12 @@ async function notifyContentScripts(s) {
     [{ action: Actions.APPLY_VIDEO_TOOLS_CS, data: { enabled: s.videoToolsEnabled } }, undefined],
     // 動画の回転ボタン: all_frames: true (iframe 内 <video> も対象)
     [{ action: Actions.APPLY_VIDEO_ROTATE_CS, data: { enabled: s.videoRotateEnabled } }, undefined],
+    // 画像ガンマ補正・画像の回転: all_frames: true (iframe 内の画像も対象)
+    [{ action: Actions.APPLY_IMAGE_ADJUST_CS, data: {
+      gamma: s.imageGammaEnabled,
+      gammaValue: s.imageGammaValue,
+      rotate: s.imageRotateEnabled,
+    } }, undefined],
     // ルーペ: top frame のみ
     [{ action: Actions.APPLY_LOUPE_CS, data: { enabled: s.loupeEnabled } }, TOP_FRAME],
   ];

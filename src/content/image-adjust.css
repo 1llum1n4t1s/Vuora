@@ -1,0 +1,10 @@
+/*
+ * 画像ガンマ補正（image-adjust.js が大きさを確かめて印を付けた画像だけを対象にする）。
+ * サイト自身の filter（ぼかし・反転など）があればそちらを残すため、優先度を最も低くする。
+ * Chrome ではレイヤーと :where()、Firefox では manifest の css_origin: user（サイトの宣言より必ず弱い）で下げる。
+ */
+@layer __cpa-image-gamma {
+  :where([data-cpa-image-gamma]) {
+    filter: url("#__cpa-image-gamma");
+  }
+}

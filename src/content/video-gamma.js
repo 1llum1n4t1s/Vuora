@@ -95,12 +95,12 @@
    * 値は VideoGamma.clampValue で数値化済みの exponent のみで、ユーザー入力や外部
    * 文字列を埋め込む経路はないため XSS 経路はゼロ。
    */
-  function buildSvgFilter(exponent) {
+  function buildSvgFilter(exponent, id = VideoGamma.FILTER_ID) {
     const e = String(VideoGamma.clampValue(exponent));
     const markup =
       `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" focusable="false" aria-hidden="true">` +
         `<defs>` +
-          `<filter id="${VideoGamma.FILTER_ID}" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">` +
+          `<filter id="${id}" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">` +
             `<feComponentTransfer>` +
               `<feFuncR type="gamma" amplitude="1" exponent="${e}" offset="0"/>` +
               `<feFuncG type="gamma" amplitude="1" exponent="${e}" offset="0"/>` +
@@ -344,6 +344,8 @@
   // 同じ isolated world の操作チップ（video-adjust-core.js）が、スライダーを動かしている間の値を試す入口。
   // このフレームだけに反映し、保存と他のフレーム・タブへの反映は保存後の変更通知に任せる。
   window.__cpaVideoGamma = Object.freeze({
+    // 画像のガンマ補正（image-adjust.js）が、別の id で同じ filter を作るために使う。
+    buildFilter: buildSvgFilter,
     preview(value) {
       if (!orphaned && currentEnabled) applyStoredSettings({ [StorageKeys.VIDEO_GAMMA_VALUE]: value });
     },

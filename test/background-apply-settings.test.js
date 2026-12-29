@@ -8,7 +8,7 @@ const { G, loadBackground, senders, settle } = require("./_background-harness");
 const K = G.StorageKeys;
 const A = G.Actions;
 const TOP_FRAME = { frameId: 0 };
-const COMMON = [A.APPLY_VIDEO_GAMMA_CS, A.APPLY_VIDEO_FILL_CS, A.APPLY_VIDEO_CROP_CS, A.APPLY_VIDEO_TOOLS_CS, A.APPLY_VIDEO_ROTATE_CS, A.APPLY_LOUPE_CS];
+const COMMON = [A.APPLY_VIDEO_GAMMA_CS, A.APPLY_VIDEO_FILL_CS, A.APPLY_VIDEO_CROP_CS, A.APPLY_VIDEO_TOOLS_CS, A.APPLY_VIDEO_ROTATE_CS, A.APPLY_IMAGE_ADJUST_CS, A.APPLY_LOUPE_CS];
 const apply = (data, syncGeneration = null) => ({ action: A.APPLY_SETTINGS, data, syncGeneration });
 /** 保存内容から、同期の内部状態（_settingsSyncState）を除いたもの。 */
 const saved = (h) => Object.fromEntries(Object.entries(h.data).filter(([key]) => key !== K.SETTINGS_SYNC_STATE));
@@ -95,6 +95,7 @@ describe("APPLY_SETTINGS", () => {
         { tabId: 11, message: { action: A.APPLY_VIDEO_CROP_CS, data: { enabled: false } } },
         { tabId: 11, message: { action: A.APPLY_VIDEO_TOOLS_CS, data: { enabled: false } } },
         { tabId: 11, message: { action: A.APPLY_VIDEO_ROTATE_CS, data: { enabled: false } } },
+        { tabId: 11, message: { action: A.APPLY_IMAGE_ADJUST_CS, data: { gamma: false, gammaValue: G.VideoGamma.DEFAULT, rotate: false } } },
         { tabId: 11, message: { action: A.APPLY_LOUPE_CS, data: { enabled: true } }, options: TOP_FRAME },
       ]);
     });

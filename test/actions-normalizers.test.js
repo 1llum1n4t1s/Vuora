@@ -4,7 +4,7 @@
  * src/lib/actions.js の保存値の正規化まわりの、cognitive complexity が高い（または正規表現を持つ）純粋関数のテスト。
  *
  * 対象: mergeBooleanFeatures（InstagramCleaner / TikTokCleaner / XCleaner の mergeFeatures 経由。
- * 関数自体は非公開）、XCleaner.isHomePath、WikipediaReader.normalizeAppearance、PopupTabs.normalizeSubTabs。
+ * 関数自体は非公開）、XCleaner.isHomePath・mediaRowShares、WikipediaReader.normalizeAppearance、PopupTabs.normalizeSubTabs。
  *
  * 実行: `bun test ./test/actions-normalizers.test.js`
  */
@@ -20,7 +20,8 @@ const INSTAGRAM_DEFAULTS = {
 };
 const X_DEFAULTS = {
   hideRightPane: false, hideTrends: false, hideWhoToFollow: false, hideMessagesDock: false, hidePromoted: false,
-  hidePremiumUpsell: false, hideGrok: false, hideEngagementCounts: false, hideReplies: false, followingTabDefault: false, imageDownload: false,
+  hidePremiumUpsell: false, hideGrok: false, hideEngagementCounts: false, hideReplies: false, followingTabDefault: false,
+  mediaAspectRatio: false, imageDownload: false,
 };
 
 // 公開経路で観測できる既定値はすべて false のため、`stored[key] === false` で false を採る分岐は
@@ -128,6 +129,20 @@ describe("XCleaner.isHomePath", () => {
   ];
   for (const [name, path] of notHome) {
     it(`${name}は false`, () => assert.equal(G.XCleaner.isHomePath(path), false));
+  }
+});
+
+describe("XCleaner.mediaRowShares", () => {
+  const cases = [
+    ["列数がそろった行は、縦横比に比例して幅を使い切る", [2, 1, 1], [0.5, 0.25, 0.25]],
+    ["縦長だけの行も幅を使い切る", [0.5, 0.5, 0.5], [1 / 3, 1 / 3, 1 / 3]],
+    ["枚数が足りない行の縦長の 1 枚は、右側を空ける", [0.5], [0.25]],
+    ["枚数が足りなくても、横長で合計が足りれば幅を使い切る", [2, 2], [0.5, 0.5]],
+    ["縦横比の分からない画像があれば null", [1, 0, 1], null],
+    ["画像が無ければ null", [], null],
+  ];
+  for (const [name, ratios, expected] of cases) {
+    it(name, () => assert.deepEqual(G.XCleaner.mediaRowShares(ratios, 3), expected));
   }
 });
 

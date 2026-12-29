@@ -1609,6 +1609,7 @@ const XCleanerFeatures = Object.freeze([
   Object.freeze({ key: "hideEngagementCounts", category: "x_noise" }),
   Object.freeze({ key: "hideReplies", category: "x_noise" }),
   Object.freeze({ key: "followingTabDefault", category: "x_timeline" }),
+  Object.freeze({ key: "mediaAspectRatio", category: "x_extra" }),
   Object.freeze({ key: "imageDownload", category: "x_extra" }),
 ]);
 
@@ -1640,6 +1641,7 @@ const XCleaner = Object.freeze({
     hideGrok: "__cpa-x-grok",
     hideEngagementCounts: "__cpa-x-counts",
     hideReplies: "__cpa-x-replies",
+    mediaAspectRatio: "__cpa-x-media-ratio",
     // followingTabDefault は CSS ではなく JS（タブ選択）なので BODY_CLASS を持たない。
   }),
 
@@ -1692,6 +1694,23 @@ const XCleaner = Object.freeze({
       previousKept = false;
       return state;
     });
+  },
+
+  /**
+   * プロフィールのメディア欄の 1 行について、各画像の幅の配分（行の幅に対する割合）を決める（純粋関数）。
+   *
+   * 幅を縦横比に比例させると、切り抜きなしで行内の高さがそろう。枚数が列数に満たない最後の行は、
+   * 縦長の 1 枚が行の幅いっぱいに広がって巨大にならないよう、右側を空けて高さを抑える。
+   *
+   * @param {number[]} ratios 各画像の 幅 / 高さ。未読み込みは 0
+   * @param {number} columns 一覧の列数
+   * @returns {number[] | null} 縦横比の分からない画像があれば null（X の表示のままにする）
+   */
+  mediaRowShares(ratios, columns) {
+    if (ratios.length === 0 || !ratios.every((ratio) => ratio > 0)) return null;
+    const sum = ratios.reduce((total, ratio) => total + ratio, 0);
+    const total = ratios.length < columns ? Math.max(sum, 2) : sum;
+    return ratios.map((ratio) => ratio / total);
   },
 
   mergeFeatures(stored) {
@@ -2733,6 +2752,9 @@ const PopupTabs = Object.freeze({
     Object.freeze({ field: "videoCropEnabled", storageKey: StorageKeys.VIDEO_CROP_ENABLED, applyAction: Actions.APPLY_VIDEO_CROP_CS }),
     Object.freeze({ field: "videoToolsEnabled", storageKey: StorageKeys.VIDEO_TOOLS_ENABLED, applyAction: Actions.APPLY_VIDEO_TOOLS_CS }),
     Object.freeze({ field: "videoRotateEnabled", storageKey: StorageKeys.VIDEO_ROTATE_ENABLED, applyAction: Actions.APPLY_VIDEO_ROTATE_CS }),
+    Object.freeze({ field: "imageGammaEnabled", storageKey: StorageKeys.IMAGE_GAMMA_ENABLED, applyAction: Actions.APPLY_IMAGE_ADJUST_CS }),
+    Object.freeze({ field: "imageGammaValue", storageKey: StorageKeys.IMAGE_GAMMA_VALUE, applyAction: Actions.APPLY_IMAGE_ADJUST_CS }),
+    Object.freeze({ field: "imageRotateEnabled", storageKey: StorageKeys.IMAGE_ROTATE_ENABLED, applyAction: Actions.APPLY_IMAGE_ADJUST_CS }),
     Object.freeze({ field: "loupeEnabled", storageKey: StorageKeys.LOUPE_ENABLED, applyAction: Actions.APPLY_LOUPE_CS }),
   ]);
 

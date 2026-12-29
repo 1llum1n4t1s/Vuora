@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "1.0으로 초기화"
   },
+  "imageGammaMaster": {
+    "message": "이미지 감마"
+  },
+  "imageGammaMasterDesc": {
+    "message": "이미지 위에 포인터를 멈추면 감마 슬라이더를 표시합니다(1.0 = 보정 없음, 어두운 이미지를 밝게 하거나 너무 밝은 이미지를 어둡게 할 수 있음). 값은 모든 탭에 공통으로 적용되며, 끄면 보정도 해제됩니다."
+  },
   "videoRotateName": {
     "message": "동영상 회전"
   },
   "videoRotateDesc": {
     "message": "동영상 위에 왼쪽 90°, 오른쪽 90°, 되돌리기 버튼을 표시합니다. 페이지를 새로 고치거나 이 기능을 끄면 원래대로 돌아갑니다."
+  },
+  "imageRotateName": {
+    "message": "이미지 회전"
+  },
+  "imageRotateDesc": {
+    "message": "이미지 위에 포인터를 멈추면 왼쪽 또는 오른쪽으로 90° 회전하고 원래대로 되돌리는 버튼을 표시합니다. 페이지를 새로고침하거나 끄면 원래대로 돌아갑니다."
   },
   "videoRotateLeft": {
     "message": "왼쪽 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "동영상 회전"
   },
+  "applyOkImageGamma": {
+    "message": "이미지 감마"
+  },
+  "applyOkImageRotate": {
+    "message": "이미지 회전"
+  },
   "applyOkLoupe": {
     "message": "돋보기"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "추가 기능"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "미디어 탭을 원본 비율로 표시"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "프로필의 미디어 탭에 있는 이미지를 정사각형으로 자르지 않고 원본 가로세로 비율로 표시합니다. 순서와 한 줄의 이미지 수는 그대로입니다."
   },
   "feat_x_imageDownload_label": {
     "message": "이미지에 다운로드 버튼 표시"

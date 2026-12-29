@@ -5,11 +5,11 @@
 | カウント名 | 値 | 単一情報源（drift 検知元） |
 |---|---|---|
 | 機能カテゴリ | 15 | `SettingsSchema` + `test/actions.test.js` |
-| マスタートグル | 16 | popup.html の独立 toggle-row 数（`toggle-row` クラスの要素数 − `toggle-row--sub` の要素数。`rg -c` で数え直す）。カラーピッカー・メモ帳を除く 13 機能に 16 個の独立マスタートグル（動画のゲーム画面拡大 `videoCropEnabled` と動画の再生速度・PiP `videoToolsEnabled`、動画の回転 `videoRotateEnabled` が追加の 3 個）（独自 storage key + 独立 checkbox + SettingsSchema 独立エントリ）。Shorts のみ YouTube 機能拡張配下のサブ機能で独立トグルを持たない |
+| マスタートグル | 18 | popup.html の独立 toggle-row 数（`toggle-row` クラスの要素数 − `toggle-row--sub` の要素数。`rg -c` で数え直す）。カラーピッカー・メモ帳を除く 13 機能に 18 個の独立マスタートグル（動画のゲーム画面拡大 `videoCropEnabled` と動画の再生速度・PiP `videoToolsEnabled`、動画の回転 `videoRotateEnabled`、画像ガンマ補正 `imageGammaEnabled`、画像の回転 `imageRotateEnabled` が追加の 5 個）（独自 storage key + 独立 checkbox + SettingsSchema 独立エントリ）。Shorts のみ YouTube 機能拡張配下のサブ機能で独立トグルを持たない |
 | YouTube 機能拡張 サブ機能 | 42 | `SearchFixer.FEATURES`（検索ノイズ除去 + Shorts 5 + 動画ページ整形 + 登録チャンネル拡張 3 + 配信時刻オーバーレイ 1 + 海外チャンネル除外 1 + ホームの未登録チャンネル非表示 1 + 再生リスト逆順再生 1 + ゲーム画面拡大 1 + NG ワード 1 等） |
 | Instagram クリーナー サブ機能 | 12 | `InstagramCleaner.FEATURES` |
 | TikTok クリーナー サブ機能 | 3 | `TikTokCleaner.FEATURES` |
-| X クリーナー サブ機能 | 11 | `XCleaner.FEATURES`（レイアウト 4 + ノイズ除去 5 + タイムライン 1 + 追加機能 1） |
+| X クリーナー サブ機能 | 12 | `XCleaner.FEATURES`（レイアウト 4 + ノイズ除去 5 + タイムライン 1 + 追加機能 2） |
 | Firefox 提供機能 | 15 | 全 15 機能（音量ブースターは Firefox 専用 MES 経路 `volume-booster-mes.js`。EME_HOSTS の DRM サイトでは無効） |
 | `globalThis` 公開定数 | 31 | `test/actions.test.js` の `required` 配列の 26 名前空間（`actions-*.js` 5 本と `Localizer`＝`src/shared/ui-localizer.js`）+ ScanRunner + AudioPipeline + CleanerCore + SettingsBackup + MemoCrypto（`src/lib/memo-crypto.js`）。`rg "globalThis\.\w+ = "` は二重ロード防止フラグ（`__cpa*Loaded`）も拾うため件数は一致しない |
 | カラーピッカー履歴上限 | 20 件 | `ColorPicker.HISTORY_LIMIT` |

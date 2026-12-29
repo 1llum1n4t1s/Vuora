@@ -178,7 +178,9 @@
     },
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["src/shared/ui-localizer.js", "src/lib/actions-core.js", "src/lib/actions-video.js", "src/content/video-gamma.js", "src/content/video-fill.js", "src/content/video-rotate.js", "src/content/crop-core.js", "src/content/video-crop.js", "src/content/video-tools.js", "src/content/video-adjust-core.js", "src/content/video-adjust-overlay.js"],
+      "js": ["src/shared/ui-localizer.js", "src/lib/actions-core.js", "src/lib/actions-video.js", "src/content/video-gamma.js", "src/content/video-fill.js", "src/content/video-rotate.js", "src/content/crop-core.js", "src/content/video-crop.js", "src/content/video-tools.js", "src/content/video-adjust-core.js", "src/content/video-adjust-overlay.js", "src/content/image-adjust.js"],
+      "css": ["src/content/image-adjust.css"],
+      "css_origin": "user",
       "run_at": "document_idle",
       "all_frames": true
     },

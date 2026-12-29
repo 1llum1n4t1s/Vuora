@@ -12,11 +12,11 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   Qualidade, velocidade, volume, indicadores da live, ampliação da tela do jogo e horário da transmissão aparecem como pequenos chips em uma única linha logo acima da barra de controle, cobrindo muito pouco o vídeo. As demais configurações abrem pelo botão de engrenagem e podem ser alteradas durante a reprodução. Para trocar qualidade, velocidade e volume, você pode atribuir teclas nas configurações de atalhos de extensões do navegador.
 
 ・🐦 Limpeza do X (desativada por padrão)
-  11 subfunções que organizam os elementos que distraem no X (antigo Twitter).
+  12 subfunções que organizam os elementos que distraem no X (antigo Twitter).
   Layout: ocultar o painel direito (a linha do tempo se alarga no espaço liberado) / assuntos do momento / sugestões de contas / o dock de mensagens no canto inferior direito
   Ruído: ocultar posts promovidos / convites ao Premium / Grok / contagens de reações (respostas, reposts, curtidas, visualizações) / respostas aos posts
   Linha do tempo: abrir a página inicial na aba «Seguindo»
-  Extras: ao passar o mouse sobre a imagem de um post, mostra um botão de salvar e a salva em qualidade original
+  Extras: mostra sem corte, na proporção original, as imagens da aba Mídia dos perfis / ao passar o mouse sobre a imagem de um post, mostra um botão de salvar e a salva em qualidade original
 
 ・📷 Limpeza do Instagram (desativada por padrão)
   12 subfunções que organizam elementos redundantes e adicionam controles de vídeo.
@@ -53,13 +53,16 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   Essas subfunções podem ser usadas sozinhas mesmo com o volume em 100%. Quando deixam de ser necessárias, o processamento de áudio é liberado imediatamente.
 
 ・🎞️ Gama do vídeo (desativada por padrão)
-  Aplica correção de gama aos vídeos da página. O controle deslizante aparece sobre o vídeo (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). O centro do controle deslizante (1,0) significa sem correção; movendo para a direita, as áreas escuras são clareadas e a imagem fica mais brilhante, e movendo para a esquerda, o contraste aumenta e a imagem escurece (de 0,3 a 3,0). É uma configuração comum a todas as abas, inclusive vídeos incorporados.
+  Aplica correção de gama aos vídeos da página. O controle deslizante aparece sobre o vídeo (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). O centro do controle deslizante (1,0) significa sem correção; movendo para a direita, as áreas escuras são clareadas e a imagem fica mais brilhante, e movendo para a esquerda, o contraste aumenta e a imagem escurece (de 0,3 a 3,0). Vale para todas as abas, inclusive vídeos incorporados.
 
 ・🖥️ Remover faixas pretas do vídeo (desativada por padrão)
   Remove as faixas pretas que aparecem acima e abaixo ou nas laterais do vídeo em monitores ultrawide e similares, por zoom (ampliação mantendo a proporção) ou por esticamento, preenchendo a tela. Ao escolher a proporção ou a resolução do seu monitor, o formato de cada vídeo é detectado automaticamente.
 
 ・🔄 Girar vídeo (desativada por padrão)
   Com botões sobre o vídeo, gira o vídeo em reprodução de 90 em 90 graus, para a esquerda ou para a direita (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). Ao recarregar a página ou desativar a função, ele volta ao estado original.
+
+・🖼️ Gama e rotação de imagens (ambas desativadas por padrão)
+  Clareia ou escurece as imagens com um controle deslizante (valor próprio) e as gira de 90 em 90 graus. Os controles aparecem no canto inferior esquerdo ao parar o ponteiro sobre uma imagem.
 
 ・🎮 Zoom da tela de jogo em vídeos (exceto YouTube) (desativada por padrão)
   Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparece no canto superior direito o botão “Tela de jogo”. Envolva a área do jogo e somente esse trecho é ampliado até ocupar todo o player. Antes de confirmar, é possível ajustá-lo pelas alças dos cantos e das bordas ou arrastando dentro dele. A área fica guardada apenas na memória até a página ser recarregada e não é salva. O zoom da tela de jogo do próprio YouTube (salvo no dispositivo por canal) continua sendo uma configuração separada.
@@ -68,7 +71,7 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparecem no canto superior esquerdo os botões de velocidade de reprodução (de 0,25 a 4 vezes) e de picture-in-picture. Nada é salvo nem enviado para fora.
 
 ・🔍 Lupa (desativada por padrão)
-  Uma lupa circular que acompanha o cursor do mouse. Ela captura a exibição atual como imagem estática e a amplia, então também permite examinar os detalhes de um vídeo pausado. O aumento pode ser de 1,5 / 2,5 / 4 vezes e o diâmetro da lente, de 150 a 1000 px. Clicar com o botão esquerdo na tela a desativa.
+  Uma lupa circular que acompanha o cursor do mouse. Ela captura a exibição atual como imagem estática e a amplia, então também permite examinar os detalhes de um vídeo pausado. O aumento pode ser de 1,5 / 2,5 / 4 vezes e o diâmetro da lente, de 150 a 1000 px. Um clique esquerdo a desativa.
 
 ・🎨 Seletor de cor (sempre disponível)
   Capture com o conta-gotas uma cor da tela e copie-a para a área de transferência em HEX, RGB ou HSL. Você também pode colar um código de cor para registrá-lo. As cores capturadas ficam salvas no seu dispositivo como histórico, até no máximo 20.
@@ -82,10 +85,10 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
 2. Escolha a tela desejada na barra de ícones da borda esquerda
 3. Configure cada função com os interruptores, controles deslizantes e campos de seleção (as alterações são salvas automaticamente e aplicadas na hora)
 
-O Amplificador de volume, o Gama do vídeo, a remoção de faixas pretas, a rotação de vídeo, o zoom da tela de jogo, a velocidade e o PiP de vídeo e a Lupa ficam em «Ajustes», e as 3 funções da Amazon, em «Amazon». O pop-up reabre na última tela usada. A limpeza do Google Fotos fica em «Google Fotos».
+O Amplificador de volume, o Gama do vídeo, a remoção de faixas pretas, a rotação de vídeo, o zoom da tela de jogo, a velocidade e o PiP de vídeo, o gama e a rotação de imagens e a Lupa ficam em «Ajustes», e as 3 funções da Amazon, em «Amazon». O pop-up reabre na última tela usada. A limpeza do Google Fotos fica em «Google Fotos».
 
 ■ Salvar e carregar configurações
-Em «Configurações», você pode sincronizar as configurações entre vários PCs usando a sincronização do navegador, além de exportá-las e importá-las como arquivo JSON. São salvas as configurações de todas as funções, o equalizador, os canais bloqueados, as palavras bloqueadas, o histórico de cores e a tela exibida, e é possível levá-las para outro PC ou entre o Chrome e o Firefox. A ativação da sincronização, a conta de destino do Gemini Notebook, as informações de autenticação, o cache e a posição dos elementos na página permanecem por dispositivo. A interface está disponível em 9 idiomas (japonês, inglês, chinês〈simplificado e tradicional〉, coreano, espanhol, francês, alemão e português〈Brasil〉); ela acompanha o idioma do navegador e também pode ser escolhida ao lado do título do pop-up. Os temas claro e escuro são compatíveis.
+Em «Configurações», você pode sincronizar as configurações entre vários PCs usando a sincronização do navegador, além de exportá-las e importá-las como arquivo JSON. São salvas as configurações de todas as funções, o equalizador, os canais bloqueados, as palavras bloqueadas, o histórico de cores e a tela exibida, e é possível levá-las para outro PC ou entre o Chrome e o Firefox. A ativação da sincronização, a conta de destino do Gemini Notebook, as informações de autenticação, o cache e a posição dos elementos na página permanecem por dispositivo. A interface está disponível em 9 idiomas; ela acompanha o idioma do navegador e também pode ser escolhida ao lado do título do pop-up. Os temas claro e escuro são compatíveis.
 
 ■ Privacidade
 

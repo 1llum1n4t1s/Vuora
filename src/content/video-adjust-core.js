@@ -9,6 +9,7 @@
  *   - 回転: video-rotate.js の公開口を呼ぶだけで、保存しない。
  * どちらの公開口も別の注入エントリにあるため、操作した時点で引く。
  *
+ * 画像のガンマ補正・回転（image-adjust.js）も、保存先と操作の相手を渡して同じ部品を使う。
  * 両方の注入エントリで読み込むので、二重に読み込まれても再評価しない。
  */
 (() => {
@@ -61,8 +62,8 @@
     });
   }
 
-  /** ガンマのスライダーと、現在値の表示を兼ねた「1.0 に戻す」ボタン。 */
-  function createGammaControl() {
+  /** ガンマのスライダーと、現在値の表示を兼ねた「1.0 に戻す」ボタン。action は保存を頼むメッセージ、preview は保存前の値を試す関数。 */
+  function createGammaControl({ action = Actions.VIDEO_GAMMA_SET_VALUE, preview = (value) => window.__cpaVideoGamma?.preview(value) } = {}) {
     const slider = document.createElement("input");
     slider.type = "range";
     slider.min = String(VideoGamma.SLIDER_MIN);
@@ -89,9 +90,6 @@
       reset.textContent = text;
       reset.setAttribute("aria-label", `${text} ${reset.title}`);
     }
-    function preview(value) {
-      window.__cpaVideoGamma?.preview(value);
-    }
     async function commit(value) {
       const current = ++sequence;
       pending = true;
@@ -99,7 +97,7 @@
       preview(value);
       let ok = false;
       try {
-        ok = (await chrome.runtime.sendMessage({ action: Actions.VIDEO_GAMMA_SET_VALUE, data: { value } }))?.ok === true;
+        ok = (await chrome.runtime.sendMessage({ action, data: { value } }))?.ok === true;
       } catch { /* 保存できなければ下で元の値へ戻す */ }
       if (current !== sequence) return;
       pending = false;
@@ -149,8 +147,10 @@
     };
   }
 
-  /** 左へ・右へ・元に戻すのボタン。getVideo が動画を返せばその動画だけ、なければ再生中の動画を回す。 */
-  function createRotateButtons(getVideo = () => null) {
+  /** 左へ・右へ・元に戻すのボタン。getVideo が動画を返せばその動画だけ、なければ再生中の動画を回す（rotate・name を渡せば画像にも使える）。 */
+  function createRotateButtons(getVideo = () => null, {
+    rotate = (op) => window.__cpaVideoRotate?.rotate(op, getVideo()), name = i18n("videoRotateName", "Rotate video"),
+  } = {}) {
     return [
       [VideoRotate.OP_LEFT, "videoRotateLeft", "Left 90°"],
       [VideoRotate.OP_RIGHT, "videoRotateRight", "Right 90°"],
@@ -159,12 +159,12 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = i18n(key, fallback);
-      button.title = `${i18n("videoRotateName", "Rotate video")}: ${button.textContent}`;
+      button.title = `${name}: ${button.textContent}`;
       button.setAttribute("aria-label", button.title);
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        window.__cpaVideoRotate?.rotate(op, getVideo());
+        rotate(op);
       });
       return button;
     });

@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "重置为 1.0"
   },
+  "imageGammaMaster": {
+    "message": "图片伽马校正"
+  },
+  "imageGammaMasterDesc": {
+    "message": "将指针停在图片上即可显示伽马滑块（1.0 = 不校正；可调亮偏暗的图片或调暗过亮的图片）。数值由所有标签页共用，关闭后校正也会取消。"
+  },
   "videoRotateName": {
     "message": "旋转视频"
   },
   "videoRotateDesc": {
     "message": "在视频上显示向左 90°、向右 90° 和还原按钮。重新加载页面或关闭此项后会恢复原样。"
+  },
+  "imageRotateName": {
+    "message": "旋转图片"
+  },
+  "imageRotateDesc": {
+    "message": "将指针停在图片上即可显示向左或向右旋转 90° 以及还原的按钮。重新加载页面或关闭此功能后图片会恢复原状。"
   },
   "videoRotateLeft": {
     "message": "向左 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "旋转视频"
   },
+  "applyOkImageGamma": {
+    "message": "图片伽马校正"
+  },
+  "applyOkImageRotate": {
+    "message": "旋转图片"
+  },
   "applyOkLoupe": {
     "message": "放大镜"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "附加"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "以原始宽高比显示媒体栏"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "在个人资料的媒体标签中，图片不再裁剪为正方形，而是按原始宽高比显示。排列顺序和每行数量保持不变。"
   },
   "feat_x_imageDownload_label": {
     "message": "在图片上显示下载按钮"

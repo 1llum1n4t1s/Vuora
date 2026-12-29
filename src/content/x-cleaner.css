@@ -126,6 +126,19 @@ html.__cpa-x-replies [data-cpa-x-reply-list] {
   min-height: var(--cpa-x-reply-list-height, 0) !important;
 }
 
+/* ---------- プロフィールのメディア欄を元の縦横比で表示 ----------
+   x-cleaner.js が、行内の全画像の縦横比が分かった行にだけ印と変数を付ける。幅を縦横比に比例させるので、
+   切り抜きも余白もなく行内の高さがそろう。正方形は X が置く padding-bottom: 100% の要素で作られている。 */
+html.__cpa-x-media-ratio li[data-cpa-x-media] {
+  flex: var(--cpa-x-media-share) 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+
+html.__cpa-x-media-ratio li[data-cpa-x-media] a [style*="padding-bottom: 100%"] {
+  padding-bottom: calc(100% / var(--cpa-x-media-ratio)) !important;
+}
+
 /* ---------- 右下のメッセージ / チャットドック ---------- */
 html.__cpa-x-dock [data-testid="chat-drawer-root"],
 html.__cpa-x-dock [data-testid="DMDrawer"] {

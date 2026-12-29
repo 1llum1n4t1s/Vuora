@@ -32,7 +32,7 @@ The Extension stores the following settings on the user's device (`chrome.storag
 - **`tiktokCleanerEnabled`** (boolean): whether the TikTok cleaner is enabled.
 - **`tiktokCleanerFeatures`** (object): on/off state of each of the 3 TikTok cleaner sub-features (Hide comments / Hide suggested accounts / Image download button).
 - **`xCleanerEnabled`** (boolean): whether the X (formerly Twitter) cleaner is enabled. Default OFF.
-- **`xCleanerFeatures`** (object): on/off state of each of the 11 X cleaner sub-features (Hide right pane / Hide trends / Hide who to follow / Hide messages dock / Hide promoted posts / Hide Premium upsells / Hide Grok / Hide engagement counts / Hide replies to posts / Open Home on "Following" / Image download button). Image download requests are described in Exception 1; the other sub-features only apply local CSS visibility rules and select a tab.
+- **`xCleanerFeatures`** (object): on/off state of each of the 12 X cleaner sub-features (Hide right pane / Hide trends / Hide who to follow / Hide messages dock / Hide promoted posts / Hide Premium upsells / Hide Grok / Hide engagement counts / Hide replies to posts / Open Home on "Following" / Show the Media tab in original proportions / Image download button). Image download requests are described in Exception 1; the other sub-features only adjust the display locally and select a tab.
 - **`volumeBoosterEnabled`** (boolean): Volume Booster master toggle. Default OFF.
 - **`volumeBoosterLastGain`** (number, 0–300): Volume Booster slider position (%). Default 100.
 - **`volumeBoosterAntiClipEnabled`** (boolean): whether the Volume Booster's "Auto Distortion Guard" sub-toggle (a `DynamicsCompressor` followed by a `WaveShaper` that clamps only samples outside ±1) is enabled. Default OFF.
@@ -54,6 +54,9 @@ The Extension stores the following settings on the user's device (`chrome.storag
 - **`videoCropEnabled`** (boolean): master toggle for game-screen zoom on non-YouTube videos. Default OFF.
 - **`videoToolsEnabled`** (boolean): master toggle for the playback-speed and picture-in-picture (PiP) buttons on non-YouTube videos. Default OFF. The playback speed is not stored.
 - **`videoRotateEnabled`** (boolean): master toggle for the rotation buttons shown on videos. Default OFF. The rotation angle is not stored.
+- **`imageGammaEnabled`** (boolean): Image Gamma master toggle. Default OFF.
+- **`imageGammaValue`** (number, 0.3–3.0): Image Gamma value. Default 1.0 (no correction).
+- **`imageRotateEnabled`** (boolean): master toggle for the rotation buttons shown on images. Default OFF. The rotation angle is not stored.
 - **`colorPickerHistory`** (array, up to 20 items): history of colors picked with the color picker. Each entry is `{ hex, ts }` where `hex` is `#RRGGBB` and `ts` is the pick timestamp.
 - **`colorPickerDefaultFormat`** (string, one of `"hex"` / `"rgb"` / `"hsl"`): default clipboard format for picked colors.
 - **`colorPickerHexHash`** (boolean, default true): whether to include the leading `#` when copying in HEX format.

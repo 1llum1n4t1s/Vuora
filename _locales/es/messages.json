@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "Restablecer a 1.0"
   },
+  "imageGammaMaster": {
+    "message": "Gamma de imagen"
+  },
+  "imageGammaMasterDesc": {
+    "message": "Detén el puntero sobre una imagen para mostrar un control de gamma (1.0 = sin corrección; aclara imágenes oscuras u oscurece las demasiado claras). El valor se comparte entre todas las pestañas y, al desactivarlo, se elimina la corrección."
+  },
   "videoRotateName": {
     "message": "Girar vídeo"
   },
   "videoRotateDesc": {
     "message": "Muestra sobre los vídeos botones para girarlos 90° a la izquierda o a la derecha y restablecerlos. Al recargar la página o desactivar esta opción, el vídeo vuelve a su estado original."
+  },
+  "imageRotateName": {
+    "message": "Girar imagen"
+  },
+  "imageRotateDesc": {
+    "message": "Detén el puntero sobre una imagen para mostrar botones que la giran 90° a la izquierda o a la derecha y la restauran. Al recargar la página o desactivar la función, la imagen vuelve a su estado original."
   },
   "videoRotateLeft": {
     "message": "Izquierda 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "Girar vídeo"
   },
+  "applyOkImageGamma": {
+    "message": "Gamma de imagen"
+  },
+  "applyOkImageRotate": {
+    "message": "Girar imagen"
+  },
   "applyOkLoupe": {
     "message": "Lupa"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "Extras"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "Mostrar la pestaña Multimedia en su proporción original"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "En la pestaña Multimedia de los perfiles, muestra las imágenes sin recortar, con su proporción original. El orden y el número de imágenes por fila no cambian."
   },
   "feat_x_imageDownload_label": {
     "message": "Mostrar botón de descarga en imágenes"

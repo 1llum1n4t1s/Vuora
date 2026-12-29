@@ -333,7 +333,8 @@ describe("restoreSettingUi", () => {
     ["googlePhotosCleanupEnabled", "$googlePhotosCleanupToggle"],
     ["instagramCleanerEnabled", "$instagramCleanerToggle"], ["tiktokCleanerEnabled", "$tiktokCleanerToggle"],
     ["xCleanerEnabled", "$xCleanerToggle"], ["videoGammaEnabled", "$videoGammaToggle"],
-    ["videoFillEnabled", "$videoFillToggle"], ["videoCropEnabled", "$videoCropToggle"], ["videoToolsEnabled", "$videoToolsToggle"], ["videoRotateEnabled", "$videoRotateToggle"], ["loupeEnabled", "$loupeToggle"],
+    ["videoFillEnabled", "$videoFillToggle"], ["videoCropEnabled", "$videoCropToggle"], ["videoToolsEnabled", "$videoToolsToggle"], ["videoRotateEnabled", "$videoRotateToggle"],
+    ["imageGammaEnabled", "$imageGammaToggle"], ["imageRotateEnabled", "$imageRotateToggle"], ["loupeEnabled", "$loupeToggle"],
   ];
   const FEATURE_KEYS = [
     ["searchFixerFeatures", "featureInputs", G.SearchFixer], ["instagramCleanerFeatures", "igFeatureInputs", G.InstagramCleaner],

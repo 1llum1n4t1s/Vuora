@@ -9,14 +9,14 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   Wiedergabeseite: Blendet Kommentare und Live-Chat aus, zeigt bei Livestream-Archiven die tatsächliche Sendezeit an, Live-Latenzsteuerung (einstellbar, wie ein Rückstand aufgeholt wird und welche Live-Werte angezeigt werden), Umschalten von Qualität, Wiedergabegeschwindigkeit (0,25- bis 2-fach) und Player-Lautstärke sowie Umleitung von Shorts-URLs auf die normale Wiedergabeseite. Für Playlists, die rückwärts angelegt wurden, etwa von Part10 bis Part1, spielt die Schaltfläche „Umgekehrt“ im Playlist-Bereich ab dem letzten Video der Reihe nach ab (auch Weiter, Zurück und Autoplay laufen in umgekehrter Richtung). Bei Streams, in denen der Streamer das Spiel in einen Teil des Bildes legt, wird nur das per Ziehen umrahmte Spielbild auf den gesamten Player vergrößert (der Bereich wird pro Kanal auf dem Gerät gespeichert).
   Menü / Layout: Blendet den Shorts-Eintrag in der Seitenleiste aus, zeigt alle Abos im linken Menü an, fügt eine Verknüpfung zu „Alle Abos“ hinzu, wandelt die Abo-Liste in ein Raster um (Suche nach Kanalname und Handle) und ordnet Startseite und Feeds als Raster an (Spaltenzahl wählbar).
   Integrationen: Fügt das aktuell angesehene Video, Suchergebnisse, Playlists und Videos eines Kanals als Quellen zu Gemini Notebook in Ihrem eigenen Google-Konto hinzu.
-  Qualität, Geschwindigkeit, Lautstärke, Live-Werte, Spielbild-Zoom und Sendezeit erscheinen als kleine Chips in einer Zeile direkt über der Steuerleiste und verdecken das Video kaum. Alle weiteren Einstellungen öffnen Sie über die Zahnrad-Schaltfläche und können sie während der Wiedergabe ändern. Für das Umschalten von Qualität, Geschwindigkeit und Lautstärke lassen sich in den Tastenkürzel-Einstellungen für Erweiterungen Ihres Browsers Tasten zuweisen.
+  Qualität, Geschwindigkeit, Lautstärke, Live-Werte, Spielbild-Zoom und Sendezeit erscheinen als kleine Chips in einer Zeile direkt über der Steuerleiste und verdecken das Video kaum. Für das Umschalten von Qualität, Geschwindigkeit und Lautstärke lassen sich in den Tastenkürzel-Einstellungen für Erweiterungen Ihres Browsers Tasten zuweisen.
 
 ・🐦 X-Aufräumer
-  11 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
+  12 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
   Layout: Rechte Spalte ausblenden (die Timeline wird entsprechend breiter) / Trends / Konto-Vorschläge / das Nachrichten-Dock unten rechts
   Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) / Antworten auf Posts ausblenden
   Timeline: Die Startseite auf dem Tab „Folge ich“ öffnen
-  Extras: Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird
+  Extras: Bilder im Medien-Tab von Profilen unbeschnitten im ursprünglichen Seitenverhältnis anzeigen / Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird
 
 ・📷 Instagram-Aufräumer
   12 Unterfunktionen, die überflüssige Anzeigen aufräumen und Videosteuerung hinzufügen.
@@ -61,6 +61,9 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
 ・🔄 Video drehen
   Über Schaltflächen auf dem Video drehen Sie das laufende Video jeweils um 90 Grad nach links oder rechts (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Nach dem Neuladen der Seite oder dem Ausschalten ist wieder der Originalzustand hergestellt.
 
+・🖼️ Bildgamma und Bilddrehung
+  Hellt Bilder per Schieberegler auf oder dunkelt sie ab (eigener Wert) und dreht sie in 90-Grad-Schritten. Die Bedienung erscheint unten links, wenn der Mauszeiger auf einem Bild ruht.
+
 ・🎮 Spielbild-Zoom für Videos (außer YouTube)
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Mit den Griffen an Ecken und Kanten sowie durch Ziehen im Inneren lässt sich der Bereich vor dem Bestätigen anpassen. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert. Der Spielbild-Zoom für YouTube selbst (pro Kanal auf dem Gerät gespeichert) bleibt wie bisher eine eigene Einstellung.
 
@@ -85,7 +88,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
 Lautstärke, Videofunktionen und Lupe finden Sie unter „Anpassen“; die Amazon-Funktionen und Google Fotos haben jeweils eine eigene Kategorie. Das Popup öffnet sich wieder in der zuletzt verwendeten Ansicht.
 
 ■ Einstellungen speichern und laden
-Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisierung des Browsers zwischen mehreren PCs abgleichen sowie als JSON-Datei exportieren und importieren. Gespeichert werden die Einstellungen aller Funktionen, der Equalizer, gesperrte Kanäle, Sperrwörter, der Farbverlauf und die angezeigte Ansicht; sie lassen sich auf einen anderen PC oder zwischen Chrome und Firefox übertragen. Ob die Synchronisierung an ist, das Zielkonto für Gemini Notebook, Anmeldedaten, der Cache und die Positionen der Elemente auf der Seite bleiben je Gerät erhalten. Die Oberfläche ist in 9 Sprachen verfügbar (Japanisch, Englisch, Chinesisch〈vereinfacht und traditionell〉, Koreanisch, Spanisch, Französisch, Deutsch und Portugiesisch〈Brasilien〉); sie richtet sich nach der Browsersprache und lässt sich auch neben dem Popup-Titel auswählen. Helle und dunkle Designs werden unterstützt.
+Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisierung des Browsers zwischen mehreren PCs abgleichen sowie als JSON-Datei exportieren und importieren. Gespeichert werden die Einstellungen aller Funktionen, der Equalizer, gesperrte Kanäle, Sperrwörter, der Farbverlauf und die angezeigte Ansicht; sie lassen sich auf einen anderen PC oder zwischen Chrome und Firefox übertragen. Ob die Synchronisierung an ist, das Zielkonto für Gemini Notebook, Anmeldedaten, der Cache und die Positionen der Elemente auf der Seite bleiben je Gerät erhalten. Die Oberfläche ist in 9 Sprachen verfügbar; sie richtet sich nach der Browsersprache und lässt sich auch neben dem Popup-Titel auswählen. Helle und dunkle Designs werden unterstützt.
 
 ■ Datenschutz
 

@@ -190,6 +190,16 @@ popup の「動画ガンマ補正」「動画の回転」は動画上に操作�
 - **YouTube 以外と、YouTube で共通オーバーレイが出ない動画（埋め込み iframe・ショート・ミニプレーヤー・チャンネルページなど。サムネイルのプレビューは除く）** (`video-adjust-overlay.js`): 240×135 px 以上の動画にポインターを置くと左上に出るチップ（閉じたシャドウ DOM、止まって約 2.5 秒で消える）。再生速度・PiP とゲーム画面拡大が ON のときはその下の段に置く（段の計算は `video-tools.js` の 420px の段下げに合わせている）。回転中・拡大中の動画は見かけの矩形ではなく変形前の枠で判定する（縦に回した動画でも「元に戻す」を出すため）。この枠の計算（`__cpaCrop.videoBox`）は `crop-core.js` にあり、再生速度・PiP とゲーム画面拡大のチップも使う。
 - **ガンマ値の保存**: 動かしている間は `window.__cpaVideoGamma.preview(value)` でそのフレームだけに試し、離したときに `Actions.VIDEO_GAMMA_SET_VALUE` を background へ送る。background は送信元（content script）と有限の数値を検証し、設定の保存キューの中で `videoGammaEnabled` が ON のときだけ範囲内に丸めて保存する。失敗したら保存済みの値へ戻す。ページの JS が作ったイベント（`isTrusted` が false）では保存しない。
 
+### 画像ガンマ補正・画像の回転 (`src/content/image-adjust.js` + `image-adjust.css`)
+全 http(s) ページに `all_frames: true` で注入される content script（video-gamma と同 manifest エントリ）。`imageGammaEnabled` / `imageRotateEnabled`（どちらも既定 OFF の独立マスター）と `imageGammaValue`（0.3〜3.0、初期 1.0。動画の値とは別）で管理する。設定は `APPLY_IMAGE_ADJUST_CS` 1 本で届く。
+
+- **操作**: 幅 160px・高さ 100px 以上の画像の上でポインターが 200ms 止まると、左下にチップを出す（左上は画像ダウンロードのボタンが使う）。動画や不透明な要素の下にある画像には出さない。モーダルやポップオーバーの中の画像では、その中へポップオーバーとして置く。部品は `__cpaVideoAdjust` を共有する。
+- **ガンマ補正**: 値が 1.0 以外のときだけ、縦横とも 100px 以上の `<img>` に `data-cpa-image-gamma` を付け、CSS が SVG filter を当てる。大きさは ResizeObserver、追加は MutationObserver で追う。サイト自身の filter（ぼかし・反転など）がある画像ではそちらが残り、補正はかからない。優先度は、Chrome では最も弱いレイヤーの `:where()`、Firefox では manifest の `css_origin: "user"` で下げる（Firefox は拡張の CSS をサイトの CSS より後ろに置くため、レイヤーだけではサイトのレイヤー内の filter に勝ってしまう）。編集中の本文（contenteditable）の画像は対象外。
+- **背景の相方**: X のように、透明な `<img>` の直前の要素が、同じ位置と大きさで `background-image` の絵を描く場合は、その要素も一緒に補正・回転する。
+- **回転**: 対象の画像だけに inline の `rotate` / `scale` を当て、枠に収める（`VideoRotate.fitScale`）。元の inline 値は退避して戻す。大きさ・画質・形式を表すクエリ以外の URL が変わったら、別の画像とみなして元に戻す。
+- **保存**: `IMAGE_GAMMA_SET_VALUE` を、動画と同じ検証（送信元・有限の数値・マスター ON）を通して background が保存する。
+- CSS の背景だけで描いた画像、`<svg>`・`<canvas>`、シャドウ DOM の中の画像は対象外。
+
 ### ルーペ (`src/content/loupe.js` + `src/content/loupe.css`)
 全 http(s) サイトの top frame に注入される独立機能。`loupeEnabled` (master) + `loupeZoom` (1.5/2.5/4.0、初期 2.5) + `loupeSize` (150〜1000px、step 10、初期 220) の **3 storage key** で管理。`chrome.tabs.captureVisibleTab({ format: "jpeg", quality: 70 })` で active tab の静止画を取得し、`position: fixed; clip-path: circle()` の円形レンズ DOM に `background-image` として貼り付け、`mousemove` から `background-position` を rAF コアレス 60fps で更新する。倍率は popup のセグメントコントロールから 3 段階で選択、レンズサイズは popup のスライダーで可変。動画 / iframe / canvas を含む描画ピクセルを captureVisibleTab で取得するため「動画を一時停止してから細部を確認」する用途に最適。**popup で master トグルを ON にすると popup が自動クローズする** (ON 状態だと popup 自体がレンズで拡大したい領域を隠す UX 問題を回避、`setTimeout(50)` で APPLY_SETTINGS message dispatch を完了させてから close)。**v1.0.34 から `manifest.json` に `host_permissions: ["<all_urls>"]` を追加** している。理由: `activeTab` 権限のみだと popup auto-close 直後 + SPA ページ (Bing 検索等) の内部 navigation で `captureVisibleTab` が `Either '<all_urls>' or 'activeTab' permission is required` エラーで失敗する事例が Chrome / Edge 両方で発生したため。`<all_urls>` を host_permissions に明示することで activeTab grant 失効に依存せず常に capture 可能になる。アクセス可能範囲は content_scripts の `http://*/* + https://*/*` matches と実質同等。
 
@@ -315,7 +325,7 @@ Instagram の冗長 UI（Reels / Explore / Stories / Threads / いいね数 / �
 - modal viewer で `DivCommentContainer` 全体非表示 → プロフィール + キャプション巻き込み
 
 ### X クリーナー (`src/content/x-cleaner.{js,css}` + `src/content/x-early.js`)
-`*://x.com/*` / `*://*.x.com/*` / `*://twitter.com/*` / `*://*.twitter.com/*` の top frame 限定。TikTok クリーナーと同じ master + FEATURES の 2 段構造（`xCleanerEnabled` / `xCleanerFeatures`）+ CleanerCore 購読 + `<html>` クラス駆動 CSS で、**11 サブ機能**（レイアウト 4 / ノイズ除去 5 / タイムライン 1 / 追加機能 1）を提供する。`window.__cpaXCleanerRunning` で二重実行防止。旧ドメイン `twitter.com` は x.com へ転送されるだけで残っているため、manifest matches と background の `isXUrl` の両方で併記する。
+`*://x.com/*` / `*://*.x.com/*` / `*://twitter.com/*` / `*://*.twitter.com/*` の top frame 限定。TikTok クリーナーと同じ master + FEATURES の 2 段構造（`xCleanerEnabled` / `xCleanerFeatures`）+ CleanerCore 購読 + `<html>` クラス駆動 CSS で、**12 サブ機能**（レイアウト 4 / ノイズ除去 5 / タイムライン 1 / 追加機能 2）を提供する。`window.__cpaXCleanerRunning` で二重実行防止。旧ドメイン `twitter.com` は x.com へ転送されるだけで残っているため、manifest matches と background の `isXUrl` の両方で併記する。
 
 **画像ダウンロード**: 「追加機能」の `imageDownload` は既定 OFF。マスターとサブ機能の両方が ON の場合だけ共有 `image-downloader.js` が投稿画像へ保存ボタンを表示する。クリック時のみ HTTPS の `pbs.twimg.com/media/` に `name=orig` を指定して取得し、Cookie・リファラを送らず、リダイレクトを拒否する。表示形式の原寸が取得できない場合は JPG / PNG の原寸を順に試し、縮小画像では代用しない。写真へのリンクや画像ビューアーを対象にし、ボタンはリンク・inert 領域の外側に配置する。動画サムネイル・アバターは対象外。OFF・遷移・context 失効時にボタンと処理を片付ける。 `srcset` は記述子（`100w` / `2x`）の直後のカンマか、空白が続くカンマだけで区切る（URL 自体にカンマを含む CDN があるため）。
 
@@ -323,6 +333,8 @@ Instagram の冗長 UI（Reels / Explore / Stories / Threads / いいね数 / �
 X の aria-label は UI 言語でローカライズされる（実機で「トレンド」「プレミアムプラスにアップグレード」を確認）ため、文言マッチだと日本語環境でしか動かない。難読化 class（`css-146c3p1` 等）はビルドごとに変わるので当然使わない。`:has()` は minimum_chrome_version 140 / Firefox 142 のどちらでも使える。
 
 **投稿への返信の非表示（`hideReplies`）**: 投稿ページ本体と画像の拡大表示は別々の一覧を持つので、一覧ごとに処理する。返信先の投稿・投稿者本人の連投（直後に続くもの）・返信の入力欄は残し、それより後ろ（返信・「さらに表示」・おすすめの投稿）を隠す。判定は純粋関数 `XCleaner.classifyReplyCells`。長い連投の下まで進むと開いている投稿が DOM から外れるため、一覧ごとに覚えた投稿 ID との大小で前後を決める。**返信セルを `display: none` にしない**: X の仮想リストはセルの高さから読み込む量を決めるので、高さが 0 になると返信を読み込み続ける（2026-12-28 に実機で確認）。`visibility: hidden` のまま一覧の上側へ退避させ、一覧の高さを残すセルの分に縮める。
+
+**メディア欄を元の縦横比で表示（`mediaAspectRatio`）**: プロフィールのメディア欄（`/<user>/media?filter=photo`）は、仮想リストの 1 セルが 1 行で、`li[id^="verticalGridItem-"][id*="-profile-"]` が 3 枚並ぶ。一覧用の画像（`name=360x360` 等）は切り抜き前の縦横比を保っており、正方形は `padding-bottom: 100%` の要素と `background-size: cover` で作られている。そのため画像の再取得は要らず、読み込み済みの `img` の寸法を CSS 変数で渡し、幅を縦横比に比例させて行の高さをそろえる（配分は純粋関数 `XCleaner.mediaRowShares`）。行の高さが変わると、X が後ろの行の位置を自分で直す。縦横比は画像ごとに最初の値を使い続ける（X が表示幅に合わせて別サイズへ差し替えるときの端数で、幅の変更と差し替えが繰り返されるのを防ぐ）。拡大表示中は URL が変わるので、対象はパスではなく `li` の id で見分ける（2026-12-29 に実機で確認）。
 
 実機確認済みの構造（2026-07-28 / ログイン状態の `x.com/home`、3 ペイン幅は左ナビ 659 + タイムライン 600 + 右ペイン 350）:
 

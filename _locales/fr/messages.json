@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "Remettre à 1.0"
   },
+  "imageGammaMaster": {
+    "message": "Gamma des images"
+  },
+  "imageGammaMasterDesc": {
+    "message": "Immobilisez le pointeur sur une image pour afficher un curseur de gamma (1.0 = aucune correction ; éclaircit les images sombres ou assombrit les images trop claires). La valeur est commune à tous les onglets ; la désactivation supprime la correction."
+  },
   "videoRotateName": {
     "message": "Faire pivoter la vidéo"
   },
   "videoRotateDesc": {
     "message": "Affiche sur les vidéos des boutons pour les faire pivoter de 90° à gauche ou à droite et les rétablir. Recharger la page ou désactiver cette option rétablit la vidéo."
+  },
+  "imageRotateName": {
+    "message": "Pivoter l’image"
+  },
+  "imageRotateDesc": {
+    "message": "Immobilisez le pointeur sur une image pour afficher des boutons qui la font pivoter de 90° vers la gauche ou la droite et la rétablissent. Recharger la page ou désactiver la fonction rétablit l’image."
   },
   "videoRotateLeft": {
     "message": "Gauche 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "Rotation de la vidéo"
   },
+  "applyOkImageGamma": {
+    "message": "Gamma des images"
+  },
+  "applyOkImageRotate": {
+    "message": "Pivoter l’image"
+  },
   "applyOkLoupe": {
     "message": "Loupe"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "Extras"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "Afficher l’onglet Médias aux proportions d’origine"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "Dans l’onglet Médias des profils, affiche les images sans recadrage, dans leurs proportions d’origine. L’ordre et le nombre d’images par ligne ne changent pas."
   },
   "feat_x_imageDownload_label": {
     "message": "Afficher un bouton de téléchargement sur les images"

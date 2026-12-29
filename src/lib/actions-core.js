@@ -38,6 +38,10 @@ const Actions = Object.freeze({
   VIDEO_GAMMA_SET_VALUE: "videoGammaSetValue",
   /** background → video-rotate content script: 動画の回転ボタンの表示の有効/無効を反映（全タブ共通設定） */
   APPLY_VIDEO_ROTATE_CS: "applyVideoRotateCS",
+  /** 画像上のチップ → background: 画像のガンマ値を保存する（全タブ共通設定） */
+  IMAGE_GAMMA_SET_VALUE: "imageGammaSetValue",
+  /** background → image-adjust content script: 画像ガンマ補正・画像の回転の設定を反映（全タブ共通設定） */
+  APPLY_IMAGE_ADJUST_CS: "applyImageAdjustCS",
   /** background → loupe content script: ルーペ機能の有効/無効を反映 */
   APPLY_LOUPE_CS: "applyLoupeCS",
   /** popup → background: 音量ブースターの gain を指定タブで変更 */
@@ -185,6 +189,12 @@ const StorageKeys = Object.freeze({
   VIDEO_TOOLS_ENABLED: "videoToolsEnabled",
   /** 動画の回転（boolean, default false）: 動画上に回転ボタンを出すマスタートグル。角度は保存しない */
   VIDEO_ROTATE_ENABLED: "videoRotateEnabled",
+  /** 画像ガンマ補正（boolean, default false）: マスタートグル */
+  IMAGE_GAMMA_ENABLED: "imageGammaEnabled",
+  /** 画像ガンマ補正: ガンマ値（VideoGamma と同じ範囲。動画の値とは別に持つ） */
+  IMAGE_GAMMA_VALUE: "imageGammaValue",
+  /** 画像の回転（boolean, default false）: 画像上に回転ボタンを出すマスタートグル。角度は保存しない */
+  IMAGE_ROTATE_ENABLED: "imageRotateEnabled",
   /** ルーペ: マスタートグル（OFF 時は content script のレンズ DOM を即座に撤去し、リスナも全て解除） */
   LOUPE_ENABLED: "loupeEnabled",
   /** ルーペ: 倍率（Loupe.ZOOM_LEVELS のいずれか、デフォルト 2.5）。popup の倍率セグメントで選択 */

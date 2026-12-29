@@ -27,6 +27,7 @@
   number(K.VOLUME_BOOSTER_LAST_GAIN, VolumeBooster.DEFAULT, VolumeBooster.clampValue);
   number(K.VOLUME_BOOSTER_EQ_PREAMP, 0, VolumeBooster.clampEqPreamp);
   number(K.VIDEO_GAMMA_VALUE, VideoGamma.DEFAULT, VideoGamma.clampValue);
+  number(K.IMAGE_GAMMA_VALUE, VideoGamma.DEFAULT, VideoGamma.clampValue);
   number(K.LOUPE_ZOOM, Loupe.DEFAULT_ZOOM, Loupe.validateZoom);
   number(K.LOUPE_SIZE, Loupe.SIZE_DEFAULT, Loupe.clampSize);
   const choice = (key, fallback, normalize) => add(key, fallback,
@@ -108,7 +109,7 @@
     if (Object.hasOwn(record, K.GOOGLE_PHOTOS_CLEANUP_ENABLED)) {
       items.push({ id: "googlePhotos", on: record[K.GOOGLE_PHOTOS_CLEANUP_ENABLED] === true ? 1 : 0, total: 1 });
     }
-    const tuneKeys = [K.VOLUME_BOOSTER_ENABLED, K.VOLUME_BOOSTER_LAST_GAIN, K.VIDEO_GAMMA_VALUE, K.LOUPE_ZOOM, K.VIDEO_FILL_MODE];
+    const tuneKeys = [K.VOLUME_BOOSTER_ENABLED, K.VOLUME_BOOSTER_LAST_GAIN, K.VIDEO_GAMMA_VALUE, K.IMAGE_GAMMA_VALUE, K.LOUPE_ZOOM, K.VIDEO_FILL_MODE];
     if (tuneKeys.some((key) => Object.hasOwn(record, key))) items.push({ id: "tune" });
     const eqKeys = [K.VOLUME_BOOSTER_EQ_ENABLED, K.VOLUME_BOOSTER_EQ_GAINS, K.VOLUME_BOOSTER_EQ_PRESET, K.VOLUME_BOOSTER_EQ_PREAMP];
     if (eqKeys.some((key) => Object.hasOwn(record, key))) items.push({ id: "eq" });

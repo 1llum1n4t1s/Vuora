@@ -13,6 +13,7 @@
 | YouTube Shorts 除去 | YouTube Shorts Removal |
 | YouTube 検索・DOM 系 | YouTube 機能拡張 |
 | 動画のガンマ補正 / 黒帯除去 / 回転 | 動画ガンマ補正 / 動画の黒帯除去 / 動画の回転 |
+| 画像のガンマ補正 / 回転 | 画像ガンマ補正・画像の回転 |
 | ルーペ | ルーペ |
 | Amazon 系 | Amazon 各節 |
 | Google フォトの整理 | Google フォトの整理 |

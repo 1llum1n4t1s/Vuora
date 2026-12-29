@@ -9,14 +9,14 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   Page de lecture : masque les commentaires et le chat en direct, affiche l’heure réelle de diffusion sur les archives de directs, contrôle de la latence des directs (réglage de la façon de rattraper le retard et de l’affichage des indicateurs du direct), changement de qualité, de vitesse de lecture (de 0,25 à 2 fois) et de volume du lecteur, et redirection des URL de Shorts vers la page de lecture normale. Pour les playlists enregistrées à l’envers, comme de Part10 à Part1, le bouton « Inverser » du panneau de la playlist permet de les lire à partir de la dernière vidéo (suivante, précédente et lecture automatique fonctionnent aussi à l’envers). Pour les directs où le streamer place le jeu dans une partie de l’écran, seul l’écran de jeu que vous entourez en faisant glisser est agrandi à tout le lecteur (la zone est enregistrée sur votre appareil pour chaque chaîne).
   Menu / mise en page : masque l’entrée Shorts de la barre latérale, affiche tous les abonnements dans le menu de gauche, ajoute un raccourci vers « Tous les abonnements », transforme la liste des abonnements en grille (recherche par nom de chaîne ou identifiant) et aligne l’accueil et les fils en grille (nombre de colonnes au choix).
   Intégrations : ajoute comme sources à Gemini Notebook, dans votre propre compte Google, la vidéo en cours de lecture, les résultats de recherche, les playlists et les vidéos d’une chaîne.
-  La qualité, la vitesse, le volume, les indicateurs du direct, l’agrandissement de l’écran de jeu et l’heure de diffusion s’affichent sous forme de petites puces alignées sur une ligne juste au-dessus de la barre de commande, et ne couvrent donc presque pas la vidéo. Les autres réglages s’ouvrent depuis le bouton en forme de roue dentée et peuvent être modifiés pendant la lecture. Pour changer la qualité, la vitesse et le volume, vous pouvez attribuer des touches dans les réglages des raccourcis d’extensions du navigateur.
+  La qualité, la vitesse, le volume, les indicateurs du direct, l’agrandissement de l’écran de jeu et l’heure de diffusion s’affichent sous forme de petites puces alignées sur une ligne juste au-dessus de la barre de commande, et ne couvrent donc presque pas la vidéo. Pour changer la qualité, la vitesse et le volume, vous pouvez attribuer des touches dans les réglages des raccourcis d’extensions du navigateur.
 
 ・🐦 Nettoyeur X
-  11 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
+  12 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
   Mise en page : masquer le volet de droite (la timeline s’élargit dans l’espace libéré) / les tendances / les suggestions de comptes / le dock de messages en bas à droite
   Bruit : masquer les posts sponsorisés / les incitations à Premium / Grok / les compteurs de réactions (réponses, reposts, mentions J’aime, vues) / les réponses aux posts
   Fil : ouvrir l’accueil sur l’onglet « Abonnements »
-  Extras : au survol de l’image d’un post, affiche un bouton d’enregistrement et l’enregistre en qualité originale
+  Extras : affiche sans recadrage, dans leurs proportions d’origine, les images de l’onglet Médias des profils / au survol de l’image d’un post, affiche un bouton d’enregistrement et l’enregistre en qualité originale
 
 ・📷 Nettoyeur Instagram
   12 sous-fonctions qui épurent les éléments superflus et ajoutent des commandes vidéo.
@@ -53,13 +53,16 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   Ces sous-fonctions peuvent aussi être utilisées seules avec un volume de 100 %. Le traitement audio est libéré dès qu’il n’est plus nécessaire.
 
 ・🎞️ Gamma vidéo
-  Applique une correction gamma aux vidéos de la page. Le curseur apparaît sur la vidéo (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le centre du curseur (1,0) correspond à l’absence de correction ; vers la droite, les zones sombres sont relevées et l’image s’éclaircit, vers la gauche, le contraste augmente et l’image s’assombrit (de 0,3 à 3,0). Ce réglage est commun à tous les onglets, y compris les vidéos intégrées.
+  Applique une correction gamma aux vidéos de la page. Le curseur apparaît sur la vidéo (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le centre du curseur (1,0) correspond à l’absence de correction ; vers la droite, les zones sombres sont relevées et l’image s’éclaircit, vers la gauche, le contraste augmente et l’image s’assombrit (de 0,3 à 3,0). Commun à tous les onglets, vidéos intégrées comprises.
 
 ・🖥️ Supprimer les bandes noires
-  Supprime les bandes noires qui apparaissent en haut et en bas ou sur les côtés de la vidéo sur les écrans ultralarges, par zoom (agrandissement en conservant le rapport d’aspect) ou par étirement, pour remplir l’écran. Il suffit de choisir le format ou la résolution de votre écran ; la forme de chaque vidéo est détectée automatiquement.
+  Supprime les bandes noires qui apparaissent en haut et en bas ou sur les côtés de la vidéo sur les écrans ultralarges, par zoom (proportions conservées) ou par étirement, pour remplir l’écran. Choisissez le format ou la résolution de votre écran ; la forme de chaque vidéo est détectée automatiquement.
 
 ・🔄 Rotation de la vidéo
-  Des boutons sur la vidéo la font pivoter de 90 degrés à gauche ou à droite (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le rechargement de la page ou la désactivation de la fonction rétablit l’état d’origine.
+  Des boutons sur la vidéo la font pivoter de 90 degrés à gauche ou à droite (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Recharger la page ou désactiver la fonction rétablit l’état d’origine.
+
+・🖼️ Gamma et rotation des images
+  Éclaircit ou assombrit les images avec un curseur (valeur distincte) et les fait pivoter par pas de 90 degrés. Les commandes apparaissent en bas à gauche lorsque le pointeur s’arrête sur une image.
 
 ・🎮 Zoom sur l’écran de jeu des vidéos (hors YouTube)
   Lorsque vous survolez une vidéo d’un site autre que YouTube, un bouton « Écran de jeu » apparaît en haut à droite. Entourez la zone de jeu pour n’agrandir que cette partie jusqu’à remplir tout le lecteur. La zone n’est conservée qu’en mémoire jusqu’au rechargement de la page et n’est pas enregistrée.
@@ -85,7 +88,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
 Le volume, les réglages vidéo et la Loupe se trouvent dans « Réglages » ; les fonctions Amazon et Google Photos ont chacune leur catégorie. La fenêtre contextuelle se rouvre sur le dernier écran utilisé.
 
 ■ Enregistrer et charger les réglages
-Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs PC grâce à la synchronisation du navigateur, et les exporter ou les importer sous forme de fichier JSON. Sont enregistrés les réglages de toutes les fonctions, l’égaliseur, les chaînes bloquées, les mots bloqués, l’historique des couleurs et l’écran affiché ; ils peuvent être transférés vers un autre PC ou entre Chrome et Firefox. L’activation de la synchronisation, le compte de destination de Gemini Notebook, les informations d’authentification, le cache et la position des éléments dans la page restent propres à chaque appareil. L’affichage est disponible en 9 langues (japonais, anglais, chinois〈simplifié et traditionnel〉, coréen, espagnol, français, allemand et portugais〈Brésil〉) ; il s’adapte à la langue du navigateur et vous pouvez aussi la choisir à côté du titre de la fenêtre contextuelle. Thèmes clair et sombre.
+Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs PC grâce à la synchronisation du navigateur, et les exporter ou les importer sous forme de fichier JSON. Sont enregistrés les réglages de toutes les fonctions, l’égaliseur, les chaînes bloquées, les mots bloqués, l’historique des couleurs et l’écran affiché ; ils peuvent être transférés vers un autre PC ou entre Chrome et Firefox. L’activation de la synchronisation, le compte de destination de Gemini Notebook, les informations d’authentification, le cache et la position des éléments dans la page restent propres à chaque appareil. L’affichage est disponible en 9 langues ; il s’adapte à la langue du navigateur et vous pouvez aussi la choisir à côté du titre de la fenêtre contextuelle. Thèmes clair et sombre.
 
 ■ Confidentialité
 
@@ -96,7 +99,7 @@ Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs
   - Améliorations YouTube : ce n’est que lorsque l’exclusion des chaînes d’autres pays, l’affichage complet et en grille des abonnements, le masquage sur l’accueil des chaînes non suivies ou l’affichage de l’heure de diffusion sont activés que sont récupérés, sur YouTube, les présentations de chaînes, la liste des abonnements, les pages de lecture et autres, ainsi que les miniatures
   - Envoi vers Gemini Notebook : ce n’est que lorsque vous activez la sous-fonction et utilisez le panneau d’envoi que l’extension communique avec Gemini Notebook via le compte Google connecté, pour vérifier la destination et ajouter des URL de vidéos et autres contenus
   - Total mensuel Abonnez-vous et économisez d’Amazon : ce n’est que lorsqu’elle est activée que les prix sont lus sur amazon.co.jp. Les commandes et les livraisons ne sont pas modifiées, et le résultat n’est conservé que dans la page
-  - Nettoyage de Google Photos : ce n’est qu’après avoir activé la fonction et cliqué sur le bouton de nettoyage que la liste et les miniatures sont lues dans Google Photos ; les éléments choisis sont placés dans la corbeille après votre confirmation. Les photos et vidéos ne sont ni enregistrées ni envoyées ailleurs que chez Google. Pour accélérer la recherche suivante, seuls les identifiants, les dimensions et les caractéristiques de comparaison sont conservés sur votre appareil, puis effacés à la désactivation
+  - Nettoyage de Google Photos : uniquement après activation et clic sur le bouton de nettoyage, la liste et les miniatures sont lues dans Google Photos ; les éléments choisis sont placés dans la corbeille après votre confirmation. Les photos et vidéos ne sont ni enregistrées ni envoyées ailleurs que chez Google. Pour accélérer la recherche suivante, seuls les identifiants, les dimensions et les caractéristiques de comparaison sont conservés sur votre appareil, puis effacés à la désactivation
   - Synchronisation des réglages : le service de synchronisation du navigateur n’est utilisé que si vous l’activez
   - Contact : ce n’est que lorsque vous envoyez le formulaire que le contenu saisi est transmis à Kagayoi Support
 ・Aucune donnée de navigation n’est envoyée aux serveurs du développeur

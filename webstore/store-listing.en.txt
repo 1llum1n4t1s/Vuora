@@ -26,11 +26,11 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Quality, speed, volume, live stats, game-screen zoom and broadcast time sit in one row of compact chips just above the control bar, so they barely cover the video. Everything else opens from a gear button and can be changed during playback. You can assign keyboard shortcuts for quality, speed and volume in your browser's extension shortcut settings.
 
 · 🐦 X Cleaner (OFF by default)
-  11 sub-features to calm down X (formerly Twitter).
+  12 sub-features to calm down X (formerly Twitter).
   Layout: hide the right pane (the timeline widens into the freed space) / trends / who to follow / the messages dock
   Noise: hide promoted posts / Premium upsells / Grok / engagement counts (replies, reposts, likes, views) / replies to posts
   Timeline: open Home on the "Following" tab
-  Extras: hover a post image to show a save button and download it in original quality
+  Extras: show the photos on a profile's Media tab uncropped in their original proportions / hover a post image to show a save button and download it in original quality
 
 · 📷 Instagram Cleaner (OFF by default)
   12 sub-features to trim clutter and add video controls.
@@ -75,6 +75,9 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
 · 🔄 Rotate video (OFF by default)
   Buttons on the video rotate it 90° to the left or right at a time (on YouTube in the player's row of chips, on other sites when you hover the video). Reloading the page or turning the feature off restores it.
 
+· 🖼️ Image Gamma & image rotation (both OFF by default)
+  Adjusts the brightness of images on the page with the same kind of slider as videos (a separate value, shared by all tabs), and rotates an image 90° to the left or right at a time. The controls appear at the bottom left when you rest the pointer on an image.
+
 · 🎮 Game-screen zoom on videos (non-YouTube) (OFF by default)
   When you hover a video on a site other than YouTube, a "Game screen" button appears at the top right. Select the game area to zoom just that part to fill the whole player. Adjust the selection before confirming with the corner and edge handles, or by dragging inside it. The area is kept in memory only until the page is reloaded and is never saved. YouTube's own game-screen zoom (saved on your device per channel) remains a separate setting.
 
@@ -96,7 +99,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
 2. Choose the section you want from the icon rail on the left edge.
 3. Use the switches, sliders and selectors in each section. Changes are saved automatically and take effect right away.
 
-Volume Booster, Video Gamma, black-bar removal, video rotation, game-screen zoom, video speed & PiP and Loupe are under Tune, and the three Amazon features are under Amazon. The popup reopens on the section you used last. Google Photos cleanup is under Google Photos.
+Volume Booster, Video Gamma, black-bar removal, video rotation, game-screen zoom, video speed & PiP, Image Gamma, image rotation and Loupe are under Tune, and the three Amazon features are under Amazon. The popup reopens on the section you used last. Google Photos cleanup is under Google Photos.
 
 ■ Save and load settings
 Under Settings you can sync settings across PCs through your browser's sync service and export or import them as a JSON file. Backups include all feature settings, the equalizer, blocked channels, blocked words, color history and the selected section, and can be moved to another PC or between Chrome and Firefox. Sync on/off, the Gemini Notebook account, sign-in details, caches and on-page positions stay on each device. The interface is available in 9 languages (English, Japanese, Simplified and Traditional Chinese, Korean, Spanish, French, German and Brazilian Portuguese). It follows your browser's language, and you can also choose one next to the popup title. Light and dark themes are supported.
@@ -182,7 +185,7 @@ To tune the readability, audio, and ease of work of the page you are viewing, ac
 
 ■ Host permission justifications
 
-  Content scripts are injected into all http(s) pages for the features that work on videos on every site (video gamma correction, black-bar removal, rotation, game-screen zoom, speed/PiP buttons, and the Loupe). Only while it is on, the Loupe captures the visible area of the current tab as a still image and shows it magnified (nothing is saved or sent externally). In addition, display adjustments for each site are made on YouTube, Amazon.co.jp, Instagram, TikTok, X, and Wikipedia. On Google Photos, the list and thumbnails are read only when the user presses the button, and the chosen photos and videos are moved to the trash after confirmation. Only when the user has enabled it, the URL of the chosen YouTube video is sent to Gemini Notebook (notebooklm.google.com), and inquiries the user submits are sent to support.kagayoi.com. Browsing data is never sent to the developer's servers.
+  Content scripts are injected into all http(s) pages for the features that work on videos and images on every site (video gamma correction, black-bar removal, rotation, game-screen zoom, speed/PiP buttons, image gamma correction, image rotation, and the Loupe). Only while it is on, the Loupe captures the visible area of the current tab as a still image and shows it magnified (nothing is saved or sent externally). In addition, display adjustments for each site are made on YouTube, Amazon.co.jp, Instagram, TikTok, X, and Wikipedia. On Google Photos, the list and thumbnails are read only when the user presses the button, and the chosen photos and videos are moved to the trash after confirmation. Only when the user has enabled it, the URL of the chosen YouTube video is sent to Gemini Notebook (notebooklm.google.com), and inquiries the user submits are sent to support.kagayoi.com. Browsing data is never sent to the developer's servers.
 
 ■ Do you use remote code?
 No

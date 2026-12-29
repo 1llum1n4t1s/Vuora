@@ -5,12 +5,14 @@
  *
  * 設定は `chrome.storage.local` の `xCleanerEnabled` (master) と `xCleanerFeatures`
  * (オブジェクト) の 2 キーで管理する。TikTok クリーナーと同じ body クラス駆動 CSS が基本で、
- * `followingTabDefault`（タブのクリック）と `hideReplies`（返信セルの印付け）だけ JS の処理が要る。
+ * `followingTabDefault`（タブのクリック）・`hideReplies`（返信セルの印付け）・
+ * `mediaAspectRatio`（画像の縦横比の読み取り）だけ JS の処理が要る。
  *
  * 役割:
  *   - master + features に応じて `<html>` にクラスを付け外しし、CSS 側の表示制御を駆動
  *   - followingTabDefault ON のとき、ホームで「おすすめ」が選ばれていたら「フォロー中」へ切り替える
  *   - hideReplies ON のとき、投稿ページと画像の拡大表示で、返信と投稿者本人の連投を見分けて印を付ける
+ *   - mediaAspectRatio ON のとき、プロフィールのメディア欄の各画像に縦横比と幅の配分を渡す
  *
  * 設計方針:
  *   - セレクタは `data-testid` + `:has()` の**構造マッチのみ**。X の `aria-label` は UI 言語で
@@ -83,6 +85,7 @@
     applyBodyClasses();
     syncTabWatcher();
     syncReplyWatcher();
+    syncMediaWatcher();
     syncInvalidationWatch(active && Object.values(features).some((on) => on === true));
   }
 
@@ -353,6 +356,107 @@
     if (list.style.getPropertyValue(REPLY_HEIGHT_VAR) !== value) list.style.setProperty(REPLY_HEIGHT_VAR, value);
   }
 
+  // ---------- mediaAspectRatio（メディア欄を元の縦横比で表示） ----------
+
+  /** プロフィールのメディア欄の 1 枚。拡大表示中は URL が変わるので、パスではなく id で見分ける */
+  const MEDIA_ITEM_SELECTOR = 'li[id^="verticalGridItem-"][id*="-profile-"]';
+  const MEDIA_ATTR = "data-cpa-x-media";
+  const MEDIA_RATIO_VAR = "--cpa-x-media-ratio";
+  const MEDIA_SHARE_VAR = "--cpa-x-media-share";
+
+  /** @type {MutationObserver | null} */
+  let mediaObserver = null;
+  /** @type {Map<string, number>} 画像の URL（サイズ指定を除く）→ 縦横比。描き直された行を最初から正しい高さにする */
+  const mediaRatios = new Map();
+
+  function syncMediaWatcher() {
+    if (!f("mediaAspectRatio") || !chrome.runtime?.id) {
+      detachMediaWatcher();
+      return;
+    }
+    if (!mediaObserver) {
+      // 描画前に高さを決めたいので、フレームやタイマーへ遅らせず、その場で処理する。
+      mediaObserver = new MutationObserver(scanMediaGrid);
+      mediaObserver.observe(document.documentElement, { childList: true, subtree: true });
+      // load / error は伝播しないので capture で受ける。
+      document.addEventListener("load", onMediaImageSettled, true);
+      document.addEventListener("error", onMediaImageSettled, true);
+    }
+    scanMediaGrid();
+  }
+
+  function detachMediaWatcher() {
+    if (!mediaObserver) return;
+    mediaObserver.disconnect();
+    mediaObserver = null;
+    document.removeEventListener("load", onMediaImageSettled, true);
+    document.removeEventListener("error", onMediaImageSettled, true);
+    for (const item of document.querySelectorAll(`[${MEDIA_ATTR}]`)) clearMediaItem(item);
+  }
+
+  function onMediaImageSettled(event) {
+    if (event.target?.closest?.(MEDIA_ITEM_SELECTOR)) scanMediaGrid();
+  }
+
+  function clearMediaItem(item) {
+    item.removeAttribute(MEDIA_ATTR);
+    item.style.removeProperty(MEDIA_RATIO_VAR);
+    item.style.removeProperty(MEDIA_SHARE_VAR);
+  }
+
+  /** @returns {number} 幅 / 高さ。まだ分からなければ 0 */
+  function readMediaRatio(item) {
+    const img = item.querySelector('a img[src^="https://pbs.twimg.com/"]');
+    if (!img) return 0;
+    const key = img.src.split("?")[0];
+    // X は表示幅に合わせて別サイズの画像へ差し替える。端数で縦横比がわずかに変わり、幅の変更と差し替えが
+    // 繰り返されないよう、最初に分かった値を使い続ける。
+    const known = mediaRatios.get(key);
+    if (known) return known;
+    if (!img.complete) return 0;
+    // 読み込みに失敗した画像は正方形のままにして、同じ行のほかの画像を待たせない。
+    if (!(img.naturalWidth > 0 && img.naturalHeight > 0)) return 1;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    mediaRatios.set(key, ratio);
+    return ratio;
+  }
+
+  /** 行の高さが変わると、X の仮想リストが後ろの行の位置を自分で直す（実機で確認 / 2026-12-29）。 */
+  function scanMediaGrid() {
+    if (!chrome.runtime?.id) {
+      onSettingsChanged();
+      return;
+    }
+    if (!f("mediaAspectRatio")) return;
+
+    const rows = new Map();
+    for (const item of document.querySelectorAll(MEDIA_ITEM_SELECTOR)) {
+      const items = rows.get(item.parentElement);
+      if (items) items.push(item);
+      else rows.set(item.parentElement, [item]);
+    }
+    for (const items of rows.values()) {
+      const ratios = items.map(readMediaRatio);
+      // X は列数を `width: calc(33.3333% - …)` の割合で表す。
+      const percent = Number(/([\d.]+)%/.exec(items[0].style.width)?.[1] ?? 100);
+      const shares = XCleaner.mediaRowShares(ratios, Math.round(100 / percent));
+      items.forEach((item, index) => {
+        if (!shares) {
+          if (item.hasAttribute(MEDIA_ATTR)) clearMediaItem(item);
+          return;
+        }
+        setMediaVar(item, MEDIA_RATIO_VAR, ratios[index]);
+        setMediaVar(item, MEDIA_SHARE_VAR, shares[index]);
+        if (!item.hasAttribute(MEDIA_ATTR)) item.setAttribute(MEDIA_ATTR, "");
+      });
+    }
+  }
+
+  function setMediaVar(item, name, number) {
+    const value = number.toFixed(5);
+    if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
+  }
+
   // SPA 遷移（pushState / popstate）でも走査する。X は history API で画面遷移するため、
   // MutationObserver だけだと「DOM が変わらない遷移」を取りこぼす。
   window.addEventListener("popstate", scheduleTabScan);
@@ -362,5 +466,6 @@
     if (ev.persisted) return;
     detachTabWatcher();
     detachReplyWatcher();
+    detachMediaWatcher();
   });
 })();

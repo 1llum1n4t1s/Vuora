@@ -506,9 +506,9 @@ describe("onMessage", () => {
   });
 });
 
-describe("VIDEO_GAMMA_SET_VALUE", () => {
-  const request = (value) => ({ action: A.VIDEO_GAMMA_SET_VALUE, data: { value } });
-  const enabled = { [K.VIDEO_GAMMA_ENABLED]: true };
+for (const media of ["VIDEO", "IMAGE"]) describe(`${media}_GAMMA_SET_VALUE`, () => {
+  const request = (value) => ({ action: A[`${media}_GAMMA_SET_VALUE`], data: { value } });
+  const enabled = { [K[`${media}_GAMMA_ENABLED`]]: true };
   const anySite = () => senders.content({ url: "https://example.com/" });
 
   it("a sender that is not a content script", async () => {
@@ -520,7 +520,7 @@ describe("VIDEO_GAMMA_SET_VALUE", () => {
   it("saves only the value, clamped to the range", async () => {
     const h = await loadBackground({ data: enabled });
     assert.deepStrictEqual(await h.send(request(99), anySite()), succeeded());
-    assert.deepStrictEqual(h.writes, [{ [K.VIDEO_GAMMA_VALUE]: G.VideoGamma.MAX }]);
+    assert.deepStrictEqual(h.writes, [{ [K[`${media}_GAMMA_VALUE`]]: G.VideoGamma.MAX }]);
   });
 
   for (const value of ["1.5", null, Number.NaN, Infinity]) {

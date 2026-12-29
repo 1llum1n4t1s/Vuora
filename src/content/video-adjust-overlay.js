@@ -100,7 +100,7 @@
     };
     chip.append(groups.gamma, groups.rotate);
     // チップ上の操作が、動画のプレーヤーの再生切り替えやショートカットへ届かないようにする。
-    for (const type of ["pointerdown", "pointerup", "click", "dblclick", "keydown", "keyup", "contextmenu"]) {
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "dblclick", "keydown", "keyup", "contextmenu"]) {
       chip.addEventListener(type, (event) => event.stopPropagation());
     }
     // チップの上にポインターがある間は消さず、位置も動かさない（回転直後にボタンが逃げないようにする）。

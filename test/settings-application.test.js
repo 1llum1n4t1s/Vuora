@@ -677,7 +677,8 @@ describe("popup controls", () => {
     ["$googlePhotosCleanupToggle", "googlePhotosCleanupEnabled"],
     ["$instagramCleanerToggle", "instagramCleanerEnabled"], ["$tiktokCleanerToggle", "tiktokCleanerEnabled"],
     ["$xCleanerToggle", "xCleanerEnabled"], ["$videoGammaToggle", "videoGammaEnabled"],
-    ["$videoFillToggle", "videoFillEnabled"], ["$videoCropToggle", "videoCropEnabled"], ["$videoToolsToggle", "videoToolsEnabled"], ["$videoRotateToggle", "videoRotateEnabled"], ["$loupeToggle", "loupeEnabled"],
+    ["$videoFillToggle", "videoFillEnabled"], ["$videoCropToggle", "videoCropEnabled"], ["$videoToolsToggle", "videoToolsEnabled"], ["$videoRotateToggle", "videoRotateEnabled"],
+    ["$imageGammaToggle", "imageGammaEnabled"], ["$imageRotateToggle", "imageRotateEnabled"], ["$loupeToggle", "loupeEnabled"],
     ["$videoFillTargetSelect", "videoFillTarget"],
     ["$gridItemsSelect", "searchFixerGridItems"],
   ];

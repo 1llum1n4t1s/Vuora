@@ -9,14 +9,14 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Página de reproducción: oculta los comentarios y el chat en directo, muestra la hora real de emisión en los archivos de directos, ofrece control de latencia en vivo (permite configurar cómo se recupera el retraso y la visualización de los indicadores del directo), cambia la calidad, la velocidad de reproducción (de 0,25 a 2 veces) y el volumen del reproductor, y redirige las URL de Shorts a la página de reproducción normal. En las listas de reproducción registradas al revés, como de Part10 a Part1, el botón «Invertir» del panel de la lista permite reproducirlas empezando por el último video (siguiente, anterior y reproducción automática también van al revés). En los directos en los que el emisor coloca el juego en una parte de la pantalla, solo se amplía a todo el reproductor la pantalla de juego que usted delimite arrastrando (el área se guarda en su dispositivo para cada canal).
   Menú / diseño: oculta el elemento de Shorts de la barra lateral, muestra todas las suscripciones en el menú izquierdo, añade un acceso directo a «Todas las suscripciones», convierte la lista de suscripciones en una cuadrícula (con búsqueda por nombre de canal y por identificador) y alinea en cuadrícula la página de inicio y los feeds (con número de columnas a elegir).
   Integraciones: añade como fuentes a Gemini Notebook, en su propia cuenta de Google, el video que está viendo, los resultados de búsqueda, las listas de reproducción y los videos de un canal.
-  La calidad, la velocidad, el volumen, los indicadores del directo, la ampliación de la pantalla de juego y la hora de emisión aparecen como pequeños chips en una sola fila justo encima de la barra de controles, por lo que casi no tapan el video. El resto de los ajustes se abre desde el botón de engranaje y se puede cambiar durante la reproducción. Para cambiar la calidad, la velocidad y el volumen puede asignar teclas en los ajustes de atajos de extensiones del navegador.
+  La calidad, la velocidad, el volumen, los indicadores del directo, la ampliación de la pantalla de juego y la hora de emisión aparecen como pequeños chips en una sola fila justo encima de la barra de controles, por lo que casi no tapan el video. Para cambiar la calidad, la velocidad y el volumen puede asignar teclas en los ajustes de atajos de extensiones del navegador.
 
 ・🐦 Limpiador de X
-  11 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
+  12 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
   Diseño: oculta el panel derecho (la cronología se amplía en el espacio liberado) / tendencias / usuarios sugeridos / el dock de mensajes de la parte inferior derecha
   Ruido: oculta las publicaciones promocionadas / las invitaciones a Premium / Grok / los recuentos de reacciones (respuestas, reposts, Me gusta, visualizaciones) / las respuestas a los posts
   Cronología: abre la página de inicio en la pestaña «Siguiendo»
-  Extras: al pasar el ratón sobre la imagen de una publicación, muestra un botón de guardado y la guarda en calidad original
+  Extras: muestra sin recortar, en su proporción original, las imágenes de la pestaña Multimedia de los perfiles / al pasar el ratón sobre la imagen de una publicación, muestra un botón de guardado y la guarda en calidad original
 
 ・📷 Limpiador de Instagram
   12 subfunciones que ordenan los elementos redundantes y añaden controles de video.
@@ -53,13 +53,16 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Estas subfunciones se pueden usar solas incluso con el volumen al 100 %. Cuando ya no hacen falta, el procesamiento de audio se libera de inmediato.
 
 ・🎞️ Gamma de video
-  Aplica corrección gamma a los videos de la página. El control deslizante aparece sobre el video (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video). El centro del control deslizante (1,0) significa sin corrección; al moverlo a la derecha se aclaran las zonas oscuras y la imagen se ve más luminosa, y al moverlo a la izquierda aumenta el contraste y la imagen se oscurece (de 0,3 a 3,0). Es un ajuste común a todas las pestañas, incluidos los videos incrustados.
+  Aplica corrección gamma a los videos de la página. El control deslizante aparece sobre el video (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video). El centro del control deslizante (1,0) significa sin corrección; al moverlo a la derecha se aclaran las zonas oscuras y la imagen se ve más luminosa, y al moverlo a la izquierda aumenta el contraste y la imagen se oscurece (de 0,3 a 3,0). Común a todas las pestañas y a los videos incrustados.
 
 ・🖥️ Quitar barras negras del video
   Elimina las barras negras que aparecen arriba y abajo o a los lados del video en monitores ultrapanorámicos y similares, mediante zoom (ampliación manteniendo la relación de aspecto) o estiramiento, para llenar la pantalla. Al elegir la relación de aspecto o la resolución de su monitor, la forma de cada video se detecta automáticamente.
 
 ・🔄 Girar video
   Con botones sobre el video, gira el video en reproducción de 90 grados en 90 grados, a la izquierda o a la derecha (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video). Al recargar la página o desactivar la función, vuelve a su estado original.
+
+・🖼️ Gamma y giro de imágenes
+  Aclara u oscurece las imágenes con un control deslizante (valor propio) y las gira de 90 en 90 grados. Los controles aparecen abajo a la izquierda al detener el puntero sobre una imagen.
 
 ・🎮 Zoom de pantalla de juego en videos (excepto YouTube)
   Al pasar el puntero sobre un video de un sitio que no sea YouTube, aparece arriba a la derecha el botón «Pantalla de juego». Rodee la zona del juego y solo esa área se amplía hasta ocupar todo el reproductor. La zona se conserva solo en memoria hasta que se recarga la página y no se guarda.
@@ -68,7 +71,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Al pasar el puntero sobre un video de un sitio que no sea YouTube, aparecen arriba a la izquierda los botones de velocidad de reproducción (de 0,25 a 4 veces) y de imagen en imagen. No se guarda nada ni se envía nada al exterior.
 
 ・🔍 Lupa
-  Una lupa circular que sigue al cursor del ratón. Captura la vista actual como imagen fija y la amplía, por lo que también permite examinar los detalles de un video en pausa. Puede ajustar el aumento a 1,5 / 2,5 / 4 veces y el diámetro de la lente de 150 a 1000 px. Al hacer clic izquierdo en la pantalla se desactiva.
+  Una lupa circular que sigue al cursor del ratón. Captura la vista actual como imagen fija y la amplía, por lo que también permite examinar los detalles de un video en pausa. Puede ajustar el aumento a 1,5 / 2,5 / 4 veces y el diámetro de la lente de 150 a 1000 px. Un clic izquierdo la desactiva.
 
 ・🎨 Selector de color (siempre disponible)
   Capture con el cuentagotas un color de la pantalla y cópielo al portapapeles en HEX, RGB o HSL. También puede pegar un código de color para registrarlo. Los colores capturados se guardan en su dispositivo como historial, hasta un máximo de 20.
@@ -85,7 +88,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
 El volumen, los ajustes de video y la Lupa están en «Ajustar»; las funciones de Amazon y de Google Fotos tienen cada una su propia categoría. La ventana emergente vuelve a abrirse en la última pantalla que usó.
 
 ■ Guardar y cargar ajustes
-En «Ajustes» puede sincronizar la configuración entre varios equipos mediante la función de sincronización del navegador, y exportarla o importarla como archivo JSON. Se guardan los ajustes de todas las funciones, el ecualizador, los canales bloqueados, las palabras bloqueadas, el historial de colores y la pantalla que se está mostrando, y se pueden trasladar a otro equipo o entre Chrome y Firefox. La activación de la sincronización, la cuenta de destino de Gemini Notebook, los datos de autenticación, la caché y la posición de los elementos en la página se conservan por dispositivo. La interfaz está disponible en 9 idiomas (japonés, inglés, chino〈simplificado y tradicional〉, coreano, español, francés, alemán y portugués〈Brasil〉); cambia según el idioma del navegador y también puede elegirlo junto al título de la ventana emergente. Es compatible con los temas claro y oscuro.
+En «Ajustes» puede sincronizar la configuración entre varios equipos mediante la función de sincronización del navegador, y exportarla o importarla como archivo JSON. Se guardan los ajustes de todas las funciones, el ecualizador, los canales bloqueados, las palabras bloqueadas, el historial de colores y la pantalla que se está mostrando, y se pueden trasladar a otro equipo o entre Chrome y Firefox. La activación de la sincronización, la cuenta de destino de Gemini Notebook, los datos de autenticación, la caché y la posición de los elementos en la página se conservan por dispositivo. La interfaz está disponible en 9 idiomas; cambia según el idioma del navegador y también puede elegirlo junto al título de la ventana emergente. Es compatible con los temas claro y oscuro.
 
 ■ Privacidad
 

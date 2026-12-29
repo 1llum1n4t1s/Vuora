@@ -33,6 +33,10 @@ describe("content_scripts", () => {
   it("manifest.json and manifest.firefox.json match except for the Firefox-only entries", () => {
     const chromeCs = stripFirefoxOnly(readManifest("manifest.json").content_scripts || []);
     const firefoxCs = stripFirefoxOnly(readManifest("manifest.firefox.json").content_scripts || []);
+    // 画像ガンマ補正の CSS は、Firefox だけ利用者のスタイルとして入れ、サイト自身の filter より弱くする。
+    const imageAdjust = firefoxCs.find((entry) => entry.css?.includes("src/content/image-adjust.css"));
+    assert.equal(imageAdjust.css_origin, "user");
+    delete imageAdjust.css_origin;
     assert.deepStrictEqual(
       firefoxCs,
       chromeCs,

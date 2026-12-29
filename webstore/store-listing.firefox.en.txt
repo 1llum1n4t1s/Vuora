@@ -24,8 +24,8 @@ Reduce live latency and switch video quality, playback speed, and player volume.
 A "Reverse" button plays playlists saved backwards (Part 10 → Part 1) from the last video forward, including next, previous and autoplay. Drag over the game area of a stream to zoom the player to just that area (saved per channel on your device).
 Blocked words (one per line, regular expressions allowed) hide videos whose title or channel name matches from lists and end screens, skip matching Shorts, and cancel autoplay of a matching next video.
 
-🔹 X Cleaner (11 sub-features)
-Hide the right pane (widening the timeline into it) / trends / who to follow / messages dock / promoted posts / Premium upsells / Grok / engagement counts / replies to posts, and open Home on the "Following" tab. Selectors are structural data-testid matches only, so they do not depend on the display language. Enable image download under Extras to save post images in original quality using the button shown on hover. On click only, image downloads send the image path, format, name=orig and IP address to HTTPS pbs.twimg.com/media/. No cookies or referrer are sent, and redirects are rejected.
+🔹 X Cleaner (12 sub-features)
+Hide the right pane (widening the timeline into it) / trends / who to follow / messages dock / promoted posts / Premium upsells / Grok / engagement counts / replies to posts, open Home on the "Following" tab, and show the photos on a profile's Media tab uncropped in their original proportions. Selectors are structural data-testid matches only, so they do not depend on the display language. Enable image download under Extras to save post images in original quality using the button shown on hover. On click only, image downloads send the image path, format, name=orig and IP address to HTTPS pbs.twimg.com/media/. No cookies or referrer are sent, and redirects are rejected.
 
 🔹 Amazon Subscribe & Save totals
 On amazon.co.jp/auto-deliveries, retrieves missing prices from Amazon and shows unit price × quantity totals in the list. When delivery prices are missing, current prices or previous delivery unit prices are used to show a reference total. The billed amount may change and coupons are not included. No partial total is shown unless all items are available. Legacy monthly pages remain supported.
@@ -54,6 +54,9 @@ Removes the letterbox/pillarbox black bars on ultrawide screens by Zoom (aspect-
 
 🔹 Rotate video (default OFF)
 Buttons on the video rotate it 90° left or right at a time (on YouTube in the player's row of chips, on other sites when you hover the video). Reloading the page or turning the feature off restores it.
+
+🔹 Image Gamma & image rotation (both default OFF)
+Adjusts the brightness of images on the page with the same kind of slider as videos (a separate value, shared by all tabs), and rotates an image 90° to the left or right at a time. The controls appear at the bottom left when you rest the pointer on an image.
 
 🔹 Game-screen zoom on videos (non-YouTube, default OFF)
 Hovering a video on a site other than YouTube shows a "Game screen" button at the top right; the area you select is zoomed to fill the whole player. Adjust it before confirming with the corner/edge handles or by dragging inside. The area is kept in memory only until the page is reloaded and is never saved. YouTube's own game-screen zoom (saved on-device per channel) remains a separate setting.

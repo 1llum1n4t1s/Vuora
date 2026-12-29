@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "重設為 1.0"
   },
+  "imageGammaMaster": {
+    "message": "圖片伽瑪校正"
+  },
+  "imageGammaMasterDesc": {
+    "message": "將指標停在圖片上即可顯示伽瑪滑桿（1.0 = 不校正；可調亮偏暗的圖片或調暗過亮的圖片）。數值由所有分頁共用，關閉後校正也會取消。"
+  },
   "videoRotateName": {
     "message": "旋轉影片"
   },
   "videoRotateDesc": {
     "message": "在影片上顯示向左 90°、向右 90° 和還原按鈕。重新載入頁面或關閉此項後會恢復原狀。"
+  },
+  "imageRotateName": {
+    "message": "旋轉圖片"
+  },
+  "imageRotateDesc": {
+    "message": "將指標停在圖片上即可顯示向左或向右旋轉 90° 以及還原的按鈕。重新載入頁面或關閉此功能後圖片會恢復原狀。"
   },
   "videoRotateLeft": {
     "message": "向左 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "旋轉影片"
   },
+  "applyOkImageGamma": {
+    "message": "圖片伽瑪校正"
+  },
+  "applyOkImageRotate": {
+    "message": "旋轉圖片"
+  },
   "applyOkLoupe": {
     "message": "放大鏡"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "其他"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "以原始長寬比顯示媒體欄"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "在個人檔案的媒體分頁中，圖片不再裁切成正方形，而是以原始長寬比顯示。排列順序與每列張數維持不變。"
   },
   "feat_x_imageDownload_label": {
     "message": "在圖片上顯示下載按鈕"

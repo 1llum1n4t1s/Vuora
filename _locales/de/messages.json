@@ -197,11 +197,23 @@
   "videoGammaResetBtn": {
     "message": "Auf 1.0 zurücksetzen"
   },
+  "imageGammaMaster": {
+    "message": "Bildgamma"
+  },
+  "imageGammaMasterDesc": {
+    "message": "Zeigt einen Gamma-Regler an, wenn der Mauszeiger auf einem Bild stehen bleibt (1.0 = keine Korrektur; heller oder dunkler einstellbar). Der Wert gilt für alle Tabs; beim Ausschalten wird die Korrektur entfernt."
+  },
   "videoRotateName": {
     "message": "Video drehen"
   },
   "videoRotateDesc": {
     "message": "Zeigt auf Videos Tasten zum Drehen um 90° nach links oder rechts und zum Zurücksetzen an. Neuladen der Seite oder Ausschalten stellt das Video wieder her."
+  },
+  "imageRotateName": {
+    "message": "Bild drehen"
+  },
+  "imageRotateDesc": {
+    "message": "Zeigt Tasten zum Drehen um 90° nach links oder rechts und zum Zurücksetzen an, wenn der Mauszeiger auf einem Bild stehen bleibt. Neuladen der Seite oder Ausschalten stellt das Bild wieder her."
   },
   "videoRotateLeft": {
     "message": "Links 90°"
@@ -773,6 +785,12 @@
   "applyOkVideoRotate": {
     "message": "Video drehen"
   },
+  "applyOkImageGamma": {
+    "message": "Bildgamma"
+  },
+  "applyOkImageRotate": {
+    "message": "Bild drehen"
+  },
   "applyOkLoupe": {
     "message": "Lupe"
   },
@@ -1316,6 +1334,12 @@
   },
   "categoryXExtra": {
     "message": "Extras"
+  },
+  "feat_x_mediaAspectRatio_label": {
+    "message": "Medien-Tab im Original-Seitenverhältnis anzeigen"
+  },
+  "feat_x_mediaAspectRatio_desc": {
+    "message": "Zeigt Bilder im Medien-Tab von Profilen unbeschnitten im ursprünglichen Seitenverhältnis. Reihenfolge und Anzahl pro Zeile bleiben gleich."
   },
   "feat_x_imageDownload_label": {
     "message": "Download-Button auf Bildern anzeigen"
