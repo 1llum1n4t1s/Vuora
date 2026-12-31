@@ -12,8 +12,8 @@
  *   - 「拡大: ON/OFF」: 指定した範囲を使うかどうかの切り替え（範囲は消さない）
  *   - 「削除」: 指定した範囲を消す
  *
- * 保存: しない。範囲はその動画要素の間だけメモリに持ち、ページを読み込み直すか別の動画へ切り替わると
- *   消える（任意のサイトへ保存先を作らないため。YouTube はチャンネルごとに保存する）。
+ * 保存: しない。範囲は動画要素ごとにメモリに持ち、ページを読み込み直すまで保持する（同じ要素で別の動画へ
+ *   切り替わっても残る。任意のサイトへ保存先を作らないため。YouTube はチャンネルごとに保存する）。
  *
  * 表示: video 要素の個別プロパティ translate / scale / clip-path と transform-origin だけを書き、
  *   元の inline 値は退避して OFF・撤去時に復元する。拡大中と指定中は video に HOLD_ATTR を付けて
@@ -352,6 +352,7 @@
       const rect = Core.videoBox(video);
       if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT) continue;
       if (pointer.x < rect.left || pointer.x > rect.left + rect.width || pointer.y < rect.top || pointer.y > rect.top + rect.height) continue;
+      if (Chip.isBehindDialog(video, rect, pointer.x, pointer.y)) continue;
       if (!best || rect.width * rect.height < best.area) best = { video, area: rect.width * rect.height };
     }
     return best?.video ?? null;

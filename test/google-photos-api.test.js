@@ -102,6 +102,20 @@ describe("retries", () => {
       assert.equal(h.calls.length, 1);
     }
   });
+  it("treats 400, 401 and 403 as an expired sign-in, counting only the earlier attempts as sent", async () => {
+    for (const code of [400, 401, 403]) {
+      for (const [before, sent] of [[[], false], [[500], true]]) {
+        const h = load((id, args, n) => status(before[n - 1] ?? code));
+        await assert.rejects(h.api.moveToTrash(["k"]), (error) => error instanceof h.api.SignInError && error.sent === sent);
+        assert.equal(h.calls.length, before.length + 1);
+      }
+      const reading = load(() => status(code));
+      await assert.rejects(reading.api.listLibrary(signal(), () => {}), (error) => error instanceof reading.api.SignInError);
+      assert.equal(reading.calls.length, 1);
+    }
+    const other = load(() => status(404));
+    await assert.rejects(other.api.moveToTrash(["k"]), (error) => !(error instanceof other.api.SignInError) && error.sent === true);
+  });
   it("stops at once when cancelled", async () => {
     const controller = new AbortController();
     const h = load(() => { controller.abort(); return new Error("aborted"); });

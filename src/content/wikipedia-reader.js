@@ -787,9 +787,11 @@
       let selected = null;
       for (let index = contentsEntries.length - 1; index >= 0; index--) {
         const { heading, link } = contentsEntries[index];
-        if (heading.isConnected && heading.getBoundingClientRect().top <= line) { selected = link; break; }
+        if (heading.isConnected && heading.checkVisibility() && heading.getBoundingClientRect().top <= line) { selected = link; break; }
       }
-      if (window.scrollY > 0 && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2) selected = contentsEntries.at(-1)?.link ?? selected;
+      if (window.scrollY > 0 && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
+        selected = contentsEntries.findLast(({ heading }) => heading.isConnected && heading.checkVisibility())?.link ?? selected;
+      }
       if (selected === currentContentsLink && !reveal) return;
       currentContentsLink?.removeAttribute("aria-current");
       currentContentsLink = selected;
@@ -830,7 +832,7 @@
   }
 
   function buildContents() {
-    const headings = [...article().querySelectorAll("h2, h3")].filter((el) => !el.closest("table, .navbox, .metadata"));
+    const headings = [...article().querySelectorAll("h2, h3")].filter((el) => !el.closest("#toc, table, .navbox, .metadata"));
     for (const [heading, id] of assignedIds) {
       if (heading.isConnected) continue;
       if (heading.id === id) heading.removeAttribute("id");

@@ -645,6 +645,37 @@ describe("onKeyDown", () => {
   });
 });
 
+describe("onKeyDown と dialog", () => {
+  const withDialog = (rect, children = []) => {
+    const env = createEnv();
+    env.enable();
+    const dialog = tree("div", { role: "dialog" }, children);
+    dialog.rect = rectOf(rect);
+    env.document.body.append(dialog);
+    env.rescan();
+    return env;
+  };
+
+  it("a modal covering the feed video leaves Space to the page", () => {
+    const env = withDialog({ right: 1280, width: 1280, bottom: 720, height: 720 });
+    const event = env.key("keydown");
+    assert.deepStrictEqual([env.video.paused, event.defaultPrevented], [false, false]);
+  });
+
+  it("a small dialog in a corner keeps Space working on the video", () => {
+    const env = withDialog({ left: 1000, right: 1280, width: 280, top: 600, bottom: 720, height: 120 });
+    env.key("keydown");
+    assert.equal(env.video.paused, true);
+  });
+
+  it("a video inside the modal is the one toggled", () => {
+    const video = makeVideo();
+    const env = withDialog({ right: 1280, width: 1280, bottom: 720, height: 720 }, [tree("div", {}, [video])]);
+    env.key("keydown");
+    assert.deepStrictEqual([video.paused, env.video.paused], [true, false]);
+  });
+});
+
 describe("onKeyDown focus scope", () => {
   const ready = () => {
     const env = createEnv();
@@ -912,6 +943,17 @@ describe("onKeyUp", () => {
     const event = env.key("keyup");
     assert.equal(event.defaultPrevented, false);
   });
+
+  for (const [name, extra] of [["a button", { target: new FakeElement("button") }], ["a modifier", { ctrlKey: true }]]) {
+    it(`a lost release does not swallow the next Space on ${name}`, () => {
+      const env = createEnv();
+      env.enable();
+      env.key("keydown");
+      env.key("keydown", extra);
+      const event = env.key("keyup");
+      assert.equal(event.defaultPrevented, false);
+    });
+  }
 
   it("the release of another key", () => {
     const env = createEnv();

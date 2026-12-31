@@ -2,7 +2,7 @@
 
 /**
  * src/lib/actions-loupe.js / actions-volume.js の cognitive complexity が高い純粋関数のテスト。
- * Loupe.formatLoupeError / VolumeBooster.percentToSliderPosition / VolumeBooster.classifyMesSource が対象。
+ * Loupe.decodeDataUrl / VolumeBooster.percentToSliderPosition / VolumeBooster.classifyMesSource などが対象。
  *
  * 実行: `bun test ./test/actions-loupe-volume.test.js`
  */
@@ -10,41 +10,6 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
-
-describe("Loupe.formatLoupeError", () => {
-  const cases = [
-    ["タブが無い（no tab）", "no tab", "loupeErrorInvalidTab"],
-    ["タブ ID が不正", "invalid-tab-id", "loupeErrorInvalidTab"],
-    ["タブが見つからない", "Tab not found", "loupeErrorInvalidTab"],
-    ["タブを探せない", "cannot find tab 12", "loupeErrorInvalidTab"],
-    ["操作が許可されないページ", "The extension is not allowed on this page", "loupeErrorUnsupportedPage"],
-    ["撮影できないページ", "Cannot capture this page", "loupeErrorUnsupportedPage"],
-    ["chrome: ページ", "Cannot access contents of url chrome://newtab", "loupeErrorUnsupportedPage"],
-    ["edge: ページ", "edge://settings", "loupeErrorUnsupportedPage"],
-    ["file: ページ", "file:///C:/a.html", "loupeErrorUnsupportedPage"],
-    ["about: ページ", "about:blank", "loupeErrorUnsupportedPage"],
-    ["権限不足", "permission denied", "loupeErrorPermission"],
-    ["撮影回数の上限", "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND exceeded", "loupeErrorQuota"],
-    ["クォータ超過", "Quota exceeded", "loupeErrorQuota"],
-    ["想定外の文言", "something random", "loupeErrorUnknown"],
-    ["空文字", "", "loupeErrorUnknown"],
-    ["null", null, "loupeErrorUnknown"],
-    ["undefined", undefined, "loupeErrorUnknown"],
-    ["数値 0", 0, "loupeErrorUnknown"],
-    ["数値 42（文字列化しても該当なし）", 42, "loupeErrorUnknown"],
-    ["大文字小文字を区別しない（TAB NOT FOUND）", "TAB NOT FOUND", "loupeErrorInvalidTab"],
-    ["大文字小文字を区別しない（Permission）", "Permission", "loupeErrorPermission"],
-    ["Error オブジェクトは文字列化して判定", new Error("permission denied"), "loupeErrorPermission"],
-    ["タブの語と権限の語が両方あるとタブが優先", "tab not found: permission denied", "loupeErrorInvalidTab"],
-    ["非対応ページの語と権限の語が両方あると非対応ページが優先", "Cannot access chrome: permission denied", "loupeErrorUnsupportedPage"],
-    ["権限の語と回数制限の語が両方あると権限が優先", "quota permission", "loupeErrorPermission"],
-  ];
-  for (const [name, code, expected] of cases) {
-    it(name, () => {
-      assert.equal(G.Loupe.formatLoupeError(code), expected);
-    });
-  }
-});
 
 describe("Loupe.decodeDataUrl", () => {
   const decode = (url) => {

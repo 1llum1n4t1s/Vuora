@@ -5,7 +5,7 @@
  *
  * 全 http(s) サイトの top frame に注入され、popup の master トグルが ON になったら
  * `chrome.tabs.captureVisibleTab` 経由でタブの静止画 (JPEG) を取得し、
- * 円形レンズ (position: fixed, clip-path: circle()) に background-image として貼り付ける。
+ * 円形レンズ (position: fixed, border-radius: 50%) に background-image として貼り付ける。
  * mousemove でレンズ DOM の left/top と background-position を 60fps で更新し、
  * カーソル下の領域を拡大表示する。
  *

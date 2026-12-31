@@ -146,6 +146,8 @@
       if (!touched) return;
       // 進行中の成功・失敗の両方を無効化し、今回の操作を即時評価する。
       readGeneration++;
+      // 以前の通知値は通知されなかった変更で古くなりうるので、この後の追い読みでは最新の保存値を使う。
+      notifiedKeys.clear();
       for (const key of storageKeys) {
         if (!(key in changes)) continue;
         notifiedKeys.add(key);

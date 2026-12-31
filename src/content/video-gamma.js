@@ -22,9 +22,9 @@
  *
  * **新設計 (v1.0.41〜)**: video-fill.js と完全に対称な per-video lifecycle 設計:
  *   - `loadedmetadata` 待ちで apply (DRM player の session 取得完了後)
- *   - per-video inline `style.setProperty("filter", "url(#...)", "important")` で site stylesheet
- *     の `!important` にも勝つ (inline !important は author origin で最も強い)
- *   - 元 inline filter は WeakMap (`original`) に退避し、撤去時に復元
+ *   - サイト自身の映像効果（明るさ・色調など）は残し、その後ろへ補正を足す。Web Animations で当てて
+ *     inline style を書き換えない。サイトの `!important` に負けるときだけ inline `!important` で当て、撤去時に戻す
+ *   - サイトの効果は後から変わる（読み込み中だけのぼかし等）ため、1 秒ごとに読み直す
  *   - `metaListenerCtrl` (AbortController) で listener 一括 abort (revertAll で詰め直し)
  *   - `metaAttached` (WeakSet) で二重登録防止 + revertAll で `new WeakSet()` 差し替えにより
  *     detach 済み video も含めた追跡を O(1) 一括リセット (= Codex 4 巡目 P2 と同型対策)
@@ -63,7 +63,11 @@
    *  filter を作り直すと、参照する全 video の描画が無効化されるため、値が変わったときだけ再構築する。 */
   let appliedExponent = null;
 
-  /** el → 退避した元の inline filter（撤去時に復元）。video-fill と同型: WeakMap 1 本で追跡、
+  /** サイト側の映像効果を読み直す間隔（ms）とタイマー。 */
+  const REFRESH_MS = 1000;
+  let refreshTimer = null;
+  const OWN_URL = /\s*url\(["']?#__cpa-video-gamma["']?\)/g;
+  /** el → 補正のアニメーションと、inline で当てたときの退避値。video-fill と同型: WeakMap 1 本で追跡、
    *  detach は MutationObserver の removedNodes で即 revertVideo するので strong ref を持たず、
    *  revertAll は DOM 上の video だけ走査すれば取りこぼしゼロ。 */
   const original = new WeakMap();
@@ -156,20 +160,63 @@
   function applyToVideo(v) {
     // metadata 待ちの間に detach された動画には、DOM 外で補正を残さない。
     if (!v.isConnected) return;
-    if (!original.has(v)) {
-      original.set(v, {
-        filter: v.style.getPropertyValue("filter"),
-        filterPriority: v.style.getPropertyPriority("filter"),
-      });
+    let record = original.get(v);
+    if (!record) {
+      // 再注入前の script が残した補正は取り除く（二重に掛けない・元の値にしない）。
+      for (const old of v.getAnimations()) if (old.id === VideoGamma.FILTER_ID) old.cancel();
+      const [value, priority] = readFilter(v);
+      const rest = value.replace(OWN_URL, "").trim();
+      if (rest !== value) {
+        v.style.removeProperty("filter");
+        // スタイルシートの !important から写した分は inline へ戻さない（サイトが後で外せるように）。
+        if (rest && getComputedStyle(v).filter !== rest) v.style.setProperty("filter", rest, priority);
+      }
+      record = { animation: null, saved: ["", ""], applied: null };
+      original.set(v, record);
     }
-    v.style.setProperty("filter", `url(#${VideoGamma.FILTER_ID})`, "important");
+    withdraw(v, record);
+    const site = getComputedStyle(v).filter.replace(OWN_URL, "").trim();
+    const value = `${site && site !== "none" ? `${site} ` : ""}url(#${VideoGamma.FILTER_ID})`;
+    if (record.animation) record.animation.effect.setKeyframes({ filter: [value, value] });
+    else record.animation = v.animate({ filter: [value, value] }, { id: VideoGamma.FILTER_ID, duration: 1, fill: "both" });
+    record.animation.finish();
+    if (getComputedStyle(v).filter.includes(VideoGamma.FILTER_ID)) return;
+    // サイトの !important はアニメーションより強いので、inline の !important で当てる。
+    record.saved = readFilter(v);
+    v.style.setProperty("filter", value, "important");
+    record.applied = readFilter(v);
+  }
+
+  /** 自分の補正だけを外し、サイト側の状態へ戻す。 */
+  function withdraw(v, record) {
+    record.animation?.cancel();
+    if (isOwnValue(v, record)) {
+      const [value, priority] = record.saved;
+      if (value) v.style.setProperty("filter", value, priority);
+      else v.style.removeProperty("filter");
+    }
+    record.applied = null;
+  }
+
+  function refreshVideos() {
+    if (!chrome.runtime?.id) { teardownOrphan(); return; }
+    if (document.hidden) return;
+    for (const v of document.getElementsByTagName("video")) if (original.has(v)) applyToVideo(v);
+  }
+
+  function readFilter(v) {
+    return [v.style.getPropertyValue("filter"), v.style.getPropertyPriority("filter")];
+  }
+
+  /** 自分が当てた値（priority 込み）のままか（video-fill.js の isOwnValue と同じ考え方）。 */
+  function isOwnValue(v, record) {
+    return record.applied !== null && readFilter(v).every((x, i) => x === record.applied[i]);
   }
 
   function revertVideo(v) {
-    if (!original.has(v)) return;
-    const o = original.get(v);
-    if (o.filter) v.style.setProperty("filter", o.filter, o.filterPriority);
-    else v.style.removeProperty("filter");
+    const record = original.get(v);
+    if (!record) return;
+    withdraw(v, record);
     original.delete(v);
   }
 
@@ -195,7 +242,7 @@
   function ensureMetaListener(v) {
     // 既に metadata 取得済みなら即 apply (listener 待ちで永遠に当たらない罠を回避)。
     if (v.readyState >= 1 /* HAVE_METADATA */) {
-      if (isActive()) applyToVideo(v);
+      if (isActive() && !original.has(v)) applyToVideo(v);
       return;
     }
     if (metaAttached.has(v)) return;
@@ -241,6 +288,7 @@
   function ensureObserver() {
     if (observer) return;
     for (const type of ORPHAN_PROBES) document.addEventListener(type, probeOrphan, { capture: true, passive: true });
+    refreshTimer = setInterval(refreshVideos, REFRESH_MS);
     observer = new MutationObserver((records) => {
       if (!chrome.runtime?.id) {
         teardownOrphan();
@@ -273,6 +321,7 @@
 
   function disconnectObserver() {
     for (const type of ORPHAN_PROBES) document.removeEventListener(type, probeOrphan, true);
+    clearInterval(refreshTimer);
     if (observer) {
       observer.disconnect();
       observer = null;

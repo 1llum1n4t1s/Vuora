@@ -1047,6 +1047,20 @@ describe("amazon-delivery-total.js", () => {
       assert.deepStrictEqual([first, labelOf(rootsIn(card)[0])], ["Loading total…", "Total ¥250"]);
     });
 
+    it("a card detached while loading shows the total once it is put back", async () => {
+      const h = createEnv();
+      const card = overviewCard(h);
+      registerCards(h, card);
+      h.pages.set(manageUrl(), manageDoc([makeTile({ price: "100", qty: "1個", savings: "5%" })], 1));
+      h.enable();
+      h.render();
+      card.remove();
+      await flush();
+      h.document.body.append(card);
+      h.render();
+      assert.equal(labelOf(rootsIn(card)[0]), "Total ¥100");
+    });
+
     it("a card without a manage link shows the unavailable label", () => {
       const h = enabledEnv();
       const card = overviewCard(h, { links: [] });
@@ -1111,7 +1125,7 @@ describe("amazon-delivery-total.js", () => {
       assert.equal(h.fetches.length, 2);
     });
 
-    it("a legacy delivery section always shows the unavailable label", () => {
+    it("a legacy delivery section always shows the unavailable label without a reload hint", () => {
       const h = enabledEnv();
       const section = attachNode(h);
       const target = new FakeNode("div");
@@ -1119,7 +1133,7 @@ describe("amazon-delivery-total.js", () => {
       section.keyed.set(C.INSERT_TARGET_SELECTOR, [target]);
       h.document.keyed.set(C.SECTION_SELECTOR, [section]);
       h.render();
-      assert.equal(labelOf(rootsIn(target)[0]), FAILED_LABEL);
+      assert.equal(labelOf(rootsIn(target)[0]), "Could not retrieve the total");
     });
 
     describe("delivery page sections", () => {

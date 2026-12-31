@@ -20,8 +20,10 @@ const C = G.InstagramCleaner;
 const SEAM = `{ checkI18nWatchdog, sweepOnce, getPublicCommentId, isConfirmedCommentItem, isEmptyCommentLoader,
   markCommentElements, markCounterButtons, checkUrlRedirect }`;
 
-const createEnv = ({ pathname = "/", runtimeId = "extension-id", initialSession = {}, messages = {} } = {}) => {
+const createEnv = ({ pathname = "/", runtimeId = "extension-id", initialSession = {}, messages = {}, leftovers = [] } = {}) => {
   const document = createDocument();
+  // 前の content script が残した要素は、読み込みより前に置く。
+  document.body.append(...leftovers);
   const window = {};
   window.top = window;
   const session = new Map(Object.entries(initialSession));
@@ -69,6 +71,7 @@ const createEnv = ({ pathname = "/", runtimeId = "extension-id", initialSession 
   return {
     ...seam,
     window, document, chrome, location, redirects, hrefs, assigns, session, warnings, observers, intervals, timeouts,
+    pageshow: (event) => windowListeners.filter((item) => item.type === "pageshow").forEach((item) => item.listener(event)),
     pagehide: () => windowListeners.filter((item) => item.type === "pagehide").forEach((item) => item.listener()),
     root: document.documentElement,
     mount: (...nodes) => document.body.append(...nodes),
@@ -928,6 +931,22 @@ describe("markCounterButtons", () => {
       });
     }
 
+    for (const text of ["post.malone", "posts.daily", "following.jp", "followers.99", "365posts", "7following"]) {
+      it(`the user name "${text}" stays`, () => {
+        const a = link("", [], text);
+        run(header(a));
+        assert.equal(isHidden(a), false);
+      });
+    }
+
+    for (const text of ["posts 12", "followers・1.2M", "8 425 posts", "1.2M\u00a0followers", "7億 followers"]) {
+      it(`the separated counter "${text}" is hidden`, () => {
+        const a = link("", [], text);
+        run(header(a));
+        assert.equal(isHidden(a), true);
+      });
+    }
+
     it("a link with navigation text", () => {
       const a = link("", [], "Home");
       run(header(a));
@@ -967,6 +986,24 @@ describe("markCounterButtons", () => {
     it("an empty span", () => {
       const span = tree("span");
       run(header(span));
+      assert.equal(isHidden(span), false);
+    });
+
+    for (const [label, next] of [["navigation text", "Home"], ["an empty string", ""], ["31 characters", "フォロワー" + "1".repeat(25) + "人"]]) {
+      it(`a reused link that now has ${label} is shown again`, () => {
+        const a = link("", [], "175 following");
+        const env = run(header(a));
+        a.textContent = next;
+        env.markCounterButtons();
+        assert.equal(isHidden(a), false);
+      });
+    }
+
+    it("a reused span that became a wrapper of two children is shown again", () => {
+      const span = tree("span", {}, [], "8,425 posts");
+      const env = run(header(span));
+      span.append(tree("b"), tree("i"));
+      env.markCounterButtons();
       assert.equal(isHidden(span), false);
     });
 
@@ -1390,10 +1427,55 @@ describe("redirect notice", () => {
   it("hover or focus keeps it open and leaving restarts the timer", () => {
     const env = landed();
     const notice = noticeOf(env);
+    notice.matches = () => false; // フォーカスなし（偽 DOM は :focus-within を解釈しない）
     notice.dispatch("mouseenter");
     const paused = env.timeoutDelays().includes(12000);
     notice.dispatch("mouseleave");
     assert.deepStrictEqual([paused, env.timeoutDelays().includes(12000)], [false, true]);
+  });
+
+  describe("hover and focus overlap", () => {
+    // 偽 DOM は :hover / :focus-within を持たないため、状態を差し替える。
+    const open = () => {
+      const env = landed();
+      const notice = noticeOf(env);
+      const state = new Set();
+      notice.matches = (selector) => selector.split(",").some((part) => state.has(part.trim()));
+      return { env, notice, state, running: () => env.timeoutDelays().includes(12000) };
+    };
+
+    it("the pointer leaving a focused notice keeps it open", () => {
+      const { notice, state, running } = open();
+      notice.dispatch("focusin");
+      state.add(":focus-within");
+      notice.dispatch("mouseleave");
+      assert.equal(running(), false);
+    });
+
+    it("focus leaving a hovered notice keeps it open", () => {
+      const { notice, state, running } = open();
+      notice.dispatch("mouseenter");
+      // focusout の時点では、まだ :focus-within が残っている。
+      state.add(":hover").add(":focus-within");
+      notice.dispatch("focusout", { relatedTarget: null });
+      assert.equal(running(), false);
+    });
+
+    it("focus moving between the buttons keeps it open", () => {
+      const { env, notice, state, running } = open();
+      notice.dispatch("focusin");
+      state.add(":focus-within");
+      notice.dispatch("focusout", { relatedTarget: buttons(env)[1] });
+      assert.equal(running(), false);
+    });
+
+    it("focus leaving a notice that is not hovered restarts the timer", () => {
+      const { notice, state, running } = open();
+      notice.dispatch("focusin");
+      state.add(":focus-within");
+      notice.dispatch("focusout", { relatedTarget: null });
+      assert.equal(running(), true);
+    });
   });
 
   it("turning the feature off removes the notice and its timer", () => {
@@ -1419,6 +1501,113 @@ describe("redirect notice", () => {
     const env = landed();
     env.pagehide();
     assert.equal(noticeOf(env), undefined);
+  });
+});
+
+describe("Open this time on stories", () => {
+  const hidden = (env) => env.root.classList.contains(C.BODY_CLASS.storiesAll);
+  const allow = (ms = 60000) => ({ [C.REDIRECT_ALLOW_KEY]: JSON.stringify({ storiesAll: Date.now() + ms }) });
+  const open = (options) => {
+    const env = createEnv({ pathname: "/stories/someone/1/", initialSession: allow(), ...options });
+    env.update(true, { storiesAll: true, stories: true });
+    return env;
+  };
+
+  it("shows the allowed story but keeps the home tray hidden", () => {
+    const env = open();
+    assert.deepStrictEqual([hidden(env), env.root.classList.contains(C.BODY_CLASS.stories), env.redirects], [false, true, []]);
+  });
+
+  it("hides again once the path leaves stories, and unhides on return", () => {
+    const env = open();
+    env.location.pathname = "/";
+    env.runIntervals();
+    const home = hidden(env);
+    env.location.pathname = "/stories/someone/2/";
+    env.runIntervals();
+    assert.deepStrictEqual([home, hidden(env)], [true, false]);
+  });
+
+  const expire = (env) => env.session.set(C.REDIRECT_ALLOW_KEY, JSON.stringify({ storiesAll: Date.now() - 1, reels: Date.now() - 1 }));
+
+  it("stays open while watching after the allowance expires", () => {
+    const env = open();
+    expire(env);
+    env.runIntervals();
+    env.location.pathname = "/stories/someone/2/";
+    env.runIntervals();
+    assert.deepStrictEqual([hidden(env), env.redirects], [false, []]);
+  });
+
+  it("closes on the next visit after the allowance expires", () => {
+    const env = open();
+    expire(env);
+    env.location.pathname = "/";
+    env.runIntervals();
+    env.location.pathname = "/stories/someone/2/";
+    env.runIntervals();
+    assert.deepStrictEqual([hidden(env), env.redirects], [true, ["/"]]);
+  });
+
+  it("turning the feature off and on while watching ends the allowance that has expired", () => {
+    const env = open();
+    expire(env);
+    env.update(true, { storiesAll: false });
+    env.runIntervals();
+    env.update(true, { storiesAll: true });
+    env.runIntervals();
+    assert.equal(hidden(env), true);
+  });
+
+  for (const [through, redirects] of [["/reels/ABC/", []], ["/p/ABC/", []], ["/tv/ABC/", []],
+    ["/some.one/p/ABC/", []], ["/some.one/reel/ABC/", []], ["/someone/", ["/"]], ["/someone/reels/", ["/"]]]) {
+    it(`the Reels feed reached again from ${through} after the expiry redirects ${redirects.length} time(s)`, () => {
+      const env = createEnv({ pathname: "/reels/", initialSession: { [C.REDIRECT_ALLOW_KEY]: JSON.stringify({ reels: Date.now() + 60000 }) } });
+      env.update(true, { reels: true });
+      env.runIntervals();
+      expire(env);
+      env.location.pathname = through;
+      env.runIntervals();
+      env.location.pathname = "/reels/";
+      env.runIntervals();
+      assert.deepStrictEqual(env.redirects, redirects);
+    });
+  }
+
+  for (const [persisted, redirects] of [[true, ["/"]], [false, []]]) {
+    it(`a page shown again after the expiry (persisted: ${persisted}) redirects ${redirects.length} time(s)`, () => {
+      const env = open();
+      expire(env);
+      env.pageshow({ persisted });
+      assert.deepStrictEqual(env.redirects, redirects);
+    });
+  }
+
+  it("stays hidden on a story that is not allowed", () => {
+    assert.equal(hidden(open({ initialSession: {} })), true);
+  });
+});
+
+describe("leftovers of a previous content script", () => {
+  it("are removed once at startup", () => {
+    const note = tree("div", { class: C.BLOCKED_NOTE_CLASS });
+    const notice = tree("div", { class: C.REDIRECT_NOTICE_CLASS });
+    const env = createEnv({ leftovers: [note, notice] });
+    assert.deepStrictEqual([env.document.body.children.length, note.parentElement, notice.parentElement], [0, null, null]);
+  });
+});
+
+describe("leftover marker classes of a previous content script", () => {
+  it("are removed at startup, keeping the post the user allowed to play", () => {
+    const markers = [C.COMMENT_LIST_CLASS, C.COMMENT_INPUT_CLASS, C.COMMENT_VIEW_CLASS, C.MSG_BADGE_CLASS,
+      C.VANITY_HIDE_CLASS, C.VANITY_CHECKED_CLASS, C.ARTICLE_VIDEO_CLASS];
+    const marked = markers.map((name) => tree("div", { class: name }));
+    const allowed = tree("article", { class: C.ARTICLE_ALLOW_CLASS });
+    createEnv({ leftovers: [...marked, allowed] });
+    assert.deepStrictEqual(
+      [marked.flatMap((el) => [...el.classList.values]), [...allowed.classList.values]],
+      [[], [C.ARTICLE_ALLOW_CLASS]]
+    );
   });
 });
 

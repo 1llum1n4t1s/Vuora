@@ -613,6 +613,7 @@
     if (item.size) parts.push(bytes(item.size));
     if (item.favorite) parts.push(msg("gphotosFavorite", "Favorite"));
     if (item.inAlbum) parts.push(msg("gphotosInAlbum", "In an album"));
+    if (item.archived) parts.push(msg("gphotosArchived", "Archived"));
     return parts;
   }
 
@@ -805,7 +806,10 @@
         const was = groups.map(chosenIn);
         // 残す側が消えたか編集された組は、移動済みのものも、元に戻したときに複製として扱わない。
         const thumbs = new Map(loaded.items.map((item) => [item.mediaKey, item.thumb]));
-        const broken = new Set(groups.filter((group) => group.items.some((item) => !isOn(item) && thumbs.get(item.mediaKey) !== item.thumb)).map((group) => group.id));
+        // 残す側が後からアーカイブされた組も同じ（元に戻したときに、表示中の写真だけを選び直させない）。
+        const archived = new Set(loaded.items.filter((item) => item.archived).map((item) => item.mediaKey));
+        const broken = new Set(groups.filter((group) => group.items.some((item) => !isOn(item)
+          && (thumbs.get(item.mediaKey) !== item.thumb || (!item.archived && archived.has(item.mediaKey))))).map((group) => group.id));
         const dropped = Core.refreshGroups(groups, selected, loaded.items);
         // 手で決めた選択が変わった組は、もう一度見てもらう。
         groups.forEach((group, i) => { if (broken.has(group.id) || chosenIn(group) !== was[i]) reviewed.delete(group.id); });
@@ -1268,12 +1272,14 @@
       const times = moving.map((item) => item.takenAt).filter(Boolean);
       const favorites = moving.filter((item) => item.favorite).length;
       const inAlbums = moving.filter((item) => item.inAlbum).length;
+      const archived = moving.filter((item) => item.archived).length;
       const [oldest, newest] = times.reduce(([min, max], value) => [Math.min(min, value), Math.max(max, value)], [Infinity, -Infinity]);
       heading.textContent = title(moving);
       summary.textContent = msg("gphotosTargets", "To move: $1 ($2)", count(moving.length), bytes(spaceOf(moving)));
       move.disabled = moving.length === 0;
       about.replaceChildren(...[
         favorites + inAlbums > 0 ? para(msg("gphotosConfirmProtected", "This includes favorites ($1) and items in albums ($2).", count(favorites), count(inAlbums)), "warning") : null,
+        archived > 0 ? para(msg("gphotosConfirmArchived", "This includes archived items ($1).", count(archived)), "warning") : null,
         times.length > 0 ? para(msg("gphotosConfirmDates", "Dates of these items: $1 – $2", day(oldest), day(newest))) : null,
       ].filter(Boolean));
     }
@@ -1288,7 +1294,8 @@
    * size 件ずつ順に送る。止める指示・OFF・失敗では、その次から始めない。
    * 実測では応答時間は 1 回の件数によらず（25〜100 件で同じ）、同時に送っても順に処理されたので、なるべく多くまとめる。
    * @returns {Promise<{done: string[], failed: boolean, reason: string, signIn: boolean, size: number}>} 完了が確かめられたぶんと、
-   *   送ったが結果の分からない失敗か、1 度も送れずに終わった理由（送れていれば空）、それがログインの問題か、1 回の件数
+   *   送ったが結果の分からない失敗か、案内する理由（1 度も送れずに終わったときと、ログインの問題。ほかは空）、
+   *   それがログインの問題か、1 回の件数
    */
   async function sendInBatches(keys, send, title, size) {
     const current = new AbortController();
@@ -1336,10 +1343,9 @@
     } catch (error) {
       // 送る前に止めただけなら失敗ではない。前の試行を送っていれば、結果は分からない。
       failed = error.sent !== false;
-      if (!failed && !(error instanceof Api.StoppedError)) {
-        reason = reasonOf(error);
-        signIn = error instanceof Api.SignInError;
-      }
+      // ログインの問題は、前の試行の結果が分からないときも、再読み込みが必要なことを伝える。
+      signIn = error instanceof Api.SignInError;
+      if (signIn || (!failed && !(error instanceof Api.StoppedError))) reason = reasonOf(error);
     } finally {
       clearTimeout(slowTimer);
       window.removeEventListener("beforeunload", onSending);

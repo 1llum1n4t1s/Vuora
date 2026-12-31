@@ -30,7 +30,7 @@ class Node extends FakeNode {
 const DAY = new Date(2026, 0, 2, 12).getTime();
 const photo = (key, extra = {}) => ({
   mediaKey: key, dedupKey: "d-" + key, thumb: "https://lh3.googleusercontent.com/" + key, width: 400, height: 300, takenAt: DAY,
-  uploadedAt: 1, favorite: false, video: false, fileName: "a.jpg", size: 10, spaceTaken: 10, owned: true, ...extra,
+  uploadedAt: 1, favorite: false, archived: false, video: false, fileName: "a.jpg", size: 10, spaceTaken: 10, owned: true, ...extra,
 });
 const picture = () => {
   const data = new Uint8ClampedArray(32 * 32 * 4);
@@ -364,8 +364,9 @@ describe("reviewing many groups", () => {
     await h.click("Back to results");
     assert.equal(h.nodes().filter((node) => node.className === "__cpa-gphotos__photo").length, 4);
   });
-  it("does not bring a moved copy back as selected when the one it copies was deleted or edited meanwhile", async () => {
-    for (const change of [(items) => items.splice(items.findIndex((entry) => entry.mediaKey === "a"), 1), (items) => { items.find((entry) => entry.mediaKey === "a").thumb += "-edited"; }]) {
+  it("does not bring a moved copy back as selected when the one it copies was deleted, edited or archived meanwhile", async () => {
+    for (const change of [(items) => items.splice(items.findIndex((entry) => entry.mediaKey === "a"), 1), (items) => { items.find((entry) => entry.mediaKey === "a").thumb += "-edited"; },
+      (items) => { items.find((entry) => entry.mediaKey === "a").archived = true; }]) {
       const items = [photo("a", { favorite: true }), photo("b", { favorite: true }), photo("c")];
       const h = load({ items });
       await scan(h);
@@ -850,6 +851,22 @@ describe("deleting by date", () => {
     await h.click("Move to trash");
     assert.match(h.text(), /Couldn't confirm your sign-in.*Not processed: 5/);
     assert.doesNotMatch(h.text(), /Unknown/);
+  });
+  it("keeps the unknown result and offers a reload first when the sign-in expired after a send", async () => {
+    const h = load({ items: five(), move: (n, canSend, Api) => { throw Object.assign(new Api.SignInError(), { sent: true }); } });
+    await range(h);
+    await h.click("Move to trash");
+    assert.match(h.text(), /didn't confirm the last step.*Couldn't confirm your sign-in.*Unknown: up to 2 /);
+    assert.match(h.find("Reload page").className, /btn--primary/);
+    assert.doesNotMatch(h.find("Continue with the rest").className, /btn--primary/);
+  });
+  it("warns in the confirmation when archived items are included", async () => {
+    const h = load({ items: [photo("a", { archived: true }), photo("b")] });
+    await range(h);
+    assert.match(h.text(), /This includes archived items \(1\)\./);
+    const plainList = load();
+    await range(plainList);
+    assert.doesNotMatch(plainList.text(), /archived/i);
   });
   it("asks before leaving the page while items are being moved, and while a review would be lost", async () => {
     let release;

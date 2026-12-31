@@ -94,6 +94,7 @@ describe("wikipedia-reader.js parts", () => {
         ["ナビボックスの中", (doc) => el(doc, "div", { classes: ["navbox"] })],
         ["メタデータの中", (doc) => el(doc, "div", { classes: ["metadata"] })],
         ["表の中", (doc) => el(doc, "table")],
+        ["本文内の標準目次の中", (doc) => el(doc, "div", { id: "toc" })],
       ]) {
         it(name, () => {
           const { fns, doc, page } = setupContents(oneHeading);
@@ -290,6 +291,27 @@ describe("wikipedia-reader.js parts", () => {
         run(ctx);
         assert.deepStrictEqual(ctx.current(), ["location", null]);
       });
+
+      it("非表示の見出しは選ばない", () => {
+        const ctx = positioned([-500, 100]);
+        ctx.fns.contentsEntries[1].heading.visible = false;
+        run(ctx);
+        assert.deepStrictEqual(ctx.current(), ["location", null]);
+      });
+
+      for (const [name, hidden, expected] of [
+        ["最下部では、非表示の末尾ではなく最後に見えている見出しを選ぶ", [2], [null, "location", null]],
+        ["最下部で見える見出しが無ければ、何も選ばないまま保つ", [0, 1, 2], [null, null, null]],
+      ]) {
+        it(name, () => {
+          const ctx = positioned([300, 500, 700]);
+          for (const i of hidden) ctx.fns.contentsEntries[i].heading.visible = false;
+          ctx.env.window.scrollY = 100;
+          ctx.env.doc.documentElement.scrollHeight = 902;
+          run(ctx);
+          assert.deepStrictEqual(ctx.current(), expected);
+        });
+      }
 
       it("選択が移ると前の項目から印を外す", () => {
         const ctx = positioned([-500, 100]);

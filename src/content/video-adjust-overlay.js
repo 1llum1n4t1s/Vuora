@@ -146,6 +146,7 @@
       const box = videoBox(video);
       if (box.width < MIN_WIDTH || box.height < MIN_HEIGHT) continue;
       if (pointer.x < box.left || pointer.x > box.left + box.width || pointer.y < box.top || pointer.y > box.top + box.height) continue;
+      if (Chip.isBehindDialog(video, box, pointer.x, pointer.y)) continue;
       if (!best || box.width * box.height < best.area) best = { video, area: box.width * box.height };
     }
     return best?.video ?? null;

@@ -80,7 +80,8 @@
 
   function prune() {
     for (const video of Array.from(rotated.keys())) {
-      if (!video.isConnected) forget(video);
+      // 再挿入されても戻せるよう、元の値へ戻してから忘れる。
+      if (!video.isConnected) applyAngle(video, 0);
     }
   }
 
@@ -155,10 +156,13 @@
   function attachMetadataListener(video) {
     if (metaAttached.has(video)) return;
     metaAttached.add(video);
-    video.addEventListener("loadedmetadata", () => {
+    const rescale = () => {
       const record = rotated.get(video);
       if (record) updateScale(video, record);
-    });
+    };
+    video.addEventListener("loadedmetadata", rescale);
+    // 再生途中で映像の縦横比が変わったときは resize が来る。
+    video.addEventListener("resize", rescale);
     // 拡大の終了は capture で先に拡大中の transform を戻し、黒帯除去が「元の値」として退避しないようにする。
     // 退避した値も捨て、次の拡大で取り直す。
     video.addEventListener(HOLD_EVENT, () => {

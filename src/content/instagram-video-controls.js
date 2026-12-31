@@ -374,8 +374,23 @@
     return { area, ratio: area / (rect.width * rect.height) };
   }
 
+  /** 見えている dialog の背面にある動画（見えている部分の中心が dialog の矩形内）を除いて返す。 */
+  function uncoveredVideos(videos) {
+    const rects = [...document.querySelectorAll('[role="dialog"]')]
+      .filter((dialog) => visibleMetrics(dialog).area > 0)
+      .map((dialog) => dialog.getBoundingClientRect());
+    if (rects.length === 0) return videos;
+    return videos.filter((video) => {
+      if (video.closest('[role="dialog"]') !== null) return true;
+      const rect = video.getBoundingClientRect();
+      const x = (Math.max(rect.left, 0) + Math.min(rect.right, innerWidth)) / 2;
+      const y = (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2;
+      return !rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    });
+  }
+
   function pickVideo() {
-    const candidates = [...controls.keys()].map((video) => {
+    const candidates = uncoveredVideos([...controls.keys()]).map((video) => {
       const metrics = video.isConnected ? visibleMetrics(video) : { area: 0, ratio: 0 };
       return { video, metrics };
     }).map(({ video, metrics }) => ({
@@ -396,6 +411,8 @@
 
   function onKeyDown(event) {
     if (!running || !InstagramCleaner.isSpaceKey(event.key, event.code)) return;
+    // 新しい押下。別ウィンドウへ移って keyup を取りこぼした前回の印を捨てる。
+    if (!event.repeat) handledSpace = false;
     if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     const ownControlVideo = isControlTarget(event.target) ? controlVideo(event.target) : null;
     // 動画にフォーカスがあるときだけ処理する。ボタン・リンク等の操作できる要素は本来の Space 操作を優先する。

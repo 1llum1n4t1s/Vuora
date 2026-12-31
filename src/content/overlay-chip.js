@@ -4,8 +4,8 @@
  * 動画・画像の上に出す操作チップの共有部品（isolated world、全 http(s) ページの全フレーム）。
  *
  * 再生速度・PiP（video-tools.js）、ゲーム画面拡大（video-crop.js）、動画のガンマ補正・回転（video-adjust-overlay.js）、
- * 画像のガンマ補正・回転（image-adjust.js）が使う。見た目の値、シャドウ DOM のホスト、操作の遮断だけを持ち、
- * 中身・位置・出し入れの条件は呼び出し側が決める。YouTube の共通オーバーレイ内のチップは、プレーヤーの CSS に従うので対象外。
+ * 画像のガンマ補正・回転（image-adjust.js）が使う。見た目の値、シャドウ DOM のホスト、操作の遮断、動画がダイアログの
+ * 背後にあるかの判定を持ち、中身・位置・出し入れの条件は呼び出し側が決める。YouTube の共通オーバーレイ内のチップは、プレーヤーの CSS に従うので対象外。
  *
  * 使い方:
  *   const { host, shadow, chip } = Chip.createChip(Chip.SURFACE, { onEnter, onLeave });
@@ -28,6 +28,8 @@
     display: "none", "align-items": "center", gap: "2px", padding: "4px", "border-radius": "18px", background: "rgba(18, 18, 18, 0.88)",
   });
   const SHIELDED_EVENTS = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "dblclick", "keydown", "keyup", "contextmenu"];
+
+  const DIALOG_SELECTOR = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
 
   function setStyle(element, styles) {
     for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
@@ -89,7 +91,27 @@
     if (host.parentNode !== parent) parent.append(host);
   }
 
+  /**
+   * ポインター (x, y) の位置で、動画がダイアログの背後にあるか。box は動画の枠。
+   * 背後の動画に出したチップは、手前のダイアログの操作を邪魔する。
+   */
+  function isBehindDialog(video, box, x, y) {
+    // :modal には全画面の要素も含まれる。
+    const modals = [...document.querySelectorAll(":modal")];
+    const outside = modals.filter((modal) => !modal.contains(video));
+    if (modals.length && outside.length === modals.length) return true;
+    const hit = document.elementFromPoint(x, y);
+    // 動画を含むもの（全画面など）の上に、別のモーダルが開いている場合。
+    if (outside.some((modal) => modal.contains(hit))) return true;
+    const dialog = hit?.closest(DIALOG_SELECTOR);
+    if (!dialog || dialog.contains(video)) return false;
+    // 動画の枠に収まるダイアログは、プレーヤー自身の表示とみなす。
+    const rect = dialog.getBoundingClientRect();
+    return rect.left < box.left - 1 || rect.top < box.top - 1 ||
+      rect.left + rect.width > box.left + box.width + 1 || rect.top + rect.height > box.top + box.height + 1;
+  }
+
   globalThis.__cpaOverlayChip = Object.freeze({
-    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost,
+    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost, isBehindDialog,
   });
 })();

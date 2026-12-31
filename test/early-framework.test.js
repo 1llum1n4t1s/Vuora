@@ -170,6 +170,43 @@ describe("early-framework setup", () => {
     });
   });
 
+  // 凍結中に変わった値は通知されない（Firefox の bfcache）。後の通知の追い読みで最新の保存値に追いつくか。
+  describe("通知されなかった変更の追い読み", () => {
+    const start = async (saved) => {
+      const h = setupFramework();
+      h.run({ storageKeys: ["master", "feature"], preClasses: ["pre"], onEvaluate: (stored) => {
+        if (stored.master && stored.feature) h.root.classList.add("pre"); else h.root.classList.remove("pre");
+      } });
+      h.gets[0].resolve({ ...saved });
+      await settle();
+      return h;
+    };
+
+    it("凍結中にマスターが ON になった後、個別機能を切り替えてもクラスが外れない", async () => {
+      const h = await start({ master: true, feature: false });
+      h.changed({ master: { newValue: false } });
+      h.gets[1].resolve({ master: false, feature: false });
+      await settle();
+      // ここで凍結中にマスターが ON（通知なし）。
+      h.changed({ feature: { newValue: true } });
+      h.gets[2].resolve({ master: true, feature: true });
+      await settle();
+      assert.equal(h.root.classList.contains("pre"), true);
+    });
+
+    it("凍結中に OFF になった機能のクラスは、マスターだけ ON にしても追い読みの後に残らない", async () => {
+      const h = await start({ master: false, feature: false });
+      h.changed({ feature: { newValue: true } });
+      h.gets[1].resolve({ master: false, feature: true });
+      await settle();
+      // ここで凍結中に機能が OFF（通知なし）。
+      h.changed({ master: { newValue: true } });
+      h.gets[2].resolve({ master: true, feature: false });
+      await settle();
+      assert.equal(h.root.classList.contains("pre"), false);
+    });
+  });
+
   describe("context 失効", () => {
     it("a change after the context is gone removes the pre classes and evaluates with no values", () => {
       const h = setupFramework();

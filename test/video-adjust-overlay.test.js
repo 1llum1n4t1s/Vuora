@@ -33,10 +33,11 @@ const makeVideo = ({ width = 640, height = 360, layout = null, within = [], over
   offsetLeft: 0, offsetTop: 0, offsetWidth: layout?.width, offsetHeight: layout?.height,
 });
 
-const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "example.com", pathname = "/", top = true, angle = 0 } = {}) => {
+const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "example.com", pathname = "/", top = true, angle = 0, modals = [] } = {}) => {
   const root = makeElement("html");
   const docListeners = {}, winListeners = {}, changed = [], rotated = [], timers = [];
   const document = { documentElement: root, body: {}, fullscreenElement: null, getElementsByTagName: () => videos, createElement: makeElement,
+    querySelectorAll: (selector) => (selector === ":modal" ? modals : []), elementFromPoint: () => null,
     addEventListener: (type, fn) => { docListeners[type] = fn; }, removeEventListener: (type) => { delete docListeners[type]; } };
   const window = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { winListeners[type] = fn; }, removeEventListener() {},
     __cpaVideoRotate: { rotate: (...args) => rotated.push(args), angle: () => angle } };
@@ -64,7 +65,8 @@ describe("チップを出す条件", () => {
     ["どちらも OFF なら出さない", {}, null],
     ["ガンマだけ ON", { stored: GAMMA }, ["flex", "none"]],
     ["回転だけ ON", { stored: ROTATE }, ["none", "flex"]],
-    ["小さい動画には出さない", { stored: ROTATE, videos: [makeVideo({ width: 200, height: 110 })] }, null],
+    ["モーダルの背後の動画には出さない", { stored: ROTATE, modals: [{ contains: () => false }] }, null],
+    ["小さい動画には出さない",{ stored: ROTATE, videos: [makeVideo({ width: 200, height: 110 })] }, null],
     ["YouTube の動画ページは共通オーバーレイに任せる", { stored: ROTATE, hostname: "www.youtube.com", pathname: "/watch", videos: [makeVideo({ within: [".html5-video-player"], overlay: true })] }, null],
     ["YouTube のサムネイルのプレビューには出さない", { stored: ROTATE, hostname: "www.youtube.com", videos: [makeVideo({ within: ["ytd-video-preview"] })] }, null],
     ["YouTube でオーバーレイが出ないページ（ミニプレーヤーなど）には出す", { stored: ROTATE, hostname: "www.youtube.com", videos: [makeVideo({ within: [".html5-video-player"] })] }, ["none", "flex"]],

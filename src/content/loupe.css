@@ -8,8 +8,7 @@
 #__cpa-loupe-lens {
   /* 固定位置で画面にオーバーレイ。サイズは JS から inline style で動的に設定 */
   position: fixed !important;
-  /* 円形クリッピング (clip-path 非対応環境は border-radius でフォールバック) */
-  clip-path: circle(50%) !important;
+  /* 円形にする。中身の切り抜きは Shadow DOM 内の .surface が担う（host を切り抜くと枠線と影が消える） */
   border-radius: 50% !important;
 
   /* 背景画像は closed Shadow DOM 内の surface へ設定し、host には保持しない */
@@ -27,8 +26,7 @@
   /* レンズの細い枠線（accent 色） + 軽い影でオシャレに */
   box-shadow:
     0 0 0 2px rgba(192, 96, 90, 0.85),
-    0 4px 18px rgba(0, 0, 0, 0.35),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.15) !important;
+    0 4px 18px rgba(0, 0, 0, 0.35) !important;
 
   /* color-scheme: light + dark (ダークモード時に accent 色を変える) */
   color-scheme: light dark !important;
@@ -43,7 +41,6 @@
   #__cpa-loupe-lens {
     box-shadow:
       0 0 0 2px rgba(223, 137, 131, 0.9),
-      0 4px 18px rgba(0, 0, 0, 0.5),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
+      0 4px 18px rgba(0, 0, 0, 0.5) !important;
   }
 }

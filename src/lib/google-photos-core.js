@@ -67,6 +67,8 @@
       /** 静止画として並ぶが、短い動画が付いているもの（Live Photo・モーションフォト）。 */
       motion: number(extras(row)["146008172"]?.[1]) > 0,
       video: extras(row)["76647426"] != null,
+      /** 短い行では付加情報（末尾の要素）がこの位置に来るので、それは読まない。 */
+      archived: Boolean(row?.[13]) && row[13] !== extras(row),
       /** 動画の長さ（ミリ秒）。写真と、長さの読めない動画（どれとも比べない）は 0。 */
       duration: number(extras(row)["76647426"]?.[0]),
       fileName: "",
@@ -159,7 +161,8 @@
       const known = byKey.get(item.dedupKey);
       // 届く順は読むたびに変わるので、代表はいつも同じ行に決める（読み直しで別の写真に見えないようにする）。
       const main = known && known.mediaKey < item.mediaKey ? known : item;
-      byKey.set(item.dedupKey, { ...main, favorite: item.favorite || Boolean(known?.favorite), inAlbum: albumKeys.has(item.dedupKey) });
+      // 1 行でも表示中なら、ふだん見えている写真として扱う。
+      byKey.set(item.dedupKey, { ...main, favorite: item.favorite || Boolean(known?.favorite), archived: item.archived && (known?.archived ?? true), inAlbum: albumKeys.has(item.dedupKey) });
     }
     // 一覧は並行して読むので、届いた順ではなく新しい順にそろえる。
     return [...byKey.values()].sort((a, b) => b.takenAt - a.takenAt);
@@ -571,6 +574,8 @@
    */
   function isNearlySame(keep, item, printKeep, printItem) {
     if (keep.video !== item.video) return false;
+    // アーカイブ側を残して、ふだん表示されている写真を消すことはしない。
+    if (keep.archived && !item.archived) return false;
     // 圧縮し直した動画は小さい方だけを選ぶ。残す側が圧縮版（お気に入り・アルバム内）なら、大きい方は元かもしれない。
     if (keep.video && isSameVideo(keep, item, printKeep, printItem)) return sameStream(keep, item) || item.size <= keep.size;
     if (!printKeep || !printItem) return false;
@@ -593,10 +598,13 @@
     return colorGap(printKeep, printItem) <= (sameContent ? MAX_PROFILE_GAP : MAX_COLOR_GAP);
   }
 
-  /** 残す優先順: お気に入り → アルバム内 → 画素数 → 容量 → 先にアップロードされたもの。 */
+  /**
+   * 残す優先順: お気に入り → アルバム内 → 画素数 → 容量 → アーカイブでないもの → 先にアップロードされたもの。
+   * アーカイブの有無は画素数・容量より前に置かない（アーカイブ側の大きい元画像を消さないため）。
+   */
   function byKeepPriority(a, b) {
     return (Number(b.favorite) - Number(a.favorite)) || (Number(b.inAlbum) - Number(a.inAlbum))
-      || (b.width * b.height - a.width * a.height) || (b.size - a.size)
+      || (b.width * b.height - a.width * a.height) || (b.size - a.size) || (Number(a.archived) - Number(b.archived))
       || (a.uploadedAt - b.uploadedAt) || (a.mediaKey < b.mediaKey ? -1 : 1);
   }
 
@@ -705,6 +713,7 @@
   /**
    * 組を最新の一覧に合わせ、検索の後に変わったものを選択から外す。外した件数を返す。
    * 残すはずだったものが無くなった・編集された組は、もう見比べた結果とは違うので、選択をすべて外す。
+   * 検索の後に「残す側はアーカイブ・消す側は非アーカイブ」になった組も同じ（検索時からそうだった組の選択は利用者の判断）。
    */
   function refreshGroups(groups, selected, items) {
     const latest = new Map(items.map((item) => [item.mediaKey, item]));
@@ -713,15 +722,26 @@
     for (const group of groups) {
       const edited = (item) => latest.get(item.mediaKey)?.thumb !== item.thumb;
       if (group.items.some((item) => !selected.has(item.mediaKey) && edited(item))) group.items.forEach(drop);
-      Object.assign(group, trimCopies(group, edited));
+      const archivedNow = (item) => latest.get(item.mediaKey)?.archived ?? item.archived;
+      const newlyHides = (keep, item) => archivedNow(keep) && !archivedNow(item) && !(keep.archived && !item.archived);
+      if (group.items.some((keep) => !selected.has(keep.mediaKey)
+        && group.items.some((item) => selected.has(item.mediaKey) && newlyHides(keep, item)))) group.items.forEach(drop);
+      const copies = trimCopies(group, edited);
+      // 選び直しの候補からも、残す側（候補でないもの）だけがアーカイブになる組み合わせを外す。
+      for (const [name, keys] of Object.entries(copies)) {
+        const candidates = new Set(group[name]);
+        const kept = group.items.filter((item) => !candidates.has(item.mediaKey));
+        copies[name] = keys.filter((key) => !kept.some((keep) => newlyHides(keep, group.items.find((item) => item.mediaKey === key))));
+      }
+      Object.assign(group, copies);
       for (const item of group.items) {
         const now = latest.get(item.mediaKey);
         if (!now || edited(item) || (now.favorite && !item.favorite) || (now.inAlbum && !item.inAlbum)) drop(item);
       }
       group.items = group.items.filter((item) => latest.has(item.mediaKey));
       for (const item of group.items) {
-        const { thumb, dedupKey, favorite, inAlbum, width, height, takenAt } = latest.get(item.mediaKey);
-        Object.assign(item, { thumb, dedupKey, favorite, inAlbum, width, height, takenAt });
+        const { thumb, dedupKey, favorite, inAlbum, archived, width, height, takenAt } = latest.get(item.mediaKey);
+        Object.assign(item, { thumb, dedupKey, favorite, inAlbum, archived, width, height, takenAt });
       }
     }
     return dropped;

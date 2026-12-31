@@ -337,7 +337,7 @@
       states.set(owner, state);
       const token = generation;
       Promise.resolve().then(work).then((result) => {
-        if (current(token) && owner.isConnected && states.get(owner) === state) Object.assign(state, result, { status: "ready" });
+        if (current(token) && states.get(owner) === state) Object.assign(state, result, { status: "ready" });
       }, () => {
         if (current(token) && states.get(owner) === state) state.status = "failed";
       }).finally(() => { if (current(token)) runner.scheduleRender(); });
@@ -351,7 +351,8 @@
       const target = section.querySelector(C.INSERT_TARGET_SELECTOR);
       // 従来画面の価格ノードだけでは全明細の読込完了・単価と数量を確認できない。
       // 価格が一部だけ描画されていても、部分合計を確定額として表示しない。
-      if (target) showTotal(target, { status: "failed" });
+      // 再読み込みしても取得できないので、再試行は案内しない。
+      if (target) showTotal(target, { status: "failed", retryable: false });
     }
     const overview = [];
     const priorKnownUrls = new Set(manageVersions.keys());
@@ -427,7 +428,7 @@
     if (ready && state.previous && state.previousCount > 0) {
       notes.push(msg("amazonTotalPreviousCount", `${state.previousCount} item(s) use the previous price`, String(state.previousCount)));
     }
-    if (failed) notes.push(msg("amazonTotalUnavailableNote", "Reload the page to try again"));
+    if (failed && state.retryable !== false) notes.push(msg("amazonTotalUnavailableNote", "Reload the page to try again"));
     const description = notes.join(" / ");
     const status = ready ? "ready" : failed ? "failed" : "loading";
     const fingerprint = JSON.stringify([label, ready ? state.total : null, description, status, Boolean(ready && state.reference)]);

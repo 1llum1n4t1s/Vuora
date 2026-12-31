@@ -136,6 +136,7 @@ class FakeElement {
     this.parentElement = null;
   }
   contains(node) { for (let e = node; e; e = e.parentElement) if (e === this) return true; return false; }
+  checkVisibility() { return this.visible ?? true; }
   closest(selector) {
     const parsed = parseSelector(selector);
     for (let e = this; e; e = e.parentElement) if (parsed.some((steps) => matchesSteps(e, steps, steps.length - 1))) return e;

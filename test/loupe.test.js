@@ -130,6 +130,15 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
 
 const okCapture = (dataUrl = `data:image/jpeg;base64,${BASE64_ABC}`) => ({ ok: true, dataUrl });
 
+describe("loupe.css の host", () => {
+  // 同じ要素の clip-path は box-shadow（枠線・影）を切り取るため、円形は border-radius と .surface で保つ。
+  it("clip-path を持たず、border-radius で円形にする", () => {
+    const css = fs.readFileSync(path.join(__dirname, "../src/content/loupe.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(css, /clip-path/);
+    assert.match(css, /border-radius:\s*50%/);
+  });
+});
+
 describe("readSettingsAndApply", () => {
   describe("起動時の判定", () => {
     it("a disabled loupe builds no lens", async () => {

@@ -21,6 +21,7 @@ const makeVideo = ({ width = 1280, height = 720, playing = true, inline = {} } =
     getBoundingClientRect: () => ({ width, height, top: 0, left: 0, bottom: height, right: width }),
     addEventListener: (type, fn, options) => listeners.push({ type, fn, capture: options === true || options?.capture === true, signal: options?.signal }),
     hasAttribute: (name) => attrs.has(name),
+    emit: (type) => { for (const l of listeners) if (l.type === type) l.fn(); },
     // ゲーム画面拡大の目印と通知（付け外しの直後に、同期で通知する）。
     hold(on) { if (on) attrs.add("data-cpa-game-crop"); else attrs.delete("data-cpa-game-crop");
       // 対象要素では capture の listener が先、同じ段の中では登録順。
@@ -173,6 +174,25 @@ describe("動画の回転（video-rotate.js）", () => {
     const video = makeVideo();
     fixture([video]).rotate("up");
     assert.equal(video.values.has("rotate"), false);
+  });
+
+  it("DOM から外れた回転済みの動画は元へ戻して忘れ、再挿入されても回転が残らない", () => {
+    const a = makeVideo();
+    const b = makeVideo();
+    const f = fixture([a, b]);
+    f.rotate("right", a);
+    a.isConnected = false;
+    f.rotate("right", b);
+    a.isConnected = true;
+    assert.deepStrictEqual([styleOf(a), f.angle(a)], [{ rotate: undefined, scale: undefined }, 0]);
+  });
+
+  it("再生途中で映像の比が変わったら（resize）、倍率を計算し直す", () => {
+    const video = makeVideo();
+    fixture([video]).rotate("right");
+    Object.assign(video, { videoWidth: 1080, videoHeight: 1920 });
+    video.emit("resize");
+    assert.equal(video.values.get("scale")[0], String(VideoRotate.fitScale(1280, 720, 1080, 1920, 90)));
   });
 
   it("ページ破棄の遷移で元へ戻し、bfcache 凍結では触れない", () => {

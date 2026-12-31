@@ -35,7 +35,7 @@
   let mode = VideoFill.DEFAULT_MODE;
   let targetAspect = VideoFill.targetAspect(VideoFill.DEFAULT_TARGET);
 
-  /** el → 退避した元の inline transform / transform-origin（撤去時に復元）。
+  /** el → { saved: 元の inline 値, applied: 自分が当てた値 }（transform / transform-origin。撤去時に復元）。
    *  /rere C2-Critical1 + CodeRabbit/Codex 4 巡目修正: 旧実装は別途 `modified` を Set で持って
    *  revertAll で iterate していたが、(1) detach された video の strong ref が残って GC を妨げる
    *  リーク、(2) WeakSet 化すると iterate 不可になり detach 済み video を revert できない退行、の
@@ -82,25 +82,38 @@
       revertVideo(v);
       return;
     }
-    if (!original.has(v)) {
-      original.set(v, {
-        transform: v.style.getPropertyValue("transform"),
-        transformPriority: v.style.getPropertyPriority("transform"),
-        origin: v.style.getPropertyValue("transform-origin"),
-        originPriority: v.style.getPropertyPriority("transform-origin"),
-      });
-    }
-    v.style.setProperty("transform", t, "important");
-    v.style.setProperty("transform-origin", "center center", "important");
+    const record = original.get(v) ?? { saved: {}, applied: {} };
+    original.set(v, record);
+    writeProp(v, record, "transform", t);
+    writeProp(v, record, "transform-origin", "center center");
+  }
+
+  function readProp(v, prop) {
+    return [v.style.getPropertyValue(prop), v.style.getPropertyPriority(prop)];
+  }
+
+  /** 自分が当てた値（priority 込み）のままか（video-rotate.js の writeProp と同じ考え方）。 */
+  function isOwnValue(v, record, prop) {
+    const applied = record.applied[prop];
+    return applied !== undefined && readProp(v, prop).every((x, i) => x === applied[i]);
+  }
+
+  function writeProp(v, record, prop, value) {
+    // サイトが書き換えていたら、その値を新しい元の値にする。
+    if (!isOwnValue(v, record, prop)) record.saved[prop] = readProp(v, prop);
+    v.style.setProperty(prop, value, "important");
+    record.applied[prop] = readProp(v, prop);
   }
 
   function revertVideo(v) {
-    if (!original.has(v)) return;
-    const o = original.get(v);
-    if (o.transform) v.style.setProperty("transform", o.transform, o.transformPriority);
-    else v.style.removeProperty("transform");
-    if (o.origin) v.style.setProperty("transform-origin", o.origin, o.originPriority);
-    else v.style.removeProperty("transform-origin");
+    const record = original.get(v);
+    if (!record) return;
+    for (const prop of Object.keys(record.applied)) {
+      if (!isOwnValue(v, record, prop)) continue;
+      const [value, priority] = record.saved[prop];
+      if (value) v.style.setProperty(prop, value, priority);
+      else v.style.removeProperty(prop);
+    }
     original.delete(v);
   }
 
@@ -130,6 +143,8 @@
       if (isActive()) applyToVideo(v);
     };
     v.addEventListener("loadedmetadata", reapply, { signal: metaListenerCtrl.signal });
+    // 再生途中で映像の縦横比が変わったときは resize が来る。
+    v.addEventListener("resize", reapply, { signal: metaListenerCtrl.signal });
     v.addEventListener("__cpa-game-crop-hold", reapply, { signal: metaListenerCtrl.signal });
     // 拡大の開始は capture で先に外す。回転（video-rotate.js）が拡大中の transform を当てる前に戻し、
     // 黒帯除去の値を回転側が「元の値」として退避しないようにする。

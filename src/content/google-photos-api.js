@@ -19,6 +19,8 @@
   const MOVE_ATTEMPTS = 6;
   const MOVE_WAIT_MS = 30000;
   const ATTEMPTS = 3;
+  /** 内部の窓口がログインの失効として返す状態コード。 */
+  const SIGN_IN_STATUSES = [400, 401, 403];
   const BATCH = 100;
   /** ゴミ箱への移動・復元の 1 回分。 */
   const MOVE_BATCH = 500;
@@ -124,6 +126,7 @@
         if (tokens.rapt) query.set("rapt", tokens.rapt);
         const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
         if (!canSend()) throw new StoppedError(sent);
+        const sentBefore = sent;
         sent = true;
         const response = await fetch(location.origin + tokens.path + "data/batchexecute?" + query, {
           method: "POST",
@@ -135,6 +138,11 @@
           }).toString(),
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
+        // トークンかセッションの失効は、ページを再読み込みするまで直らない。拒否された試行は処理されていない。
+        if (SIGN_IN_STATUSES.includes(response.status)) {
+          sent = sentBefore;
+          throw new SignInError("HTTP " + response.status);
+        }
         if (!response.ok) throw new HttpError(response.status);
         return Core.parseEnvelope(rpcid, await response.text());
       } catch (error) {

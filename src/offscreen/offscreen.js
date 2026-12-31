@@ -59,7 +59,7 @@ const {
  *
  * @param {number} tabId 対象タブ ID
  * @param {string} streamId chrome.tabCapture.getMediaStreamId が返した stream ID
- * @param {number} gainPercent 0-600 の整数（％）
+ * @param {number} gainPercent 0-300 の整数（％）
  * @param {boolean} antiClip 自動歪み防止 ON/OFF
  * @param {boolean} nightMode ナイトモード圧縮 ON/OFF
  * @param {boolean} bassCut 壁ドン対策モード（highpass で低音カット）ON/OFF

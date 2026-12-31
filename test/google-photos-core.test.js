@@ -17,7 +17,7 @@ const row = (key, { thumb = "https://lh3.googleusercontent.com/" + key, w = 400,
   [key, [thumb, w, h], at, dedup, 0, uploaded, null, flags, extra];
 const item = (key, extra = {}) => ({
   mediaKey: key, dedupKey: "d-" + key, thumb: "", width: 400, height: 300, takenAt: 5000, uploadedAt: 1,
-  favorite: false, inAlbum: false, video: false, fileName: "a.jpg", size: 10, spaceTaken: 10, owned: true, ...extra,
+  favorite: false, inAlbum: false, archived: false, video: false, fileName: "a.jpg", size: 10, spaceTaken: 10, owned: true, ...extra,
 });
 /** 32×32 の RGBA を明るさの関数から作る。 */
 const image = (light) => {
@@ -340,6 +340,53 @@ describe("results that are reviewed for a long time", () => {
     assert.deepEqual(check((items) => items.filter((entry) => entry.mediaKey !== "b")), [1, "c", "ac", "c"]);
     assert.deepEqual(check(edit("a", { thumb })), [2, "", "abc", ""]);
     assert.deepEqual(check((items) => items.slice(1)), [2, "", "bc", ""]);
+  });
+});
+
+describe("archived photos", () => {
+  const build = async (items) => {
+    const all = new Map(items.map((entry) => [entry.mediaKey, new Set(items.filter((other) => other !== entry).map((other) => other.mediaKey))]));
+    const [group] = await Core.buildGroups(items, all, new Map(items.map((entry) => [entry.mediaKey, scenePrint])));
+    return [group.items.map((entry) => entry.mediaKey).join(""), [...group.suggested].sort().join(""), [...group.same].sort().join("")];
+  };
+
+  it("reads the archived mark of a row", () => {
+    const marked = row("a");
+    marked.splice(8, 0, null, null, null, null, null, true);
+    const short = row("c");
+    short.splice(8, 0, null, null, null, null, null);
+    const page = Core.parseLibraryPage([[marked, row("b"), short], null]);
+    assert.deepEqual(plain(page.items.map((entry) => entry.archived)), [true, false, false]);
+  });
+  it("treats a photo as visible when any of its rows is visible", () => {
+    const merged = (first, second) => Core.mergeLibrary([item("a", { archived: first }), item("a2", { dedupKey: "d-a", archived: second })], new Set())[0].archived;
+    assert.deepEqual([merged(true, false), merged(false, true), merged(true, true), merged(false, false)], [false, false, true, false]);
+  });
+  it("never selects a visible copy to keep an archived one", () => {
+    const check = (keep, other) => Core.isNearlySame(item("a", keep), item("b", other), scenePrint, scenePrint);
+    assert.deepEqual([check({ archived: true }, {}), check({}, { archived: true }), check({ archived: true }, { archived: true })], [false, true, true]);
+    const movie = { video: true, duration: 1000, fileName: "a.mp4" };
+    assert.equal(check({ ...movie, archived: true }, movie), false);
+  });
+  it("keeps the visible one of equal copies, but never drops a larger archived original", async () => {
+    assert.deepEqual(await build([item("a", { archived: true }), item("b", { uploadedAt: 9 })]), ["ba", "a", "a"]);
+    assert.deepEqual(await build([item("a", { archived: true, size: 11 }), item("b")]), ["ab", "", ""]);
+    assert.deepEqual(await build([item("a", { archived: true }), item("b", { archived: true })]), ["ab", "b", "b"]);
+  });
+  it("clears the selection when the kept one gets archived after the search, but not a choice made with it already archived", () => {
+    const check = (before, after, picked = ["b"]) => {
+      const groups = [{ items: ["a", "b"].map((key) => item(key, { archived: before.includes(key) })), suggested: ["b"], same: ["b"] }];
+      const selected = new Set(picked);
+      const dropped = Core.refreshGroups(groups, selected, ["a", "b"].map((key) => item(key, { archived: after.includes(key) })));
+      return [dropped, [...selected].join(""), plain(groups[0].suggested).join(""), plain(groups[0].same).join(""), groups[0].items.map((entry) => Number(entry.archived)).join("")];
+    };
+    assert.deepEqual(check("", "a"), [1, "", "", "", "10"]);
+    assert.deepEqual(check("", "a", []), [0, "", "", "", "10"]);
+    assert.deepEqual(check("", "ab"), [0, "b", "b", "b", "11"]);
+    assert.deepEqual(check("", "b"), [0, "b", "b", "b", "01"]);
+    assert.deepEqual(check("a", "a"), [0, "b", "b", "b", "10"]);
+    // 選んだアーカイブの写真が後から表示へ戻された場合も、残るのがアーカイブだけにならないようにする。
+    assert.deepEqual(check("ab", "a"), [1, "", "", "", "10"]);
   });
 });
 

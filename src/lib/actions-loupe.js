@@ -130,31 +130,6 @@ const Loupe = Object.freeze({
   },
 
   /**
-   * background から返ってくる error code を i18n キー文字列に変換する pure function。
-   * 想定: 将来 popup に「ルーペが起動できなかった理由」を表示する hint 領域を追加する際の橋渡し
-   * （音量ブースターの `formatVolumeError` と同型の設計）。
-   *
-   * **現状はまだ呼び出し元なし**: content script は console.warn でエラー詳細を残し、ユーザーへの
-   * 通知は「レンズが表示されない」という暗黙的フィードバックに留めている。popup の hint 領域を
-   * 整備するときに `chrome.i18n.getMessage(formatLoupeError(res.error))` として呼び出す予定。
-   * テスト (test/actions.test.js) は事前に書いてあるので、将来導入時に追加検証は不要。
-   *
-   * @param {string|undefined|null} code background エラー code
-   * @returns {string} i18n キー
-   */
-  formatLoupeError(code) {
-    if (!code) return "loupeErrorUnknown";
-    const s = String(code);
-    if (/no tab|invalid-tab-id|tab not found|cannot find tab/i.test(s)) return "loupeErrorInvalidTab";
-    if (/not allowed|cannot capture|chrome:|edge:|file:|about:/i.test(s)) {
-      return "loupeErrorUnsupportedPage";
-    }
-    if (/permission/i.test(s)) return "loupeErrorPermission";
-    if (/MAX_CAPTURE|quota/i.test(s)) return "loupeErrorQuota";
-    return "loupeErrorUnknown";
-  },
-
-  /**
    * data URL を MIME とバイト列へ復号する pure function。
    * 画像 MIME（jpeg / png / webp / gif）以外は octet-stream へ落とし、Blob URL 経路が XSS の入口にならないようにする。
    * data URL として解釈できない、または復号に失敗したときは null（呼び出し側が fetch へ切り替える）。

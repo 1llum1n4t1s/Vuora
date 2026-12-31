@@ -29,6 +29,51 @@ const fire = (element, type) => {
 };
 const noop = { onEnter() {}, onLeave() {} };
 
+describe("ダイアログの背後の動画の判定", () => {
+  // 実際の Node.contains は自分自身にも true を返す。
+  const video = { contains: (node) => node === video };
+  const box = { left: 100, top: 100, width: 640, height: 360 };
+  /** nodes を子孫に持つ要素。rect は矩形、hit は elementFromPoint の結果にする場合の最寄りのダイアログ。 */
+  const element = (nodes = [], rect = box) => {
+    const el = { contains: (node) => node === el || nodes.includes(node), getBoundingClientRect: () => rect };
+    return el;
+  };
+  const hitIn = (dialog) => {
+    const hit = { closest: () => dialog };
+    return hit;
+  };
+  const behind = ({ modals = [], hit = null } = {}) => {
+    const { document, Chip } = load();
+    document.querySelectorAll = (selector) => (selector === ":modal" ? modals : []);
+    document.elementFromPoint = () => hit;
+    return Chip.isBehindDialog(video, box, 200, 200);
+  };
+
+  it("モーダルもダイアログも無ければ背後ではない", () => assert.equal(behind(), false));
+  it("動画を含まないモーダルがあれば背後", () => assert.equal(behind({ modals: [element()] }), true));
+  it("動画を含むモーダルの中は背後ではない", () => assert.equal(behind({ modals: [element([video])] }), false));
+  it("動画自身が全画面（:modal）なら背後ではない", () => assert.equal(behind({ modals: [video] }), false));
+  it("動画を含まないモーダルが後ろに控えていても、ポインターの下が別なら背後ではない", () => {
+    assert.equal(behind({ modals: [element(), element([video])], hit: hitIn(null) }), false);
+  });
+  it("全画面の上に開いたモーダルがポインターの下にあれば背後", () => {
+    const hit = hitIn(null);
+    assert.equal(behind({ modals: [element([video]), element([hit])], hit }), true);
+  });
+  it("動画からはみ出すダイアログの下なら背後", () => {
+    const dialog = element([], { left: 0, top: 0, width: 1280, height: 720 });
+    assert.equal(behind({ hit: hitIn(dialog) }), true);
+  });
+  it("動画の枠に収まるダイアログ（プレーヤーの表示）は背後にしない", () => {
+    const dialog = element([], { left: 100, top: 400, width: 640, height: 60 });
+    assert.equal(behind({ hit: hitIn(dialog) }), false);
+  });
+  it("動画を含むダイアログの中は背後ではない", () => {
+    const dialog = element([video], { left: 0, top: 0, width: 1280, height: 720 });
+    assert.equal(behind({ hit: hitIn(dialog) }), false);
+  });
+});
+
 describe("操作チップの共有部品", () => {
   it("閉じたシャドウ DOM の中に、隠した状態で作る", () => {
     const { Chip } = load();

@@ -19,8 +19,11 @@ const HOLD_ATTR = "data-cpa-game-crop";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** 800x450 の動画（映像 1920x1080）を 1 本置いたページ。 */
-const load = async ({ stored = false, hostname = "example.com", top = true } = {}) => {
+const load = async ({ stored = false, hostname = "example.com", top = true, modals = [] } = {}) => {
   const document = createDocument();
+  const querySelectorAll = document.querySelectorAll.bind(document);
+  document.querySelectorAll = (selector) => (selector === ":modal" ? modals : querySelectorAll(selector));
+  document.elementFromPoint = () => null;
   // シャドウ DOM は closed なので、テストが中身へ届くよう attachShadow を差し替える。
   const hosts = [];
   document.createElement = (tag) => {
@@ -110,6 +113,12 @@ describe("有効化の切り替え", () => {
     const env = await load({ stored: true });
     env.hover();
     assert.deepEqual([env.chip.style.getPropertyValue("display"), env.chip.style.getPropertyValue("right")], ["flex", "488px"]);
+  });
+
+  it("モーダルの背後の動画にはチップを出さない", async () => {
+    const env = await load({ stored: true, modals: [{ contains: () => false }] });
+    env.hover();
+    assert.equal(env.hosts.length, 0);
   });
 
   it("チップの上でポインターを動かしている間は消えず、離れてから消える", async () => {

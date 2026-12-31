@@ -34,7 +34,7 @@ const makeVideo = ({ rate = 1, pip = true, width = 640, height = 360 } = {}) => 
 };
 let document_;
 
-const fixture = ({ stored = false, hostname = "example.com", top = true, videos = [], angle = 0 } = {}) => {
+const fixture = ({ stored = false, hostname = "example.com", top = true, videos = [], angle = 0, modals = [] } = {}) => {
   const events = {};
   let timer = null;
   const values = { stored, fail: false };
@@ -43,6 +43,7 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
   const root = makeElement("html");
   document_ = { documentElement: root, fullscreenElement: null, pictureInPictureElement: null, pictureInPictureEnabled: true,
     getElementsByTagName: () => videos, createElement: makeElement,
+    querySelectorAll: (selector) => (selector === ":modal" ? modals : []), elementFromPoint: () => null,
     addEventListener: (type, fn) => { docListeners[type] = fn; },
     removeEventListener: (type) => { delete docListeners[type]; },
     exitPictureInPicture: async () => { document_.pictureInPictureElement = null; } };
@@ -115,6 +116,16 @@ describe("動画の再生速度・PiP（video-tools.js）", () => {
     assert.equal(chip.styles.get("display"), "flex");
     f.elapse();
     assert.equal(chip.styles.get("display"), "none");
+  });
+
+  it("モーダルの背後の動画は飛ばし、モーダル内の動画を対象にする", async () => {
+    const behind = makeVideo({ width: 400, height: 240 });
+    const inside = makeVideo();
+    const f = fixture({ stored: true, videos: [behind, inside], modals: [{ contains: (node) => node === inside }] });
+    await settle();
+    f.hover();
+    f.button(2).click();
+    assert.deepEqual([behind.playbackRate, inside.playbackRate > 1], [1, true]);
   });
 
   it("小さい動画には出さない", async () => {

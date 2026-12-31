@@ -93,6 +93,16 @@
   // master が false ならすべて false 扱い。
   const f = (key) => active && features[key] === true;
 
+  // ---------- 前の script の残骸 ----------
+  // 拡張の更新後（Firefox）の再注入では、前の script が挿入した表示が残る。押しても効かず、
+  // 作り直しも妨げるため、最初の適用より前に 1 回だけ外す。
+  document
+    .querySelectorAll(`.${InstagramCleaner.BLOCKED_NOTE_CLASS}, .${NOTICE_CLASS}`)
+    .forEach((el) => el.remove());
+  // 印クラスも引き継がない（公開投稿のコメント一覧は追跡していた要素しか外せない）。利用者が再生を
+  // 許可した記事の印と、early script が <html> に付ける先制非表示のクラスは残る。
+  cleanupMarkers();
+
   // ---------- 状態購読 ----------
   // 設定購読 3 経路 (初期 get / onMessage / onChanged 部分更新) は CleanerCore に集約。
   // active / features の保持と applyBodyClasses / DOM スイープ等の固有ロジックは本 cs に残す。
@@ -133,6 +143,7 @@
     for (const [key, className] of Object.entries(InstagramCleaner.BODY_CLASS)) {
       root.classList.toggle(className, f(key));
     }
+    syncStoriesAllClass();
     // 既存の保留タイマーをキャンセル（連続トグル時の重複起動防止 + active=false 切替時の停止）。
     if (i18nWatchdogTimer !== null) {
       clearTimeout(i18nWatchdogTimer);
@@ -145,6 +156,32 @@
       i18nWatchdogTimer = null;
       if (active && chrome.runtime?.id) checkI18nWatchdog();
     }, 1500);
+  }
+
+  /** @type {string|null} 「今回だけ開く」で開いて見ている機能 */
+  let viewingFeature = null;
+
+  /**
+   * 今のページが「今回だけ開く」で許可されているか。許可の期限は新しく開くときだけに使い、
+   * 見ている途中で切れても、そのページと、そこから開いた投稿・リールを見ている間は閉じない。
+   */
+  function isOpenAllowed() {
+    const path = location.pathname;
+    const feature = InstagramCleaner.redirectFeatureForPath(path);
+    if (viewingFeature && (!f(viewingFeature) || (feature ? feature !== viewingFeature : !/^\/(?:[\w.]{1,30}\/)?(?:p|reels?|tv)\/[\w-]+/i.test(path)))) {
+      viewingFeature = null;
+    }
+    if (!feature) return false;
+    if (f(feature) && InstagramCleaner.isRedirectAllowed(readSession(InstagramCleaner.REDIRECT_ALLOW_KEY), feature, Date.now())) {
+      viewingFeature = feature;
+    }
+    return viewingFeature === feature;
+  }
+
+  /** 「今回だけ開く」で許可されたストーリーを表示している間だけ、ストーリーを隠すクラスを外す。 */
+  function syncStoriesAllClass() {
+    const allowed = isOpenAllowed() && viewingFeature === "storiesAll";
+    document.documentElement?.classList.toggle(InstagramCleaner.BODY_CLASS.storiesAll, f("storiesAll") && !allowed);
   }
 
   /**
@@ -657,8 +694,8 @@
    *   - スコープを `<article>` または `<header>` 配下に限定して誤マッチを抑制
    *   - `<span>` は直系子 ≤1 に限定して wrapper span を除外
    *   - テキスト長 ≤30 文字に限定
-   *   - (1) は文字列が変わっていない確認済みボタンの再判定を省き、(2) は処理済みを `:not()` で除外して
-   *     300ms 再走査コストを抑える
+   *   - (1) は文字列が変わっていない確認済みボタンの再判定を省いて 300ms 再走査コストを抑える。
+   *     (2) は要素の再利用に追従するため毎回判定する（header 内だけなので軽い）
    */
   function markCounterButtons() {
     try {
@@ -690,33 +727,23 @@
       // 例: "フォロワー7億人" / "フォロー中175人" / "1.2M followers" / "175 following" / "投稿8425件" / "8,425 posts"
       const headerEl = document.querySelector("header");
       if (headerEl) {
-        const prefixRe = /^(?:フォロワー|フォロー中|フォロー|投稿|followers?|following|posts?)[\s・]*[\d,.]/i;
-        const suffixRe = /^[\d,.\s]+(?:k|m|b|億|万|千)?\s*(?:件|人|followers?|following|posts?)$/i;
+        // 英語は数字と単語の間の区切りを必須にする（post.malone・365posts などのユーザー名を消さないため）。
+        const prefixRe = /^(?:(?:フォロワー|フォロー中|フォロー|投稿)[\s・]*[\d,.]|(?:followers?|following|posts?)[\s・]+\d)/i;
+        const suffixRe = /^[\d,.\s]+(?:k|m|b|億|万|千)?(?:\s*(?:件|人)|\s+(?:followers?|following|posts?))$/i;
         const isCounterText = (t) => prefixRe.test(t) || suffixRe.test(t);
 
+        // 要素は別の内容に再利用されるので、現在の文字で毎回付け外しする。
+        const syncCounterMark = (el, eligible) => {
+          const text = (el.textContent ?? "").trim();
+          el.classList.toggle(InstagramCleaner.VANITY_HIDE_CLASS, eligible && text.length <= 30 && isCounterText(text));
+        };
+
         // <a>: フォロワー / フォロー中ナビゲーションリンク（href 空）
-        headerEl
-          .querySelectorAll("a:not(." + InstagramCleaner.VANITY_HIDE_CLASS + ")")
-          .forEach((a) => {
-            const text = (a.textContent ?? "").trim();
-            if (!text || text.length > 30) return;
-            if (isCounterText(text)) {
-              a.classList.add(InstagramCleaner.VANITY_HIDE_CLASS);
-            }
-          });
+        headerEl.querySelectorAll("a").forEach((a) => syncCounterMark(a, true));
 
         // <span>: 投稿件数のような静的テキスト。
         // 直系子要素 ≤1 に限定して wrapper span を除外（textContent はネストしても拾えるため）。
-        headerEl
-          .querySelectorAll("span:not(." + InstagramCleaner.VANITY_HIDE_CLASS + ")")
-          .forEach((s) => {
-            if (s.children.length > 1) return;
-            const text = (s.textContent ?? "").trim();
-            if (!text || text.length > 30) return;
-            if (isCounterText(text)) {
-              s.classList.add(InstagramCleaner.VANITY_HIDE_CLASS);
-            }
-          });
+        headerEl.querySelectorAll("span").forEach((s) => syncCounterMark(s, s.children.length <= 1));
       }
     } catch {}
   }
@@ -751,6 +778,8 @@
       return;
     }
     if (!active) return;
+    // パスの移動に追従する。
+    syncStoriesAllClass();
     // P2-#18: タブが非表示のときはリダイレクトをスキップ。Battery Saver / Background Throttling で
     // setInterval 間隔が伸びる環境でもバックグラウンドの不要な location.assign を抑える。
     // visibility 復帰時は visibilitychange リスナーで即時再評価する。
@@ -769,7 +798,7 @@
     const feature = InstagramCleaner.redirectFeatureForPath(path);
     if (!feature || !f(feature)) return;
     // 「今回だけ開く」で許可された間は、その機能のリダイレクトを行わない（ループ防止）。
-    if (InstagramCleaner.isRedirectAllowed(readSession(InstagramCleaner.REDIRECT_ALLOW_KEY), feature, now)) return;
+    if (isOpenAllowed()) return;
     // 再発行は進行中の遷移を取り消すため、遅い回線でも着地できるように間隔を空ける。
     if (redirectIssuedAt !== null && now - redirectIssuedAt < InstagramCleaner.REDIRECT_RETRY_MS) return;
     redirectIssuedAt = now;
@@ -855,8 +884,12 @@
     // ホバー・フォーカス中は自動で閉じない。
     root.addEventListener("mouseenter", () => { if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; } });
     root.addEventListener("focusin", () => { if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; } });
-    root.addEventListener("mouseleave", restartNoticeTimer);
-    root.addEventListener("focusout", restartNoticeTimer);
+    // 片方が外れても、もう片方が残る間は閉じない。
+    root.addEventListener("mouseleave", () => { if (!root.matches(":focus-within")) restartNoticeTimer(); });
+    // focusout の時点では :focus-within が更新されていないため、移動先（relatedTarget）で判定する。
+    root.addEventListener("focusout", (event) => {
+      if (!root.contains(event.relatedTarget) && !root.matches(":hover")) restartNoticeTimer();
+    });
     root.append(status, open, close);
     // ホストの React が再描画で消さないよう body 直下に置く。
     document.body.append(root);
@@ -866,6 +899,12 @@
   }
 
   window.addEventListener("pagehide", removeRedirectNotice);
+  // ほかのサイトから「戻る」で復元されたページは、新しく開いたものとして期限を見直す。
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    viewingFeature = null;
+    checkUrlRedirect();
+  });
 
   // 非表示タブから復帰したら URL と dirty DOM を即時再評価する。
   document.addEventListener("visibilitychange", () => {
