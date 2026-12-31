@@ -50,7 +50,7 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   ・Proteção contra graves nas paredes: corta os graves que ecoam em paredes e pisos
   ・Equalizador de 10 bandas: ajusta cada banda de 32 Hz a 16 kHz em ±12 dB. Inclui pré-amplificador e 9 predefinições (ao ajustar manualmente, muda para «Personalizado»)
   ・Botão de silenciar: silencia e restaura com um clique, mantendo as configurações
-  Essas subfunções podem ser usadas sozinhas mesmo com o volume em 100%. Quando deixam de ser necessárias, o processamento de áudio é liberado imediatamente.
+  Essas subfunções podem ser usadas sozinhas mesmo com o volume em 100%.
 
 ・🎞️ Gama do vídeo (desativada por padrão)
   Aplica correção de gama aos vídeos da página. O controle deslizante aparece sobre o vídeo (no YouTube, na linha de chips do player; em outros sites, ao passar o ponteiro sobre o vídeo). O centro do controle deslizante (1,0) significa sem correção; movendo para a direita, as áreas escuras são clareadas e a imagem fica mais brilhante, e movendo para a esquerda, o contraste aumenta e a imagem escurece (de 0,3 a 3,0). Vale para todas as abas, inclusive vídeos incorporados.
@@ -65,7 +65,7 @@ O Vuora é uma extensão que reúne em um único pop-up 15 funções para tornar
   Clareia ou escurece as imagens com um controle deslizante (valor próprio) e as gira de 90 em 90 graus. Os controles aparecem no canto inferior esquerdo ao parar o ponteiro sobre uma imagem.
 
 ・🎮 Zoom da tela de jogo em vídeos (exceto YouTube) (desativada por padrão)
-  Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparece no canto superior direito o botão “Tela de jogo”. Envolva a área do jogo e somente esse trecho é ampliado até ocupar todo o player. Antes de confirmar, é possível ajustá-lo pelas alças dos cantos e das bordas ou arrastando dentro dele. A área fica guardada apenas na memória até a página ser recarregada e não é salva. O zoom da tela de jogo do próprio YouTube (salvo no dispositivo por canal) continua sendo uma configuração separada.
+  Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparece no canto superior direito o botão “Tela de jogo”. Envolva a área do jogo e somente esse trecho é ampliado até ocupar todo o player. A área fica guardada apenas na memória até a página ser recarregada e não é salva.
 
 ・⏩ Velocidade de reprodução e PiP de vídeos (desativada por padrão)
   Ao passar o ponteiro sobre um vídeo de um site que não seja o YouTube, aparecem no canto superior esquerdo os botões de velocidade de reprodução (de 0,25 a 4 vezes) e de picture-in-picture. Nada é salvo nem enviado para fora.
@@ -95,7 +95,7 @@ Em «Configurações», você pode sincronizar as configurações entre vários 
 ・As configurações normalmente ficam salvas no seu dispositivo. Somente se você ativar a sincronização opcional de configurações, as configurações correspondentes são compartilhadas pelo serviço de sincronização do navegador. A área de ampliação da tela do jogo e o idioma de exibição escolhido ficam apenas no dispositivo e não são sincronizados. A nota do Bloco de notas fica salva criptografada no seu dispositivo. Com a sincronização de configurações ativada, a nota criptografada e a sua chave também são compartilhadas pelo serviço de sincronização do navegador, de modo que quem tiver acesso à sua conta do navegador pode lê-la
 ・O conteúdo das páginas que você visita e o áudio das abas não são coletados nem enviados para fins de publicidade, análise ou telemetria. O Amplificador de volume apenas amplifica e reproduz o áudio; nada é gravado, salvo ou enviado
 ・As comunicações externas se limitam ao necessário para as seguintes funções que você usa ou ativa
-  - Salvamento de imagens do Instagram / TikTok / X e de vídeos do X: somente quando você clica no botão de salvar, o arquivo é obtido dos servidores de distribuição de cada serviço (cookies e referenciador não são enviados)
+  - Salvamento de imagens do Instagram / TikTok / X e de vídeos do X: somente quando você clica no botão de salvar, o arquivo é obtido dos servidores de distribuição de cada serviço (cookies e referenciador não são enviados). Na aba Mídia de um perfil, as demais fotos de um post só são carregadas do servidor de imagens do X se você ativar essa opção
   - Melhorias do YouTube: somente enquanto a exclusão de canais de outros países, a exibição completa e em grade das inscrições, a ocultação na página inicial de canais sem inscrição ou a exibição do horário da transmissão estiverem ativadas, são obtidos do YouTube as apresentações de canais, a lista de inscrições, as páginas de vídeo e similares, além das miniaturas
   - Envio ao Gemini Notebook: somente quando você ativa a subfunção e usa o painel de envio, a extensão se comunica com o Gemini Notebook pela conta do Google em que você está conectado, para verificar o destino e adicionar URLs de vídeos e similares
   - Total mensal do Assine e Economize da Amazon: somente enquanto estiver ativada, os preços são lidos da amazon.co.jp. Pedidos e entregas não são alterados, e o resultado fica apenas na página

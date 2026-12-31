@@ -35,7 +35,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   Affiche, dans l’écran de gestion d’Abonnez-vous et économisez (Subscribe & Save) d’amazon.co.jp, le montant total par mois de livraison (prix unitaire × quantité). Pour les produits dont le prix ne figure pas dans la liste, le prix actuel de l’abonnement est récupéré auprès d’Amazon et, s’il est introuvable, un total indicatif est calculé avec le prix unitaire de la livraison précédente. Le montant facturé peut varier et les coupons ne sont pas pris en compte. Si les montants de tous les produits ne sont pas réunis, aucun total partiel n’est affiché.
 
 ・🏆 Bouton Aller au classement Amazon
-  Affiche sous le titre du produit un lien « Classement des meilleures ventes » avec le rang et la catégorie la plus précise. Un clic mène au classement de cette sous-catégorie.
+  Affiche sous le titre du produit un lien « Classement des meilleures ventes » avec le rang et la catégorie la plus précise.
 
 ・📦 Badge vendeur / expéditeur Amazon
   Lit le vendeur et l’expéditeur sur la page produit et les affiche dans un badge sous le titre du produit. La vente par Amazon (vert), le vendeur tiers expédié par Amazon (ambre clair), l’offre d’un vendeur tiers (ambre) et la vente directe non confirmée (gris) se distinguent par le texte et la couleur, ce qui permet de vérifier le vendeur avant l’achat.
@@ -50,7 +50,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   ・Anti-vibrations des murs : coupe les basses qui résonnent dans les murs et les sols
   ・Égaliseur 10 bandes : réglage de chaque bande de 32 Hz à 16 kHz en ±12 dB. Préampli et 9 préréglages inclus
   ・Bouton de coupure du son : coupe et rétablit le son en un clic en conservant les réglages
-  Ces sous-fonctions peuvent aussi être utilisées seules avec un volume de 100 %. Le traitement audio est libéré dès qu’il n’est plus nécessaire.
+  Ces sous-fonctions peuvent aussi être utilisées seules avec un volume de 100 %.
 
 ・🎞️ Gamma vidéo
   Applique une correction gamma aux vidéos de la page. Le curseur apparaît sur la vidéo (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Le centre du curseur (1,0) correspond à l’absence de correction ; vers la droite, les zones sombres sont relevées et l’image s’éclaircit, vers la gauche, le contraste augmente et l’image s’assombrit (de 0,3 à 3,0). Commun à tous les onglets, vidéos intégrées comprises.
@@ -65,10 +65,10 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   Éclaircit ou assombrit les images avec un curseur (valeur distincte) et les fait pivoter par pas de 90 degrés. Les commandes apparaissent en bas à gauche lorsque le pointeur s’arrête sur une image.
 
 ・🎮 Zoom sur l’écran de jeu des vidéos (hors YouTube)
-  Lorsque vous survolez une vidéo d’un site autre que YouTube, un bouton « Écran de jeu » apparaît en haut à droite. Entourez la zone de jeu pour n’agrandir que cette partie jusqu’à remplir tout le lecteur. La zone n’est conservée qu’en mémoire jusqu’au rechargement de la page et n’est pas enregistrée.
+  Lorsque vous survolez une vidéo d’un site autre que YouTube, un bouton « Écran de jeu » apparaît en haut à droite. Entourez la zone de jeu pour n’agrandir que cette partie jusqu’à remplir tout le lecteur. La zone n’est pas enregistrée.
 
 ・⏩ Vitesse de lecture et PiP des vidéos
-  Lorsque vous survolez une vidéo d’un site autre que YouTube, des boutons de vitesse de lecture (de 0,25 à 4 fois) et d’image dans l’image apparaissent en haut à gauche. Rien n’est enregistré ni envoyé à l’extérieur.
+  Lorsque vous survolez une vidéo d’un site autre que YouTube, des boutons de vitesse de lecture (de 0,25 à 4 fois) et d’image dans l’image apparaissent en haut à gauche.
 
 ・🔍 Loupe
   Une loupe circulaire qui suit le curseur de la souris. Elle agrandit une image figée de l’affichage actuel, ce qui permet aussi d’examiner les détails d’une vidéo en pause. Le grossissement peut être de 1,5 / 2,5 / 4 fois et le diamètre de la lentille de 150 à 1000 px. Un clic gauche sur l’écran la désactive.
@@ -83,9 +83,9 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
 
 1. Cliquez sur l’icône de la barre d’outils pour ouvrir la fenêtre contextuelle
 2. Choisissez l’écran souhaité dans la barre d’icônes sur le bord gauche
-3. Réglez chaque fonction avec ses interrupteurs, curseurs et champs de sélection (les modifications sont enregistrées automatiquement et appliquées immédiatement)
+3. Réglez chaque fonction avec ses interrupteurs, curseurs et champs de sélection (enregistrement automatique)
 
-Le volume, les réglages vidéo et la Loupe se trouvent dans « Réglages » ; les fonctions Amazon et Google Photos ont chacune leur catégorie. La fenêtre contextuelle se rouvre sur le dernier écran utilisé.
+Le volume, les réglages vidéo et la Loupe se trouvent dans « Réglages » ; les fonctions Amazon et Google Photos ont chacune leur catégorie.
 
 ■ Enregistrer et charger les réglages
 Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs PC grâce à la synchronisation du navigateur, et les exporter ou les importer sous forme de fichier JSON. Sont enregistrés les réglages de toutes les fonctions, l’égaliseur, les chaînes bloquées, les mots bloqués, l’historique des couleurs et l’écran affiché ; ils peuvent être transférés vers un autre PC ou entre Chrome et Firefox. L’activation de la synchronisation, le compte de destination de Gemini Notebook, les informations d’authentification, le cache et la position des éléments dans la page restent propres à chaque appareil. L’affichage est disponible en 9 langues ; il s’adapte à la langue du navigateur et vous pouvez aussi la choisir à côté du titre de la fenêtre contextuelle. Thèmes clair et sombre.
@@ -95,7 +95,7 @@ Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs
 ・Les réglages sont normalement enregistrés sur votre appareil. Ce n’est que si vous activez la synchronisation facultative des réglages que les réglages concernés sont partagés via le service de synchronisation du navigateur. La zone d’agrandissement de l’écran de jeu et la langue d’affichage choisie ne sont enregistrées que sur l’appareil et ne sont pas synchronisées. La note du Bloc-notes est enregistrée chiffrée sur votre appareil. Lorsque la synchronisation des réglages est activée, la note chiffrée et sa clé sont aussi partagées via le service de synchronisation du navigateur ; toute personne ayant accès à votre compte de navigateur peut donc la lire
 ・Le contenu des pages consultées et l’audio des onglets ne sont ni collectés ni envoyés à des fins publicitaires, d’analyse ou de télémétrie. L’Amplificateur de volume se contente d’amplifier et de lire le son ; il n’enregistre, ne conserve ni n’envoie rien
 ・Les communications externes se limitent à ce qui est nécessaire aux fonctions suivantes que vous utilisez ou activez
-  - Enregistrement d’images Instagram / TikTok / X et de vidéos X : ce n’est que lorsque vous cliquez sur le bouton d’enregistrement que le fichier est récupéré sur les serveurs de distribution de chaque service (aucun cookie ni référent n’est envoyé)
+  - Enregistrement d’images Instagram / TikTok / X et de vidéos X : ce n’est que lorsque vous cliquez sur le bouton d’enregistrement que le fichier est récupéré sur les serveurs de distribution de chaque service (aucun cookie ni référent n’est envoyé). Dans l’onglet Médias d’un profil, les autres photos d’un post ne sont chargées depuis le serveur d’images de X que si vous activez cette option
   - Améliorations YouTube : ce n’est que lorsque l’exclusion des chaînes d’autres pays, l’affichage complet et en grille des abonnements, le masquage sur l’accueil des chaînes non suivies ou l’affichage de l’heure de diffusion sont activés que sont récupérés, sur YouTube, les présentations de chaînes, la liste des abonnements, les pages de lecture et autres, ainsi que les miniatures
   - Envoi vers Gemini Notebook : ce n’est que lorsque vous activez la sous-fonction et utilisez le panneau d’envoi que l’extension communique avec Gemini Notebook via le compte Google connecté, pour vérifier la destination et ajouter des URL de vidéos et autres contenus
   - Total mensuel Abonnez-vous et économisez d’Amazon : ce n’est que lorsqu’elle est activée que les prix sont lus sur amazon.co.jp. Les commandes et les livraisons ne sont pas modifiées, et le résultat n’est conservé que dans la page

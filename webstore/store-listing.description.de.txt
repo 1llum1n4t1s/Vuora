@@ -50,7 +50,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   ・Nachbarschutz: Schneidet Bässe ab, die in Wänden und Böden nachhallen
   ・10-Band-Equalizer: Stellt jedes Band von 32 Hz bis 16 kHz in ±12 dB ein. Mit Vorverstärker und 9 Voreinstellungen (bei manueller Anpassung wechselt er auf „Benutzerdefiniert“)
   ・Stummschalt-Button: Ton mit einem Klick aus- und wieder einschalten, ohne die Einstellungen zu verlieren
-  Diese Unterfunktionen lassen sich auch bei 100 % Lautstärke allein nutzen. Wird die Audioverarbeitung nicht mehr gebraucht, wird sie sofort freigegeben.
+  Diese Unterfunktionen lassen sich auch bei 100 % Lautstärke allein nutzen.
 
 ・🎞️ Videogamma
   Wendet eine Gammakorrektur auf die Videos der Seite an. Der Schieberegler erscheint auf dem Video (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Die Mitte des Schiebereglers (1,0) bedeutet keine Korrektur; nach rechts werden dunkle Bereiche angehoben und das Bild heller, nach links steigt der Kontrast und das Bild wird dunkler (0,3 bis 3,0). Die Einstellung gilt gemeinsam für alle Tabs, einschließlich eingebetteter Videos.
@@ -65,7 +65,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   Hellt Bilder per Schieberegler auf oder dunkelt sie ab (eigener Wert) und dreht sie in 90-Grad-Schritten. Die Bedienung erscheint unten links, wenn der Mauszeiger auf einem Bild ruht.
 
 ・🎮 Spielbild-Zoom für Videos (außer YouTube)
-  Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Mit den Griffen an Ecken und Kanten sowie durch Ziehen im Inneren lässt sich der Bereich vor dem Bestätigen anpassen. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert. Der Spielbild-Zoom für YouTube selbst (pro Kanal auf dem Gerät gespeichert) bleibt wie bisher eine eigene Einstellung.
+  Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert.
 
 ・⏩ Videogeschwindigkeit & PiP
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheinen oben links Schaltflächen für die Wiedergabegeschwindigkeit (0,25- bis 4-fach) und für Bild-in-Bild. Es wird nichts gespeichert und nichts nach außen gesendet.
@@ -95,7 +95,7 @@ Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisieru
 ・Einstellungen werden normalerweise auf Ihrem Gerät gespeichert. Nur wenn Sie die optionale Einstellungssynchronisierung aktivieren, werden die betreffenden Einstellungen über den Synchronisierungsdienst des Browsers geteilt. Der Bereich des Spielbild-Zooms und die gewählte Anzeigesprache werden nur auf dem Gerät gespeichert und nicht synchronisiert. Die Notiz des Notizblocks wird verschlüsselt auf Ihrem Gerät gespeichert. Bei aktivierter Einstellungssynchronisierung werden die verschlüsselte Notiz und ihr Schlüssel ebenfalls über den Synchronisierungsdienst des Browsers geteilt; wer Zugriff auf Ihr Browserkonto hat, kann sie daher lesen
 ・Der Inhalt der angesehenen Seiten und der Ton der Tabs werden nicht für Werbe-, Analyse- oder Telemetriezwecke erfasst oder gesendet. Der Lautstärkeverstärker verstärkt und gibt den Ton lediglich wieder; es wird nichts aufgenommen, gespeichert oder gesendet
 ・Externe Verbindungen beschränken sich auf das, was die folgenden von Ihnen bedienten oder aktivierten Funktionen benötigen
-  - Bildspeicherung bei Instagram / TikTok / X und Videospeicherung bei X: Nur wenn Sie auf die Speichern-Schaltfläche klicken, wird die Datei von den Servern des jeweiligen Dienstes abgerufen (es werden weder Cookies noch Referrer gesendet)
+  - Bildspeicherung bei Instagram / TikTok / X und Videospeicherung bei X: Nur wenn Sie auf die Speichern-Schaltfläche klicken, wird die Datei von den Servern des jeweiligen Dienstes abgerufen (es werden weder Cookies noch Referrer gesendet). Im Medien-Tab eines Profils werden weitere Bilder eines Posts nur dann vom Bildserver von X geladen, wenn Sie deren Anzeige aktivieren
   - YouTube-Erweiterungen: Nur solange das Ausschließen von Kanälen aus anderen Ländern, die vollständige Anzeige und Rasterdarstellung der Abos, das Ausblenden nicht abonnierter Kanäle auf der Startseite oder die Anzeige der Sendezeit aktiviert ist, werden auf YouTube Kanalvorstellungen, die Abo-Liste, Wiedergabeseiten und Ähnliches sowie Vorschaubilder abgerufen
   - Senden an Gemini Notebook: Nur wenn Sie die Unterfunktion aktivieren und das Sendefenster verwenden, kommuniziert die Erweiterung mit dem angemeldeten Google-Konto mit Gemini Notebook, um das Ziel zu prüfen und URLs von Videos und Ähnlichem hinzuzufügen
   - Amazon Sparabo – Monatssumme: Nur solange sie aktiviert ist, werden Preise von amazon.co.jp gelesen. Bestellungen und Lieferungen werden nicht geändert, und das Ergebnis bleibt nur auf der Seite erhalten

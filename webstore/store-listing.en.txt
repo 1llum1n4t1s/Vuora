@@ -110,7 +110,7 @@ Under Settings you can sync settings across PCs through your browser's sync serv
 · The Notepad memo is stored encrypted on your device. With settings sync on, the encrypted memo and its key are also shared through your browser's sync service, so anyone who can access your browser account can read it.
 · Page content and tab audio are not collected or sent for advertising, analytics or telemetry. Volume Booster only amplifies and plays back audio; nothing is recorded, saved or sent.
 · Network access is limited to what the features you use or enable need:
-  - Instagram / TikTok / X image saving and X video saving: files are fetched from each service's delivery servers only when you click the save button (no cookies or referrer are sent)
+  - Instagram / TikTok / X image saving and X video saving: files are fetched from each service's delivery servers only when you click the save button (no cookies or referrer are sent). On X profile Media tabs, the added photos of multi-photo posts are loaded from X's image server only if you turn that option on
   - YouTube Enhancements: only while hiding channels from other countries, showing all subscriptions, the subscriptions grid, hiding unsubscribed channels on Home or broadcast time is on, related YouTube pages (channel about pages, the subscriptions list, watch pages) and thumbnail images are fetched
   - Send to Gemini Notebook: only when the sub-feature is on and you use the send panel, the extension talks to Gemini Notebook with your signed-in Google account to check the destination and add URLs such as videos
   - Amazon Subscribe & Save total per delivery: only while it's on, prices are read from amazon.co.jp. Orders and deliveries are never changed, and results stay within the page

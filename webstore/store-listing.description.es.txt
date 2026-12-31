@@ -35,7 +35,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Muestra en la pantalla de gestión de Suscríbete y ahorra (Subscribe & Save) de amazon.co.jp el importe total por mes de entrega (precio unitario × cantidad). Para los productos sin precio en la lista, obtiene de Amazon el precio actual de la suscripción y, si no puede obtenerlo, calcula un total de referencia con el precio unitario de la entrega anterior. El importe facturado puede variar y no se tienen en cuenta los cupones. Si no se dispone del importe de todos los productos, no se muestra un total parcial.
 
 ・🏆 Botón para ir al ranking de Amazon
-  El enlace al «ranking de más vendidos» está en un lugar distinto en cada página de producto. Esta función muestra bajo el nombre del producto un enlace «Ranking de más vendidos» con el puesto y la categoría más específica. Al pulsarlo, lleva al ranking de esa subcategoría.
+  Esta función muestra bajo el nombre del producto un enlace «Ranking de más vendidos» con el puesto y la categoría más específica.
 
 ・📦 Insignia de vendedor / remitente de Amazon
   Lee el vendedor y el remitente de la página de producto y los muestra como una insignia bajo el nombre del producto. Distingue con texto y color la venta directa de Amazon (verde), el vendedor de marketplace con envío de Amazon (ámbar claro), la oferta de marketplace (ámbar) y la venta directa sin confirmar (gris), lo que facilita comprobar quién vende antes de comprar.
@@ -44,13 +44,13 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Añade a Google Fotos un botón para ordenar las fotos. Busca fotos y videos parecidos y los muestra por grupos para que elija cuáles conservar. Al principio solo se seleccionan las copias casi idénticas; no se seleccionan favoritos ni elementos en álbumes. También puede eliminar fotos y videos por fecha de captura. En ambos casos, los elementos pasan a la papelera de Google Fotos tras su confirmación y puede deshacerlo justo después.
 
 ・🔊 Amplificador de volumen
-  Ajusta el volumen de la pestaña entre 0 y 300 %. Se aplica a la pestaña en la que se abre la ventana emergente y, en las pestañas que ya están amplificadas, se vuelve a aplicar automáticamente al cambiar de pestaña. Funciona en cualquier tipo de sitio.
+  Ajusta el volumen de la pestaña entre 0 y 300 %. Se aplica a la pestaña en la que se abre la ventana emergente y, en las pestañas que ya están amplificadas, se vuelve a aplicar automáticamente al cambiar de pestaña.
   ・Protección automática contra distorsión: reduce los picos repentinos de sonido fuerte y atenúa la saturación al amplificar
   ・Modo nocturno: suaviza las voces fuertes y las explosiones para acortar la diferencia con los sonidos bajos
   ・Protección contra golpes de graves: recorta los graves que retumban en paredes y suelos
   ・Ecualizador de 10 bandas: ajusta cada banda de 32 Hz a 16 kHz en ±12 dB. Incluye preamplificador y 9 preajustes (al ajustar manualmente cambia a «Personalizado»)
   ・Botón de silencio: silencia y restaura con un clic sin perder los ajustes
-  Estas subfunciones se pueden usar solas incluso con el volumen al 100 %. Cuando ya no hacen falta, el procesamiento de audio se libera de inmediato.
+  Estas subfunciones se pueden usar solas incluso con el volumen al 100 %.
 
 ・🎞️ Gamma de video
   Aplica corrección gamma a los videos de la página. El control deslizante aparece sobre el video (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video). El centro del control deslizante (1,0) significa sin corrección; al moverlo a la derecha se aclaran las zonas oscuras y la imagen se ve más luminosa, y al moverlo a la izquierda aumenta el contraste y la imagen se oscurece (de 0,3 a 3,0). Común a todas las pestañas y a los videos incrustados.
@@ -59,7 +59,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Elimina las barras negras que aparecen arriba y abajo o a los lados del video en monitores ultrapanorámicos y similares, mediante zoom (ampliación manteniendo la relación de aspecto) o estiramiento, para llenar la pantalla. Al elegir la relación de aspecto o la resolución de su monitor, la forma de cada video se detecta automáticamente.
 
 ・🔄 Girar video
-  Con botones sobre el video, gira el video en reproducción de 90 grados en 90 grados, a la izquierda o a la derecha (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video). Al recargar la página o desactivar la función, vuelve a su estado original.
+  Con botones sobre el video, gira el video en reproducción de 90 grados en 90 grados, a la izquierda o a la derecha (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video).
 
 ・🖼️ Gamma y giro de imágenes
   Aclara u oscurece las imágenes con un control deslizante (valor propio) y las gira de 90 en 90 grados. Los controles aparecen abajo a la izquierda al detener el puntero sobre una imagen.
@@ -95,7 +95,7 @@ En «Ajustes» puede sincronizar la configuración entre varios equipos mediante
 ・Los ajustes se guardan normalmente en su dispositivo. Solo si activa la sincronización opcional de ajustes, los ajustes correspondientes se comparten a través del servicio de sincronización del navegador. El área de ampliación de la pantalla de juego y el idioma de la interfaz elegido se guardan únicamente en el dispositivo y no se sincronizan. La nota del Bloc de notas se almacena cifrada en su dispositivo. Con la sincronización de ajustes activada, la nota cifrada y su clave también se comparten mediante el servicio de sincronización del navegador, por lo que quien pueda acceder a su cuenta del navegador puede leerla
 ・No se recopila ni se envía el contenido de las páginas que visita ni el audio de las pestañas con fines publicitarios, analíticos o de telemetría. El Amplificador de volumen solo amplifica y reproduce el audio; no graba, guarda ni envía nada
 ・Las comunicaciones externas se limitan a las necesarias para las siguientes funciones que usted utilice o active
-  - Guardado de imágenes de Instagram / TikTok / X y de vídeos de X: solo cuando pulsa el botón de guardado, se obtiene el archivo de los servidores de distribución de cada servicio (no se envían cookies ni referer)
+  - Guardado de imágenes de Instagram / TikTok / X y de vídeos de X: solo cuando pulsa el botón de guardado, se obtiene el archivo de los servidores de distribución de cada servicio (no se envían cookies ni referer). En la pestaña Multimedia de un perfil, las demás fotos de un post se cargan del servidor de imágenes de X solo si activa esa opción
   - Mejoras de YouTube: solo mientras están activadas la exclusión de canales de otros países, la visualización completa y en cuadrícula de las suscripciones, la ocultación en la página de inicio de canales sin suscripción y la hora de emisión, se obtienen de YouTube la información de los canales, la lista de suscripciones, las páginas de reproducción y otras, además de las miniaturas
   - Envío a Gemini Notebook: solo cuando activa la subfunción y usa el panel de envío, se comunica con Gemini Notebook mediante la cuenta de Google con la que ha iniciado sesión, para comprobar el destino y añadir URL de videos y otros contenidos
   - Total mensual de Suscríbete y ahorra de Amazon: solo mientras está activada, lee los precios de amazon.co.jp. No modifica pedidos ni entregas, y el resultado se conserva únicamente dentro de la página
