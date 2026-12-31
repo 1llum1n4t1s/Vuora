@@ -8,6 +8,7 @@
 - 公開 workflow は `queue: max` で直列化し、Dashboard や他の手動公開と並行しない。
 - `.amo-metadata.json` は登録済み GUID の version 提出用。未登録 GUID は Developer Hub で初回登録する。`.cws-id` は公開ストア ID でありコミット対象。
 - `webstore/` は掲載情報と画像の生成元。popup 撮影用の生成物は Git 管理しない。`zip.ps1` / `zip.sh` が提出用 ZIP / XPI を生成する。
+- CWS の説明文 `webstore/store-listing.description.*.txt` は 1 ファイル 16,000 文字が上限。上限に近い言語があるため、加筆したら全言語の文字数を確かめる。
 
 ## CWS のアップロードと申請の分離
 
