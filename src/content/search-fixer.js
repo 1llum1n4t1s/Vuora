@@ -180,8 +180,9 @@
   const STYLE_ID_DEMOTE = "__cpa-sfx-demote-style";
 
   // demote マーキング用 CSS クラス（match 済みは class 付かず、未 match のみ付く）
-  const CLASS_PROCESSED = "cpa-sfx-processed";
   const CLASS_DEMOTED = "cpa-sfx-demoted";
+  // 判定済みの印。YouTube はカードを使い回すので、検索語・題名・説明が同じ間だけ判定を省く。
+  let demoteSignatures = new WeakMap();
 
   // ---------- Helpers ----------
   const isResultsPage = () => location.pathname.startsWith("/results");
@@ -205,6 +206,11 @@
   // ---------- 状態購読 ----------
   // 通知で更新したキーだけ初回取得から保護し、残りの初期設定は取り込む。
   const updatedSettings = new Set();
+  // 初回取得が済むまでの active / features は既定値で、利用者が OFF にしたとは言えない。
+  let settingsRead = false;
+  // bfcache 復帰後の読み直しが済むまで true。取得を始める入口はこれを見て何もしない。
+  let restorePending = false;
+  let restoreGeneration = 0;
   // 選んだ表示言語の読み込みを待ってから初期設定を適用し、最初の描画から同じ言語で表示する。
   const readInitialSettings = () => chrome.storage.local.get([
     StorageKeys.SEARCH_FIXER_ENABLED,
@@ -212,10 +218,8 @@
     StorageKeys.SEARCH_FIXER_GRID_ITEMS,
     StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS,
   ]);
-  const settingsSignature = () => JSON.stringify([active, features, gridItems, [...blockedChannelKeys].sort()]);
-  /** 取得値のうち、通知で更新されていないキーを反映する。復帰時は、変化が無ければ画面を作り直さない。 */
-  const applyReadSettings = (stored, restoring) => {
-    const before = restoring ? settingsSignature() : null;
+  /** 取得値のうち、通知で更新されていないキーを反映する。 */
+  const applyReadSettings = (stored) => {
     if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_ENABLED)) {
       active = stored[StorageKeys.SEARCH_FIXER_ENABLED] === true;
     }
@@ -228,12 +232,12 @@
     if (!updatedSettings.has(StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS)) {
       blockedChannelKeys = new Set(SearchFixer.normalizeBlockedChannels(stored[StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS]).map((channel) => channel.key));
     }
-    if (before === settingsSignature()) return;
+    settingsRead = true;
     onSettingsChanged();
   };
   // 言語の読み込みがある環境だけ待つ（無ければ従来どおり即座に取得する）。
   (globalThis.Localizer?.ready ? globalThis.Localizer.ready.catch(() => {}).then(readInitialSettings) : readInitialSettings())
-    .then((stored) => applyReadSettings(stored, false))
+    .then(applyReadSettings)
     .catch(() => {});
 
   // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
@@ -243,10 +247,32 @@
       cleanupAllSearchFixerStateForOrphan();
       return;
     }
+    // 凍結中の登録・解除は分からないので、読込時の document はもう使わない（保存済みの一覧は使う）。
+    subsDocumentStale = true;
+    subsSpaNavigated = true;
+    // 凍結前の取得は結果を捨て、保存済みの設定を読み直すまで新しく始めない。
+    restorePending = true;
+    const generation = ++restoreGeneration;
+    invalidateSubsRender();
+    abortSubsListFetch();
+    abortSubsLive();
+    abortForeignCountryFetch();
+    abortSubsThumbnailFetches();
     updatedSettings.clear();
-    readInitialSettings()
-      .then((stored) => applyReadSettings(stored, true))
-      .catch(() => {});
+    settingsRead = false;
+    const resume = (apply) => {
+      if (generation !== restoreGeneration) return;
+      restorePending = false;
+      // 中止したサムネ取得のカードを監視し直せるようにする。
+      document.querySelectorAll(`ytd-channel-renderer[${SUBS_CARD_MARKER_ATTR}]`)
+        .forEach((card) => card.removeAttribute(SUBS_CARD_MARKER_ATTR));
+      apply();
+    };
+    // 読み直せなくても止まったままにせず、凍結前の設定で始め直す。
+    readInitialSettings().then(
+      (stored) => resume(() => applyReadSettings(stored)),
+      () => resume(onSettingsChanged),
+    ).catch(() => {});
   });
 
   chrome.runtime.onMessage.addListener((request, sender) => {
@@ -311,8 +337,15 @@
   // ytd-video-renderer の processed マーカーを剥がし、新クエリでの demote 判定を有効化する (#5)。
   document.addEventListener("yt-navigate-start", onNavigationStart);
   document.addEventListener("yt-page-data-updated", onLiveChatPageDataUpdated);
+  // 使い回されたカードは中身だけ差し替わり、監視（childList）が拾わないことがある。
+  document.addEventListener("yt-page-data-updated", onResultsPageDataUpdated);
 
-  /** SPA ナビゲーション開始時の cleanup。CLASS_PROCESSED を剥がし新クエリでの再判定を許可する。 */
+  function onResultsPageDataUpdated() {
+    if (orphanCleanupRan) return;
+    scheduleScan();
+  }
+
+  /** SPA ナビゲーション開始時の cleanup。判定済みの印を捨て、新クエリでの再判定を許可する。 */
   function onNavigationStart() {
     if (orphanCleanupRan) return;
     stopSubsSortLabelRepair();
@@ -341,9 +374,7 @@
 
   /** キーワード判定済みの印を外し、次の走査で判定し直させる。 */
   function clearProcessedMarks() {
-    document
-      .querySelectorAll(`.${CLASS_PROCESSED}`)
-      .forEach((el) => el.classList.remove(CLASS_PROCESSED));
+    demoteSignatures = new WeakMap();
   }
 
   function onLiveChatPageDataUpdated() {
@@ -359,6 +390,7 @@
   function onSettingsChanged() {
     if (orphanCleanupRan) return;
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
+    forgetSubsListWhenOff();
     applySubscriptionsRelevant();
     // /shorts/<id> リダイレクトは youtube-shorts.js が担当するためここでは扱わない（責務分離）
 
@@ -381,9 +413,11 @@
     applyHomeGridStyle();
     applySearchGridStyle();
     applyDemoteStyleInjection();
+    if (!f("hideForeignChannels")) abortForeignCountryFetch(); // フィードでは下の適用経路が走らない
 
     if (isVideoFilterPage()) {
-      attachResultsObserver();
+      if (needsResultsObserver()) attachResultsObserver();
+      else detachResultsObserver();
       // 既存 DOM への即時適用（observer は新規追加しか拾わない）
       // removeDistractions は内部で isResultsPage() でゲートされており検索ページのみ動作。
       // purgeFeedDistractions は内部で isFeedPage() でゲートされフィードページのみ動作。
@@ -408,7 +442,39 @@
     applySubsFeatures();         // 登録チャンネル拡張: 3 機能の dispatch
   }
 
+  /**
+   * 左メニュー全件表示が OFF の間の登録・解除は分からないので、手元の一覧を捨てて次の ON で取り直させる。
+   * 一覧キャッシュは sessionStorage（タブごと）なので、ON の別タブが保存したものは消えない。
+   */
+  function forgetSubsListWhenOff() {
+    const known = (key) => settingsRead || updatedSettings.has(key);
+    const off = (known(StorageKeys.SEARCH_FIXER_ENABLED) && !active)
+      || (known(StorageKeys.SEARCH_FIXER_FEATURES) && !features.subsLeftnavInjectAll);
+    if (!off) return;
+    subsListStale = true;
+    subsDocumentStale = true;
+    subsSpaNavigated = true;
+    try {
+      if (sessionStorage.getItem(SUBS_CACHE_LIST_KEY) !== null) sessionStorage.removeItem(SUBS_CACHE_LIST_KEY);
+    } catch {}
+  }
+
   // ---------- MutationObserver ライフサイクル ----------
+  // 監視の通知で走る走査（scheduleScan）が働く機能。走査の処理を増やしたらここにも足す。
+  const RESULTS_SCAN_FEATURES = [
+    "shelf", "cardList", "channel", "reel", "course", "secondary", "shortsBtn", "live", "membersOnly", "verified",
+    "artist", "watched", "chapter", "playlist", "mix", "channelBlocklist", "hideForeignChannels", "highlightThumb",
+    "demoteUnmatched", "searchGrid",
+  ];
+  const FEED_SCAN_FEATURES = [
+    "removeFeedSections", "shortsBtn", "live", "playlist", "mix", "watched", "membersOnly", "hideForeignChannels",
+    "channelBlocklist", "hideSubscriptionsRelevant", "homeGrid",
+  ];
+  function needsResultsObserver() {
+    if (isResultsPage()) return RESULTS_SCAN_FEATURES.some(f);
+    return FEED_SCAN_FEATURES.some(f) || gridItems === 4 || gridItems === 5 || gridItems === 6;
+  }
+
   function attachResultsObserver() {
     if (observerAttached) return;
     resultsObserver = new MutationObserver((mutations) => {
@@ -870,28 +936,22 @@
       tagSelectors.push("#primary .ytd-two-column-search-results-renderer ytd-reel-shelf-renderer");
       tagSelectors.push("grid-shelf-view-model");
     }
-    if (f("course")) {
-      tagSelectors.push(".yt-lockup-view-model--wrapper");
-    }
     if (f("secondary")) {
       tagSelectors.push("ytd-secondary-search-container-renderer");
     }
     if (tagSelectors.length > 0) {
-      try {
-        // `:is(a, b, c)` は modern Chrome (140+) で広くサポート。複合カンマセレクタとほぼ等価。
-        document.querySelectorAll(`:is(${tagSelectors.join(",")})`).forEach((el) => {
-          if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
-        });
-      } catch {
-        // :is() 失敗時は個別セレクタにフォールバック
-        for (const sel of tagSelectors) {
-          try {
-            document.querySelectorAll(sel).forEach((el) => {
-              if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
-            });
-          } catch {}
-        }
-      }
+      document.querySelectorAll(`:is(${tagSelectors.join(",")})`).forEach((el) => {
+        if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
+      });
+    }
+    // コースは通常の再生リストと同じ構造なので、サムネイルのバッジの文字だけで見分ける。
+    if (f("course")) {
+      document.querySelectorAll("#primary yt-lockup-view-model").forEach((item) => {
+        if (!item.isConnected || SearchFixer.isInHiddenPage(item)) return;
+        const isCourse = Array.from(item.querySelectorAll("badge-shape, .ytBadgeShapeText"))
+          .some((badge) => COURSE_BADGE_RE.test(badgeLabel(badge.textContent)));
+        if (isCourse) item.remove();
+      });
     }
 
     // ===== Pass 2: ytd-video-renderer 属性判定系を 1 ループで処理 =====
@@ -913,11 +973,15 @@
               renderer.remove();
               return;
             }
+            if (checkLive && renderer.querySelector("#badges .ytBadgeShapeLive")) {
+              renderer.remove();
+              return;
+            }
             if (checkLive || checkMembersOnly) {
-              // 新旧のバッジクラスを併記する。文言はフィード側と共用（検索結果のメンバー限定の実表記は未確認）
+              // 新旧のバッジクラスを併記する。文言はフィード側と共用
               const badges = renderer.querySelectorAll("#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p");
               for (const badge of badges) {
-                const text = badge.textContent.trim();
+                const text = badgeLabel(badge.textContent);
                 if ((checkLive && FEED_LIVE_BADGE_TEXTS.has(text))
                   || (checkMembersOnly && FEED_MEMBERS_ONLY_BADGE_TEXTS.has(text))) {
                   renderer.remove();
@@ -925,14 +989,14 @@
                 }
               }
             }
-            if (checkVerified && renderer.querySelector('badge-shape[aria-label="Verified"], badge-shape[aria-label="確認済み"]')) {
-              renderer.remove();
-              return;
-            }
-            // 日本語表示は空白が nbsp のことがあるので部分一致にする
-            if (checkArtist && renderer.querySelector('badge-shape[aria-label="Official Artist Channel"], badge-shape[aria-label*="公式アーティスト"]')) {
-              renderer.remove();
-              return;
+            if (checkVerified || checkArtist) {
+              const labels = Array.from(renderer.querySelectorAll("badge-shape[aria-label]"))
+                .map((badge) => badgeLabel(badge.getAttribute("aria-label")));
+              if ((checkVerified && labels.some((label) => VERIFIED_BADGE_LABELS.has(label)))
+                || (checkArtist && labels.some((label) => ARTIST_BADGE_LABELS.has(label) || label.includes("公式アーティスト")))) {
+                renderer.remove();
+                return;
+              }
             }
             if (checkWatched && renderer.querySelector("ytd-thumbnail-overlay-resume-playback-renderer")) {
               renderer.remove();
@@ -1132,6 +1196,8 @@
         if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) continue;
         const info = resolveChannelInfo(renderer);
         if (info) decisions.push({ renderer, info, remove: blockedChannelKeys.has(info.key) });
+        // 使い回されたカードでチャンネルが分からなければ、前のチャンネルのボタンを残さない。
+        else renderer.querySelectorAll(`.${BLOCK_BTN_CLASS}, .${BLOCK_NOTE_CLASS}`).forEach((el) => el.remove());
       }
       for (const decision of decisions) {
         if (!decision.renderer.isConnected) continue;
@@ -1163,6 +1229,8 @@
   const foreignFetchQueue = new Map();
   /** @type {Set<string>} fetch 実行中のチャンネルキー（重複発射防止） */
   const foreignFetchInFlight = new Set();
+  /** @type {Map<string, {count: number, at: number}>} 取得に失敗したチャンネル（このページの間だけ覚える） */
+  const foreignFetchFailures = new Map();
   /** @type {AbortController|null} 進行中の about 取得をまとめて中断するためのコントローラ */
   let foreignFetchAbort = null;
   /** このページセッションで消費した about 取得の本数（FOREIGN_FETCH_SESSION_MAX の予算管理） */
@@ -1244,6 +1312,8 @@
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || Date.now() - (data.ts || 0) > SearchFixer.FOREIGN_CACHE_TTL_MS) return null;
+      // 別の自国で出した判定は使わない（言語設定が変わると foreign が自国を指し得る）。
+      if (data.region !== getForeignHomeInfo().region) return null;
       if (data.origin !== "home" && data.origin !== "foreign" && data.origin !== "unknown") return null;
       foreignOriginCache.set(key, data.origin);
       return data.origin;
@@ -1257,7 +1327,7 @@
     try {
       sessionStorage.setItem(
         SearchFixer.FOREIGN_CACHE_PREFIX + key,
-        JSON.stringify({ origin, ts: Date.now() })
+        JSON.stringify({ origin, region: getForeignHomeInfo().region, ts: Date.now() })
       );
     } catch {
       // QuotaExceeded はメモリキャッシュだけで動作継続（次セッションで再取得）
@@ -1274,7 +1344,7 @@
   function classifyCardOrigin(key, text, href) {
     const home = getForeignHomeInfo();
     if (!home.region) return "unknown"; // 自国が特定できない環境では機能を no-op にする
-    const byText = SearchFixer.detectTextOrigin(text, home.lang);
+    const byText = SearchFixer.detectTextOrigin(text, home.lang, home.region);
     if (byText !== "unknown") return byText;
     if (!key) return "unknown";
     const cached = readForeignCache(key);
@@ -1290,7 +1360,12 @@
    * 1 件 1〜3 MB の about ページを無制限に取りにいく経路があったため上限を設ける。
    */
   function enqueueForeignCountryFetch(key, href) {
+    if (restorePending) return;
     if (foreignFetchInFlight.has(key) || foreignFetchQueue.has(key)) return;
+    // 失敗直後の再投入で 1 チャンネルがセッション上限を使い切らないようにする。
+    const failure = foreignFetchFailures.get(key);
+    if (failure && (failure.count >= SearchFixer.FOREIGN_FETCH_FAILURE_MAX
+      || Date.now() - failure.at < SearchFixer.FOREIGN_FETCH_RETRY_MS)) return;
     if (foreignFetchBudgetUsed >= SearchFixer.FOREIGN_FETCH_SESSION_MAX) {
       if (!foreignBudgetExhaustedLogged) {
         foreignBudgetExhaustedLogged = true;
@@ -1382,11 +1457,17 @@
     } catch {
       // ネットワークエラー / timeout / opaqueredirect は **未確定**のまま（次の機会に再取得）
     } finally {
+      // 中止の前に届いていた応答も使わない。
+      if (requestAbort.signal.aborted) origin = null;
       foreignFetchInFlight.delete(key);
-      if (origin) writeForeignCache(key, origin);
+      if (origin) {
+        writeForeignCache(key, origin);
+        foreignFetchFailures.delete(key);
+      }
       // master OFF / 対象外ページへの遷移など、共有 controller による明示中断だけ返却する。
       // timeout / 非 OK / 通信失敗まで返すと同じ key が再投入され続け、セッション上限を迂回する。
       else if (requestAbort.signal.aborted) foreignFetchBudgetUsed--;
+      else foreignFetchFailures.set(key, { count: (foreignFetchFailures.get(key)?.count ?? 0) + 1, at: Date.now() });
       pumpForeignCountryFetch();
       // 判定が確定したカードを取り除くため、次フレームでまとめて再スキャンする
       if (origin === "foreign") scheduleForeignRescan();
@@ -1407,7 +1488,10 @@
 
   /** 検索結果ページ (ytd-video-renderer / ytd-channel-renderer) への適用。 */
   function applyForeignChannelFilter() {
-    if (!f("hideForeignChannels")) return;
+    if (!f("hideForeignChannels")) {
+      abortForeignCountryFetch();
+      return;
+    }
     try {
       const renderers = document.querySelectorAll(
         "#primary ytd-item-section-renderer ytd-video-renderer, " +
@@ -1419,7 +1503,11 @@
         const href = link?.getAttribute("href") ?? null;
         const key = SearchFixer.extractChannelKeyFromHref(href);
         const title = renderer.querySelector("#video-title")?.textContent ?? "";
-        const channelName = link?.textContent ?? "";
+        // 先頭のリンクはサムネイルで文字が無いことがあるので、名前欄を優先する。
+        const channelName = [
+          ...renderer.querySelectorAll("ytd-channel-name"),
+          ...renderer.querySelectorAll('a[href^="/@"], a[href^="/channel/"]'),
+        ].map(extractCleanText).find(Boolean) ?? "";
         if (classifyCardOrigin(key, `${title} ${channelName}`, href) === "foreign") {
           renderer.remove();
         }
@@ -1489,12 +1577,21 @@
     "プレミア", "プレミア公開",
     "ステーション", "STATION",
   ]);
-  // メンバーシップ限定動画のサムネバッジ。日英ロケール両対応。
-  // 推測実装: 動かなかったら DOM ログから実表記に追従する。
+  // 以下は実際の YouTube の応答で確認した表記だけを載せる（比較は badgeLabel で空白をそろえる）。
+  const badgeLabel = (text) => (text ?? "").replace(/\u00a0/g, " ").replace(/’/g, "'").trim();
   const FEED_MEMBERS_ONLY_BADGE_TEXTS = new Set([
-    "メンバー限定",
-    "Members only",
+    "メンバー限定", "Members only", "Nur für Kanalmitglieder", "Réservé aux membres",
+    "Solo para miembros", "Só para membros", "회원 전용", "会员专享", "頻道會員專屬",
   ]);
+  const VERIFIED_BADGE_LABELS = new Set([
+    "Verified", "確認済み", "Bestätigt", "Verificada", "Validé", "인증됨", "Verificado", "已验证", "已驗證",
+  ]);
+  const ARTIST_BADGE_LABELS = new Set([
+    "Official Artist Channel", "公式アーティスト チャンネル", "Offizieller Künstlerkanal", "Canal oficial de artista",
+    "Chaîne d'artiste officielle", "공식 아티스트 채널", "Canal oficial do artista", "音乐人官方频道", "藝人官方頻道",
+  ]);
+  // コースのサムネイルバッジ（レッスン数）。通常の再生リストは「54 本の動画」のように別の語になる。
+  const COURSE_BADGE_RE = /^(?:\d[\d.,]*\s*(?:回のレッスン|lessons?|Lektion(?:en)?|lección|lecciones|leçons?|lição|lições|节课|堂課)|강의\s*\d[\d,]*개)$/i;
 
   /**
    * yt-lockup-view-model 内のチャンネル名リンクからブロックリスト照合用キーを取り出す（実機確認済み）。
@@ -1539,27 +1636,14 @@
       // :has() で「中に ytd-chips-shelf-with-video-shelf-renderer を持つ section」に絞り、
       // さらに textContent で「その他のトピック」または "Topics for you" を含むものだけ削除する
       // 二重ガード（将来的に別の用途で ytd-rich-section-renderer が増えたとき誤削除を防ぐ）。
-      try {
-        const sections = document.querySelectorAll(
-          "ytd-rich-section-renderer:has(ytd-chips-shelf-with-video-shelf-renderer)"
-        );
-        for (const section of sections) {
-          if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
-          const text = section.textContent ?? "";
-          if (text.includes("その他のトピック") || text.includes("Topics for you")) {
-            section.remove();
-          }
-        }
-      } catch {
-        // :has() 未対応環境向けフォールバック（minimum_chrome_version 140 では発生しないはずだが防御的）
-        const sections = document.querySelectorAll("ytd-rich-section-renderer");
-        for (const section of sections) {
-          if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
-          if (!section.querySelector("ytd-chips-shelf-with-video-shelf-renderer")) continue;
-          const text = section.textContent ?? "";
-          if (text.includes("その他のトピック") || text.includes("Topics for you")) {
-            section.remove();
-          }
+      const topicSections = document.querySelectorAll(
+        "ytd-rich-section-renderer:has(ytd-chips-shelf-with-video-shelf-renderer)"
+      );
+      for (const section of topicSections) {
+        if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
+        const text = section.textContent ?? "";
+        if (text.includes("その他のトピック") || text.includes("Topics for you")) {
+          section.remove();
         }
       }
 
@@ -1591,7 +1675,8 @@
     const checkLive = f("live");
     const checkPlaylist = f("playlist");
     const checkMix = f("mix");
-    const checkWatched = f("watched");
+    // 履歴ページは視聴済みの動画を見返す場所なので、視聴済みの除去だけ働かせない。
+    const checkWatched = f("watched") && location.pathname !== "/feed/history";
     const checkMembersOnly = f("membersOnly");
     // ブロックリストが空なら per-lockup 照合を丸ごとスキップ（機能 ON 直後・未登録時の無駄走査防止）。
     const checkChannelBlocklist = f("channelBlocklist") && blockedChannelKeys.size > 0;
@@ -1628,7 +1713,7 @@
       // 5. バッジテキスト系（ミックス → プレイリスト → ライブ → メンバー限定の順で判定）
       else if (checkMix || checkPlaylist || checkLive || checkMembersOnly) {
         const badges = Array.from(lockup.querySelectorAll(".ytBadgeShapeHost"));
-        const badgeTexts = badges.map((b) => (b.textContent ?? "").trim());
+        const badgeTexts = badges.map((b) => badgeLabel(b.textContent));
         // ミックス判定（特異性が最も高いので最優先）
         if (
           checkMix &&
@@ -1649,7 +1734,8 @@
         // サムネ右下バッジが "ライブ" / "ステーション" 等にマッチ → 動画自体がライブ配信
         // (`.ytSpecAvatarShapeLiveBadge` のチャンネルアバター赤枠は判定しない。
         //  チャンネル状態とは無関係に「動画自体がライブかどうか」だけで判定する方針)
-        else if (checkLive && badgeTexts.some((t) => FEED_LIVE_BADGE_TEXTS.has(t))) {
+        else if (checkLive && (badgeTexts.some((t) => FEED_LIVE_BADGE_TEXTS.has(t))
+          || !!lockup.querySelector(".ytBadgeShapeThumbnailLive"))) {
           shouldRemove = true;
         }
         // メンバー限定判定: チャンネルメンバーシップ加入者のみ視聴可能な動画
@@ -1735,13 +1821,16 @@
       }
       .${CLASS_DEMOTED} .metadata-snippet-container,
       .${CLASS_DEMOTED} #description-text { display: none !important; }
-      .${CLASS_DEMOTED}:hover {
+      .${CLASS_DEMOTED}:hover,
+      .${CLASS_DEMOTED}:focus-within {
         opacity: 1;
         filter: grayscale(0%);
         background-color: rgba(192, 96, 90, 0.04);
       }
       .${CLASS_DEMOTED}:hover .metadata-snippet-container,
-      .${CLASS_DEMOTED}:hover #description-text { display: block !important; }
+      .${CLASS_DEMOTED}:hover #description-text,
+      .${CLASS_DEMOTED}:focus-within .metadata-snippet-container,
+      .${CLASS_DEMOTED}:focus-within #description-text { display: block !important; }
     `;
     (document.head || document.documentElement).appendChild(style);
   }
@@ -1758,25 +1847,35 @@
 
     const params = new URLSearchParams(location.search);
     const query = (params.get("search_query") ?? "").trim();
-    if (!query) return;
 
+    // 1 文字の除外は ASCII 英数字だけ（漢字などは 1 文字でも意味がある）。
     const keywords = query
       .toLowerCase()
       .split(/\s+/)
-      .filter((w) => w.length > 1 && !STOP_WORDS.has(w));
-    if (keywords.length === 0) return;
+      .map((w) => w.replace(/^["“”＂]+|["“”＂]+$/g, ""))
+      .filter((w) => w !== "" && !/^[a-z0-9]$/.test(w) && !STOP_WORDS.has(w));
+    if (keywords.length === 0) {
+      // 前の検索語で付いたグレーを残さない。
+      document.querySelectorAll(`.${CLASS_DEMOTED}`).forEach((el) => el.classList.remove(CLASS_DEMOTED));
+      clearProcessedMarks();
+      return;
+    }
 
-    const videos = document.querySelectorAll(
-      `ytd-video-renderer:not(.${CLASS_PROCESSED})`
-    );
-    videos.forEach((video) => {
-      video.classList.add(CLASS_PROCESSED);
+    document.querySelectorAll("ytd-video-renderer").forEach((video) => {
       const container = video.querySelector("#dismissible");
-      const titleEl = video.querySelector("#video-title");
-      if (!container || !titleEl) return;
-      const titleText = (titleEl.textContent ?? "").toLowerCase();
+      if (!container) return;
+      const titleText = (video.querySelector("#video-title")?.textContent ?? "").toLowerCase();
+      // 題名が入る前のカードは判定せず、次の走査へ回す。
+      if (!titleText.trim()) {
+        container.classList.remove(CLASS_DEMOTED);
+        demoteSignatures.delete(video);
+        return;
+      }
       const desc = video.querySelector(".metadata-snippet-text");
       const descText = desc ? (desc.textContent ?? "").toLowerCase() : "";
+      const signature = JSON.stringify([keywords, titleText, descText]);
+      if (demoteSignatures.get(video) === signature) return;
+      demoteSignatures.set(video, signature);
       const hasMatch = keywords.some((kw) => titleText.includes(kw) || descText.includes(kw));
       container.classList.toggle(CLASS_DEMOTED, !hasMatch);
     });
@@ -2069,7 +2168,7 @@
         -webkit-box-orient: vertical !important;
         overflow: hidden !important;
       }
-      ytd-search #contents.yt-grid-active ytd-video-renderer .${CLASS_DEMOTED} {
+      ytd-search #contents.yt-grid-active ytd-video-renderer .${CLASS_DEMOTED}:not(:hover):not(:focus-within) {
         opacity: 0.15;
       }
     `;
@@ -2123,6 +2222,15 @@
   /** @type {Promise<Array<{handle:string,name:string,href:string,avatarUrl:string}>>|null} */
   let subsListFetchInFlight = null;
   let subsListFetchAbort = null;
+  /** 登録ボタンが押され、一覧の取り直しが要る。 */
+  let subsListStale = false;
+  /** 登録の確定前に古い一覧を保存しないため、遷移完了か guide の変化まで GET を出さない。 */
+  let subsListWaiting = false;
+  /** 表示中の /feed/channels の内容が、登録ボタンを押す前のもの。 */
+  let subsDocumentStale = false;
+  /** 取り直すまでと取り直しに失敗したときに使う、直前の一覧（sessionStorage の形）。 */
+  let subsKeptList = null;
+  const SUBSCRIBE_CONTROLS = "ytd-subscribe-button-renderer, yt-subscribe-button-view-model";
   /** sort-wipe 経路でカードの SUBS_CARD_MARKER_ATTR を一括 clear して再 observe するときに、
    * 直前の fetch がまだ in-flight なハンドルが再 trigger されて重複 fetch + 重複 cache write
    * を起こすバグを防ぐ。fetch 開始時に add、finally で delete。*/
@@ -2259,6 +2367,7 @@
       if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
       // 機能 ON かつ注入要素が居ない場合のみ再注入
       if (!f("subsLeftnavInjectAll") && !f("subsAllShortcut")) return;
+      subsListWaiting = false;
       scheduleLeftnavReinject();
     });
     leftnavInjectObserver.observe(items, { childList: true });
@@ -2348,7 +2457,10 @@
         && (a?.getAttribute("href") || "").startsWith("/feed/subscriptions")) {
         return collapsible;
       }
-      if (named) return e.closest("ytd-guide-section-renderer");
+      // 日英以外の旧 guide は見出しの文字で判別できないので、遷移先でも見分ける。
+      if (named || (a?.getAttribute("href") || "").startsWith("/feed/channels")) {
+        return e.closest("ytd-guide-section-renderer");
+      }
     }
     return null;
   }
@@ -2410,6 +2522,40 @@
     document.addEventListener("visibilitychange", onSubsGuideVisibility);
     // 遷移前に出した要求・描画待ちの結果を捨てる（遷移後は yt-navigate-finish が再要求する）。
     document.addEventListener("yt-navigate-start", invalidateSubsRender);
+    document.addEventListener("click", onSubsSubscribeClick, true);
+    document.addEventListener("yt-navigate-finish", onSubsNavigateFinish);
+    document.addEventListener("yt-page-data-updated", onSubsPageDataUpdated);
+  }
+
+  function onSubsSubscribeClick(event) {
+    if (orphanCleanupRan || !event.target?.closest?.(SUBSCRIBE_CONTROLS)) return;
+    if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
+    try {
+      const data = JSON.parse(sessionStorage.getItem(SUBS_CACHE_LIST_KEY));
+      if (data && Array.isArray(data.list)) subsKeptList = data;
+      sessionStorage.removeItem(SUBS_CACHE_LIST_KEY);
+    } catch {}
+    subsListStale = true;
+    subsListWaiting = true;
+    subsDocumentStale = true;
+    // 読込時の ytInitialData は、DOM が更新されたあとも解除前のままなので以後使わない。
+    subsSpaNavigated = true;
+    abortSubsListFetch();
+    subsListFetchBackoffMs = 0;
+  }
+
+  function onSubsNavigateFinish() {
+    subsListWaiting = false;
+  }
+
+  function onSubsPageDataUpdated() {
+    subsDocumentStale = false;
+  }
+
+  /** 取り直し中だけ使う直前の一覧。別アカウントのものは使わない。 */
+  function keptSubsList() {
+    if (!subsListStale || !subsKeptList || subsKeptList.accountId !== getCurrentYouTubeAccountId()) return null;
+    return subsKeptList.list;
   }
 
   function removeSubsGuideListeners() {
@@ -2418,6 +2564,11 @@
     window.removeEventListener("message", onSubsGuideMessage);
     document.removeEventListener("visibilitychange", onSubsGuideVisibility);
     document.removeEventListener("yt-navigate-start", invalidateSubsRender);
+    document.removeEventListener("click", onSubsSubscribeClick, true);
+    document.removeEventListener("yt-navigate-finish", onSubsNavigateFinish);
+    document.removeEventListener("yt-page-data-updated", onSubsPageDataUpdated);
+    // 取り直しが済むまでの「古い」印は OFF→ON をまたいで残し、GET の成功だけが消す。
+    subsListWaiting = false;
   }
 
   function onSubsGuideVisibility() {
@@ -2437,7 +2588,7 @@
   }
 
   function requestSubsGuide() {
-    if (!f("subsLeftnavInjectAll") || document.hidden) return;
+    if (restorePending || !f("subsLeftnavInjectAll") || document.hidden) return;
     invalidateSubsRender();
     const id = crypto.randomUUID();
     subsGuidePendingId = id;
@@ -2559,14 +2710,17 @@
     return age < (stale ? SearchFixer.SUBS_LIVE_STALE_MS : SearchFixer.SUBS_LIVE_TTL_MS) ? c : null;
   }
 
-  /** 進行中の配信中取得を中止し、結果・待ち時間を破棄する。 */
-  function resetSubsLive() {
+  /** 進行中の配信中取得だけを中止する。取得の間隔を守るため、前回の結果と待ち時間は残す。 */
+  function abortSubsLive() {
     try { subsLiveAbort?.abort(); } catch {}
     subsLiveAbort = null;
     subsLiveInFlight = null;
+  }
+
+  /** 進行中の配信中取得を中止し、結果を破棄する。OFF→ON でも 3 分に 1 回までを守るため、待ち時間は残す。 */
+  function resetSubsLive() {
+    abortSubsLive();
     subsLiveCache = null;
-    subsLiveLastGetAt = 0;
-    subsLiveFailures = 0;
   }
 
   /** 次の GET を出せるまでの待ち時間。成功後は TTL、失敗が続くと TTL から倍々で、上限は STALE。 */
@@ -2581,6 +2735,7 @@
    * （document から読む経路は GET ではないので対象外）。出せないときは STALE 以内の前回結果を返す。
    */
   function scanSubsLiveChannels() {
+    if (restorePending) return Promise.resolve(null);
     const fresh = readSubsLiveCache(false);
     if (fresh) return Promise.resolve(fresh);
     if (subsLiveInFlight) return subsLiveInFlight;
@@ -2649,6 +2804,9 @@
     const html = await res.text();
     // parse 前の上限（Content-Length が無い・偽りのときの保険。読み込み後の文字数で判定する）。
     if (typeof html !== "string" || html.length > SUBS_LIVE_MAX_BODY_CHARS) return null;
+    // 別タブでアカウントを切り替えた後の応答は使わない。
+    const accountId = getCurrentYouTubeAccountId();
+    if (accountId && SearchFixer.extractYouTubeAccountKey(html) !== accountId) return null;
     const raw = extractVarAssignmentJson(html, "ytInitialData");
     return raw ? JSON.parse(raw) : null;
   }
@@ -2806,16 +2964,19 @@
   async function fetchSubsList(guideSort) {
     const fromCache = readSubsListCache(guideSort);
     if (fromCache) return fromCache;
-    if (location.pathname === "/feed/channels") {
+    if (restorePending) return null;
+    if (location.pathname === "/feed/channels" && !subsDocumentStale && !subsListStale) {
       // document 内の ytInitialData は読込時のまま。FEchannels と確定でき、かつ読込後に SPA 遷移が無いときだけ
       // 使い、それ以外は最新の DOM を解析する。どちらも空なら下の fetch へ進む。
       const list = parseSubsListFromDocument(document, true);
       // lazy hydrate 前の DOM はアバターが空のことがあるため、欠けた一覧は 24h キャッシュに残さない。
       if (list.length > 0) {
         if (list.every((c) => c.avatarUrl)) writeSubsListCache(list, guideSort);
+        subsKeptList = { list, accountId: getCurrentYouTubeAccountId() };
         return list;
       }
     }
+    if (subsListWaiting) return keptSubsList();
     if (subsListFetchInFlight) return subsListFetchInFlight;
     // どのアカウントのページか分からなければ、応答を照合もキャッシュもできないので取得しない。
     const accountId = getCurrentYouTubeAccountId();
@@ -2824,53 +2985,69 @@
     // /feed/channels が 401/302 を返し続ける状況で 80ms 毎の永続リトライを防ぐ
     // (/rere B1-S2-4)。Cookie/プロキシ改善後の自然回復を妨げないよう上限 60s。
     if (subsListFetchBackoffMs > 0 && Date.now() - subsListFetchLastFailedAt < subsListFetchBackoffMs) {
-      return null;
+      return keptSubsList();
     }
-    subsListFetchInFlight = (async () => {
+    const run = (async () => {
+      // 途中の OFF（中止）は失敗に数えないので、自分の signal を手元に持つ。
+      const abort = new AbortController();
+      subsListFetchAbort = abort;
       try {
         // same-origin 認証 fetch: 登録チャンネル一覧はログインセッション必須なので credentials は
         // "same-origin" 固定 (omit にすると未ログイン扱いで取得不能)。referrerPolicy / ALLOWED_HOSTS は
         // same-origin では無意味なので付けない。redirect:"manual" でプロキシ環境の cross-origin 302 を
         // opaqueredirect (res.ok===false) 扱いにし YouTube Cookie 漏洩を塞ぐ (keepalive.js と同型、
         // external CDN 向けの fetch 4 原則とは別パターン — references/patterns.md「外部 fetch allowlist 設計」参照)。
-        subsListFetchAbort ??= new AbortController();
         const res = await fetch("/feed/channels", {
           credentials: "same-origin",
           redirect: "manual",
+          // 登録・解除の直後は、ブラウザーの HTTP キャッシュにある一覧が古い。
+          cache: "no-store",
           signal: AbortSignal.any([
-            subsListFetchAbort.signal,
+            abort.signal,
             AbortSignal.timeout(SearchFixer.SUBS_FETCH_TIMEOUT_MS),
           ]),
         });
+        if (abort.signal.aborted) return keptSubsList();
         if (!res.ok) {
           subsListFetchLastFailedAt = Date.now();
           subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
-          return null;
+          return keptSubsList();
         }
         const html = await res.text();
+        if (abort.signal.aborted) return keptSubsList();
         // 別タブでアカウントを切り替えると、応答は表示中のページと別のアカウントの一覧になる。
         if (SearchFixer.extractYouTubeAccountKey(html) !== accountId) {
           subsListFetchLastFailedAt = Date.now();
           subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
-          return null;
+          return keptSubsList();
         }
         const doc = new DOMParser().parseFromString(html, "text/html");
         const list = parseSubsListFromDocument(doc);
         if (list.length > 0) {
           writeSubsListCache(list, guideSort);
           subsListFetchBackoffMs = 0; // 成功で backoff リセット
+          subsListStale = false;
+        } else if (keptSubsList()) {
+          subsListFetchLastFailedAt = Date.now();
+          subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
+          return keptSubsList();
         }
         return list;
       } catch {
+        if (abort.signal.aborted) return keptSubsList();
         subsListFetchLastFailedAt = Date.now();
         subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
-        return null;
+        return keptSubsList();
       } finally {
-        subsListFetchInFlight = null;
-        subsListFetchAbort = null;
+        // 中止した取得が後から終わっても、次の取得の状態は消さない。
+        if (subsListFetchAbort === abort) {
+          subsListFetchInFlight = null;
+          subsListFetchAbort = null;
+        }
       }
     })();
-    return subsListFetchInFlight;
+    subsListFetchInFlight = run;
+    return run;
   }
 
   /**
@@ -2924,8 +3101,12 @@
         cr.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url ||
         cr.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl ||
         "";
-      const handle = extractHandleFromHref(url);
-      if (!handle || seen.has(handle)) return;
+      // ハンドルの無いチャンネル（/channel/UC…）は channelId で数える。
+      const handle = extractHandleFromHref(url) ?? "";
+      const rawId = cr.channelId || cr.navigationEndpoint?.browseEndpoint?.browseId;
+      const channelId = typeof rawId === "string" && SUBS_CHANNEL_ID_RE.test(rawId) ? rawId : "";
+      const key = handle || channelId;
+      if (!key || seen.has(key)) return;
       const name =
         cr.title?.simpleText ||
         (Array.isArray(cr.title?.runs)
@@ -2944,10 +3125,10 @@
         null
       );
       const avatarUrl = best?.url || thumbs[0]?.url || "";
-      const rawId = cr.channelId || cr.navigationEndpoint?.browseEndpoint?.browseId;
-      const channelId = typeof rawId === "string" && SUBS_CHANNEL_ID_RE.test(rawId) ? rawId : "";
-      seen.add(handle);
-      channels.push({ handle, name, href: url, avatarUrl, channelId, shelf });
+      seen.add(key);
+      // /user/・/c/ の URL はリンク先の許可形に無いので、ハンドルが無ければ channelId の URL にする。
+      const href = handle ? url : `/channel/${channelId}`;
+      channels.push({ handle, name, href, avatarUrl, channelId, shelf });
     }
 
     // 直接パス: contents.twoColumnBrowseResultsRenderer.tabs[].tabRenderer.content
@@ -3064,17 +3245,19 @@
       if (SearchFixer.isInHiddenPage(ch)) return;
       const mainLink = ch.querySelector("#main-link");
       const href = mainLink?.getAttribute("href") || "";
-      const handle = extractHandleFromHref(href);
-      if (!handle || seen.has(handle)) return;
+      const handle = extractHandleFromHref(href) ?? "";
+      const channelId = (href.match(/\/channel\/(UC[\w-]{22})(?:[/?#]|$)/) || [])[1] || "";
+      const key = handle || channelId;
+      if (!key || seen.has(key)) return;
       const name = extractCleanText(mainLink);
       if (!name) return;
-      seen.add(handle);
+      seen.add(key);
       channels.push({
         handle,
         name,
         href,
         avatarUrl: ch.querySelector("#avatar img")?.getAttribute("src") || "",
-        channelId: (href.match(/\/channel\/(UC[\w-]{22})(?:[/?#]|$)/) || [])[1] || "",
+        channelId,
         shelf: Math.max(0, shelves.indexOf(ch.closest("ytd-shelf-renderer"))),
       });
     });
@@ -3396,7 +3579,7 @@
         if (shelves.length !== 1 || !shelves[0].length) { blockGroup(); return; }
         pending.urls = shelves[0].map((entry) => {
           const url = entry.channelRenderer?.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url;
-          return typeof url === "string" && /^\/@[^/?#]+$/.test(url) ? url : null;
+          return typeof url === "string" && /^\/(?:@[^/?#]+|channel\/UC[\w-]{10,64}|user\/[^/?#]+|c\/[^/?#]+)$/.test(url) ? url : null;
         });
         if (pending.urls.some((url) => !url)) { blockGroup(); return; }
         tryRepair();
@@ -3543,7 +3726,7 @@
       if (card?.isConnected && card.hasAttribute("data-cpa-subs-styled")) cards.add(card);
     }
     if (cards.size === 0) return false;
-    const q = (subsGridState.search?.value || "").trim().toLowerCase();
+    const q = normalizeSubsSearch((subsGridState.search?.value || "").trim());
     const shelves = new Set();
     for (const card of cards) {
       // href の変更時は古いサムネも外し、名前・検索結果と別チャンネルを混在させない。
@@ -3576,17 +3759,12 @@
         // よって毎スキャンで `document.getElementById(SUBS_TOOLBAR_ID)` で在/不在を確認する。
         const toolbarMissing = !document.getElementById(SUBS_TOOLBAR_ID);
         if (toolbarMissing) {
-          // 既存 state の toolbar 参照は detach 済みなので破棄して fresh recreation
-          if (subsGridState) {
-            subsGridState.toolbar = null;
-            subsGridState.search = null;
-          }
           ensureSubsGridToolbar();
           // toolbar 消滅 = ネイティブ sort 等で #contents が再構築された signal。
           // ネイティブが既存カードの DOM ノードを **物理移動だけ** で並び替えるケースもあり、
           // その場合カードに付与済みの SUBS_CARD_MARKER_ATTR が残る → 新しい IntersectionObserver
           // (subsGridState 再生成で作られる) に再 attach されず、サムネが永遠に inject されない罠。
-          // → MARKER をクリアして全カードを fresh に observe させる。fetchAndInjectThumbnail は
+          // → MARKER をクリアして全カードを observe し直す。fetchAndInjectThumbnail は
           //   既に injected 済み (`.__cpa-sfx-subs-thumb` 子要素の存在チェック) なら早期 return する
           //   ので重複処理は発生しない。
           document
@@ -3653,15 +3831,25 @@
     // union クエリは「我々が付与した marker のいずれかを持つカード」のみに限定。
     // [hidden] は我々が必ず set/remove するときに上記 marker のいずれかも持っているため
     // hidden 単体で query する必要は無く、native hidden を巻き込むリスクを排除できる。
+    restoreSubsGridDom();
+    subsGridState = null;
+  }
+
+  /**
+   * このグリッドが付けたカード・棚の印と見た目を元に戻す。
+   * residue は前の版の content script が残したもの（自分で隠した印の無い版があるので、印のあるカードは表示する）。
+   */
+  function restoreSubsGridDom(residue = false) {
     document
       .querySelectorAll(
         `ytd-channel-renderer[${SUBS_CARD_MARKER_ATTR}],` +
-          ` ytd-channel-renderer[data-cpa-subs-styled]`
+          ` ytd-channel-renderer[data-cpa-subs-styled],` +
+          ` ytd-channel-renderer[${SUBS_HIDDEN_ATTR}]`
       )
       .forEach((card) => {
         card.removeAttribute(SUBS_CARD_MARKER_ATTR);
-        card.removeAttribute("hidden");
-        card.style.order = "";
+        if (residue) card.removeAttribute("hidden");
+        showSubsGridCard(card);
         clearGridCardInlineStyle(card);
       });
     document
@@ -3670,7 +3858,6 @@
         s.removeAttribute("hidden");
         s.removeAttribute("data-cpa-shelf-empty");
       });
-    subsGridState = null;
   }
 
   function ensureSubsGridToolbar() {
@@ -3686,8 +3873,13 @@
       }
       return;
     }
+    // 並べ替えで棚ごと置き換わって外れたツールバーは、入力値と listener を保ったまま置き直す。
+    if (subsGridState?.toolbar) {
+      placeSubsGridToolbar();
+      return;
+    }
     // 古い IntersectionObserver を disconnect してから state を上書きする (重要)。
-    // section-list 物理置換で toolbar が detach された経路では `subsGridState.toolbar = null` 後に
+    // toolbar の無い state が残った経路で
     // 本関数が呼ばれて `subsGridState = { ..., observer: null }` で state を完全上書きするが、
     // 古い observer の参照を破棄するだけでは observer 自体は生きていて observe 中のカードを
     // 監視し続ける。callback が mutable な subsGridState を読むため重複 inject や、grid 機能
@@ -3898,8 +4090,18 @@
     if (subsGridState === null) return;
     if (e.target.closest("a")) return;
     const main = e.currentTarget.querySelector("#main-link");
-    if (main) main.click();
+    if (!main) return;
+    const { ctrlKey, metaKey, shiftKey } = e;
+    // click() は修飾キーを渡せないので、新しいタブ・ウィンドウの指定はイベントで引き継ぐ。
+    if (ctrlKey || metaKey || shiftKey) {
+      main.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey }));
+    } else {
+      main.click();
+    }
   }
+
+  /** #avatar を移す前の親と次の兄弟。OFF で同じ位置へ戻す。 */
+  const avatarHomes = new WeakMap();
 
   function applyGridCardInlineStyle(card) {
     // ===== データ更新フェーズ (毎スキャンで実行) =====
@@ -3959,6 +4161,7 @@
     const info = card.querySelector("#info-section");
     const avatar = card.querySelector("#avatar");
     if (info && avatar && avatar.parentElement !== info) {
+      avatarHomes.set(avatar, { parent: avatar.parentElement, next: avatar.nextElementSibling });
       info.insertBefore(avatar, info.firstElementChild);
     }
     // ①-b #video-count (登録者数テキスト) は YouTube ネイティブ DOM では `#metadata` という
@@ -4074,11 +4277,15 @@
         props.forEach((p) => el.style.removeProperty(p));
       }
     });
-    // #avatar を元の #avatar-section に戻す（move の reverse）
+    // #avatar を移す前の位置へ戻す（控えが無いのは、前の版の content script が移したカード）。
     const avatar = card.querySelector("#avatar");
     const avatarSection = card.querySelector("#avatar-section");
-    if (avatar && avatarSection && avatar.parentElement !== avatarSection) {
-      avatarSection.appendChild(avatar);
+    const home = avatar && avatarHomes.get(avatar);
+    if (home?.parent && card.contains(home.parent)) {
+      home.parent.insertBefore(avatar, home.next?.parentElement === home.parent ? home.next : null);
+    } else if (avatar && avatarSection) {
+      const target = avatarSection.querySelector("a") ?? avatarSection;
+      if (avatar.parentElement !== target) target.appendChild(avatar);
     }
     // #video-count を元の #metadata wrapper に戻す（move の reverse）
     const vc = card.querySelector("#video-count");
@@ -4115,13 +4322,13 @@
   async function fetchAndInjectThumbnail(card) {
     if (!f("subsChannelsGrid")) return;
     const mainLink = card.querySelector("#main-link");
-    const handle = extractHandleFromHref(mainLink?.getAttribute("href") || "");
-    if (!handle) return;
-    const cached = readSubsThumbCache(handle);
-    let thumbUrl, channelId;
+    const key = SearchFixer.extractChannelKeyFromHref(mainLink?.getAttribute("href") || "");
+    if (!key) return;
+    const path = key.startsWith("@") ? `/${key}` : `/channel/${key}`;
+    const cached = readSubsThumbCache(key);
+    let thumbUrl;
     if (cached) {
       thumbUrl = cached.thumbUrl;
-      channelId = cached.channelId;
     } else {
       // 同じ handle に対する重複 fetch を抑止（sort-wipe 経路で marker 一括 clear → 再 observe
       // で同じカードが in-flight 中に再 trigger されると、`readSubsThumbCache` は cache miss
@@ -4165,7 +4372,7 @@
         // /videos の通常動画候補が代わりに表示される (UX 影響ほぼなし)。
         // same-origin 認証 fetch (credentials:"same-origin" 固定、omit 不可)。/feed/channels と同型で、
         // external CDN 向け fetch 4 原則とは別パターン (references/patterns.md「外部 fetch allowlist 設計」参照)。
-        const videosHtml = await fetch(`/${handle}/videos`, { credentials: "same-origin", redirect: "manual", signal })
+        const videosHtml = await fetch(`${path}/videos`, { credentials: "same-origin", redirect: "manual", signal })
           .then((r) => (r.ok ? r.text() : null))
           .catch(() => null);
         if (signal.aborted) return;
@@ -4175,16 +4382,12 @@
           videosHtml.includes('"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"');
         let streamsHtml = null;
         if (!liveDetectedInVideos) {
-          streamsHtml = await fetch(`/${handle}/streams`, { credentials: "same-origin", redirect: "manual", signal })
+          streamsHtml = await fetch(`${path}/streams`, { credentials: "same-origin", redirect: "manual", signal })
             .then((r) => (r.ok ? r.text() : null))
             .catch(() => null);
           if (signal.aborted) return;
         }
         if (!videosHtml && !streamsHtml) return;
-
-        // channelId は /videos 優先、無ければ /streams から
-        const channelIdSource = videosHtml || streamsHtml;
-        channelId = channelIdSource.match(/"externalId":"(UC[\w-]{20,30})"/)?.[1] || null;
 
         // バッジ抽出正規表現 (v7)
         //   - LIVE: badgeStyle が SOMETHING_LIVE の 400 文字以内に animationActivationTargetId
@@ -4192,7 +4395,7 @@
         //     (multilang: 日本語「配信予定」+ 英語「Upcoming」「Scheduled」「Premieres」+ 中国語「首播」をカバー)
         const { LIVE_BADGE_RE, UPCOMING_TEXT_RE, VIDEO_ID_RE } = subsThumbPatterns ??= {
           LIVE_BADGE_RE: /"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"[\s\S]{0,400}?"animationActivationTargetId":"([a-zA-Z0-9_-]{11})"/g,
-          UPCOMING_TEXT_RE: /"text":"(?:配信予定|Upcoming|Scheduled|Premieres|首播)[^"]*"[\s\S]{0,400}?"animationActivationTargetId":"([a-zA-Z0-9_-]{11})"/g,
+          UPCOMING_TEXT_RE: /"text":"(?:配信予定|Upcoming|Scheduled|Premieres|首播|Anstehend|À venir|Próximamente|Em breve|예정|即将开始|即將直播)[^"]*"[\s\S]{0,400}?"animationActivationTargetId":"([a-zA-Z0-9_-]{11})"/g,
           VIDEO_ID_RE: /"videoId":"([a-zA-Z0-9_-]{11})"/g,
         };
 
@@ -4283,7 +4486,7 @@
           : null;
         if (signal.aborted) return;
         if (thumbUrl || confirmedMissing) {
-          writeSubsThumbCache(handle, { thumbUrl, channelId, ts: Date.now() });
+          writeSubsThumbCache(key, { thumbUrl, ts: Date.now() });
         }
       } catch {
         return;
@@ -4297,10 +4500,10 @@
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
     if (subsGridState === null) return;
     if (!card.isConnected) return;
-    const currentHandle = extractHandleFromHref(
+    const currentKey = SearchFixer.extractChannelKeyFromHref(
       card.querySelector("#main-link")?.getAttribute("href") || ""
     );
-    if (currentHandle !== handle) return;
+    if (currentKey !== key) return;
     if (card.querySelector(`.${SUBS_THUMB_CLASS}`)) return;
     const img = document.createElement("img");
     img.className = SUBS_THUMB_CLASS;
@@ -4324,14 +4527,15 @@
   }
 
   function queueSubsThumbnailFetch(card) {
-    const handle = extractHandleFromHref(card.querySelector("#main-link")?.getAttribute("href") || "");
-    if (!handle) return;
-    if (subsThumbFetchingHandles.has(handle)) {
-      subsThumbWaitingCards.set(handle, card);
+    if (restorePending) return;
+    const key = SearchFixer.extractChannelKeyFromHref(card.querySelector("#main-link")?.getAttribute("href") || "");
+    if (!key) return;
+    if (subsThumbFetchingHandles.has(key)) {
+      subsThumbWaitingCards.set(key, card);
       return;
     }
-    subsThumbFetchingHandles.add(handle);
-    subsThumbFetchQueue.push({ card, handle });
+    subsThumbFetchingHandles.add(key);
+    subsThumbFetchQueue.push({ card, key });
     drainSubsThumbnailFetchQueue();
   }
 
@@ -4348,7 +4552,7 @@
       subsThumbFetchActive++;
       const { signal } = subsThumbFetchAbort;
       fetchAndInjectThumbnail(task.card).finally(() => {
-        subsThumbFetchingHandles.delete(task.handle);
+        subsThumbFetchingHandles.delete(task.key);
         subsThumbFetchActive--;
         // 中止された取得は、中止後に積まれた待ちカードに触れない
         if (!signal.aborted) requeueSubsThumbnailCard(task);
@@ -4358,17 +4562,17 @@
   }
 
   function requeueSubsThumbnailCard(task) {
-    const card = subsThumbWaitingCards.get(task.handle);
-    subsThumbWaitingCards.delete(task.handle);
+    const card = subsThumbWaitingCards.get(task.key);
+    subsThumbWaitingCards.delete(task.key);
     if (!card || card === task.card || !subsGridState || !f("subsChannelsGrid")) return;
     if (!card.isConnected || card.querySelector(`.${SUBS_THUMB_CLASS}`)) return;
-    if (extractHandleFromHref(card.querySelector("#main-link")?.getAttribute("href") || "") !== task.handle) return;
+    if (SearchFixer.extractChannelKeyFromHref(card.querySelector("#main-link")?.getAttribute("href") || "") !== task.key) return;
     queueSubsThumbnailFetch(card);
   }
 
   function abortSubsThumbnailFetches() {
     subsThumbWaitingCards.clear();
-    for (const task of subsThumbFetchQueue.splice(0)) subsThumbFetchingHandles.delete(task.handle);
+    for (const task of subsThumbFetchQueue.splice(0)) subsThumbFetchingHandles.delete(task.key);
     try { subsThumbFetchAbort?.abort(); } catch {}
     subsThumbFetchAbort = null;
   }
@@ -4376,11 +4580,12 @@
   function abortSubsListFetch() {
     try { subsListFetchAbort?.abort(); } catch {}
     subsListFetchAbort = null;
+    subsListFetchInFlight = null;
   }
 
-  function readSubsThumbCache(handle) {
+  function readSubsThumbCache(key) {
     try {
-      const raw = sessionStorage.getItem(SUBS_CACHE_THUMB_PREFIX + handle);
+      const raw = sessionStorage.getItem(SUBS_CACHE_THUMB_PREFIX + key);
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || Date.now() - (data.ts || 0) > SUBS_CACHE_TTL_MS) return null;
@@ -4390,10 +4595,10 @@
     }
   }
 
-  function writeSubsThumbCache(handle, data) {
+  function writeSubsThumbCache(key, data) {
     try {
       sessionStorage.setItem(
-        SUBS_CACHE_THUMB_PREFIX + handle,
+        SUBS_CACHE_THUMB_PREFIX + key,
         JSON.stringify(data)
       );
     } catch {
@@ -4401,19 +4606,32 @@
     }
   }
 
+  /** 検索語・名前・ハンドルを同じ形にそろえる（全角半角の違いを吸収。かなとカナは区別する）。 */
+  const normalizeSubsSearch = (text) => text.normalize("NFKC").toLowerCase();
+
+  /** 自分が隠したカードだけに付ける印。YouTube が隠したカードは表示しない。 */
+  const SUBS_HIDDEN_ATTR = "data-cpa-subs-hidden";
+
+  function showSubsGridCard(card) {
+    if (!card.hasAttribute(SUBS_HIDDEN_ATTR)) return;
+    card.removeAttribute(SUBS_HIDDEN_ATTR);
+    card.removeAttribute("hidden");
+  }
+
   function applySubsGridCardFilter(card, q) {
     const isHidden = card.hasAttribute("hidden");
     if (!q) {
-      if (isHidden) card.removeAttribute("hidden");
+      showSubsGridCard(card);
       return;
     }
-    const name = getSubsCardName(card).toLowerCase();
-    const handleSlot = (card.querySelector("#subscribers")?.textContent || "").toLowerCase();
+    const name = normalizeSubsSearch(getSubsCardName(card));
+    const handleSlot = normalizeSubsSearch(card.querySelector("#subscribers")?.textContent || "");
     const shouldShow = name.includes(q) || handleSlot.includes(q);
-    if (shouldShow && isHidden) {
-      card.removeAttribute("hidden");
-    } else if (!shouldShow && !isHidden) {
+    if (shouldShow) {
+      showSubsGridCard(card);
+    } else if (!isHidden) {
       card.setAttribute("hidden", "");
+      card.setAttribute(SUBS_HIDDEN_ATTR, "");
     }
   }
 
@@ -4422,7 +4640,7 @@
     if (cards.length === 0) return;
     const visible = Array.from(cards).some((c) => !c.hasAttribute("hidden"));
     const shelfHidden = shelf.hasAttribute("hidden");
-    if (visible && shelfHidden) {
+    if (visible && shelf.hasAttribute("data-cpa-shelf-empty")) {
       shelf.removeAttribute("hidden");
       shelf.removeAttribute("data-cpa-shelf-empty");
     } else if (!visible && !shelfHidden) {
@@ -4433,7 +4651,7 @@
 
   function applySubsGridFilter() {
     if (!subsGridState) return;
-    const q = (subsGridState.search?.value || "").trim().toLowerCase();
+    const q = normalizeSubsSearch((subsGridState.search?.value || "").trim());
     // 過去の lastFilterQuery cache は撤去:
     //   - キャッシュは filter 文字列だけを見ていて「カード集合の変化」を見ていなかった
     //   - フィルタ active 中に sort/再 hydrate で新カードが入っても再評価されず、
@@ -4484,6 +4702,7 @@
     try { applyDemoteStyleInjection(); } catch {}
     try { clearThumbnailHighlight(); } catch {}
     try { detachResultsObserver(); } catch {}
+    try { document.removeEventListener("yt-page-data-updated", onResultsPageDataUpdated); } catch {}
     try { detachLiveChatObserver(); } catch {}
     try { stopCommentsControl(); } catch {}
     try { detachLeftnavObservers(); } catch {}
@@ -4495,6 +4714,7 @@
     try { resetSubsLive(); } catch {} // 配信中取得の中止とキャッシュ破棄
     try { teardownSubsLeftnav(); } catch {}
     try { abortSubsThumbnailFetches(); } catch {}
+    try { document.querySelectorAll(`.${SUBS_SHORTCUT_MARKER}`).forEach((el) => el.remove()); } catch {}
   }
 
   window.addEventListener(
@@ -4504,5 +4724,18 @@
       if (!e.persisted) cleanupAllSearchFixerStateForOrphan();
     }
   );
+
+  // Firefox は拡張の更新で content script を入れ直すと、前の版が足した DOM が残る。
+  // 上の定数がそろった後、非同期の初回設定適用より前のここで一度だけ片付ける。
+  const residueSelector = [
+    `.${SUBS_GRID_CLASS}`, `#${SUBS_TOOLBAR_ID}`, ".__cpa-sfx-comments-toggle", `.${BLOCK_BTN_CLASS}`, `.${BLOCK_NOTE_CLASS}`,
+    `[${SUBS_CARD_MARKER_ATTR}]`, "[data-cpa-subs-styled]", `[${SUBS_HIDDEN_ATTR}]`, "[data-cpa-shelf-empty]",
+  ].join(", ");
+  if (document.querySelector(residueSelector)) {
+    document.documentElement.classList.remove(SUBS_GRID_CLASS);
+    document.querySelectorAll(`#${SUBS_TOOLBAR_ID}, .__cpa-sfx-comments-toggle`).forEach((el) => el.remove());
+    restoreSubsGridDom(true);
+    removeAllBlockButtons();
+  }
 
 })();

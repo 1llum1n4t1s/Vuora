@@ -1,6 +1,6 @@
 "use strict";
 // 押し下げ判定: apply・scheduleScan・purgeShortsDom は IIFE 非公開で vm 経由でしか動かせないため全テスト「残す」。
-// Cases 対応表（欠落 0）: 読込、機能フラグ（onUpdate）、html のクラス、観察の開始と停止、削除の対象（:is() 有無のフォールバック込み）、
+// Cases 対応表（欠落 0）: 読込、機能フラグ（onUpdate）、html のクラス、観察の開始と停止、削除の対象、
 // スキャンの予約、/shorts/ URL のリダイレクト（ポーリング・失効・例外）を同名の describe が覆う。
 // 省いた low 関数（max）: computeFlags 1、onUpdate 2、startObserver 3、stopObserver 2、onYtNavigateFinish 0、
 // startUrlRedirectPoll 1、stopUrlRedirectPoll 1、maybeRedirectShortsUrl 4（いずれも上の describe 経由で状態遷移として確認済み）。
@@ -44,8 +44,7 @@ const createHarness = ({ pathname = "/", runtimeId = "test", top = true, already
   const timers = new Map();
   const intervals = new Map();
   let nextId = 0;
-  const h = { nodes, queries, classes, docListeners, observers, timers, intervals, replaced: [], subscribed: 0, intervalsCreated: 0,
-    throwOnIs: false, throwOn: new Set() };
+  const h = { nodes, queries, classes, docListeners, observers, timers, intervals, replaced: [], subscribed: 0, intervalsCreated: 0 };
 
   const documentElement = { classList: { toggle: (name, force) => { if (force) classes.add(name); else classes.delete(name); } } };
   h.documentElement = documentElement;
@@ -60,11 +59,9 @@ const createHarness = ({ pathname = "/", runtimeId = "test", top = true, already
     querySelectorAll: (selector) => {
       queries.push(selector);
       if (selector.startsWith(":is(")) {
-        if (h.throwOnIs) throw new Error("unsupported :is()");
         const wanted = selector.slice(4, -1).split(",");
         return nodes.filter((n) => !n.removed && n.selectors.some((s) => wanted.includes(s)));
       }
-      if (h.throwOn.has(selector)) throw new Error("unsupported selector");
       return nodes.filter((n) => !n.removed && n.selectors.includes(selector));
     },
   };
@@ -336,59 +333,6 @@ describe("削除の対象", () => {
       h.set(true, CHIP_ON);
       assert.deepEqual([keep.removed, drop.removed], [false, true]);
     });
-  });
-});
-
-describe(":is() が使えない環境のフォールバック", () => {
-  const unsupported = () => {
-    const h = createHarness();
-    h.throwOnIs = true;
-    return h;
-  };
-
-  it("セレクタごとに検索して削除する", () => {
-    const h = unsupported();
-    const [s, g] = [shelf(), sidebar()];
-    h.add(s, g);
-    h.set(true, { ...SHELF_ON, ...SIDEBAR_ON });
-    assert.deepEqual([s.removed, g.removed], [true, true]);
-  });
-
-  it("チップは Shorts のラベルだけを削除する", () => {
-    const h = unsupported();
-    const [keep, drop] = [chip("動画"), chip("Shorts")];
-    h.add(keep, drop);
-    h.set(true, CHIP_ON);
-    assert.deepEqual([keep.removed, drop.removed], [false, true]);
-  });
-
-  it("前後に空白のある Shorts チップも削除する", () => {
-    const h = unsupported();
-    const node = h.add(chip(" Shorts "));
-    h.set(true, CHIP_ON);
-    assert.equal(node.removed, true);
-  });
-
-  it("テキスト要素が無いチップは残す", () => {
-    const h = unsupported();
-    const node = h.add(chip(null));
-    h.set(true, CHIP_ON);
-    assert.equal(node.removed, false);
-  });
-
-  it("あるセレクタが未対応で例外でも、残りのセレクタは処理する", () => {
-    const h = unsupported();
-    h.throwOn.add(SHELF_SELECTOR);
-    const [s, g] = [shelf(), sidebar()];
-    h.add(s, g);
-    h.set(true, { ...SHELF_ON, ...SIDEBAR_ON });
-    assert.deepEqual([s.removed, g.removed], [false, true]);
-  });
-
-  it("検索は :is() の 1 回の後に個別のセレクタを順に試す", () => {
-    const h = unsupported();
-    h.set(true, CHIP_ON);
-    assert.deepEqual(h.queries, [`:is(${CHIP_SELECTOR})`, CHIP_SELECTOR]);
   });
 });
 

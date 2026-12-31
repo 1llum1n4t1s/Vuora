@@ -9,9 +9,9 @@
 //
 // 動作:
 //   - 有効な再生リスト ID は isolated world（youtube-playlist-reverse.js）が postMessage で通知し、
-//     2 秒ごとの heartbeat で生存を示す。7 秒途絶えたら拡張機能の無効化・更新とみなし、
-//     横取りを止め、isolated world が付けたボタンとクラスも撤去する（ページ側だけが残って
-//     逆順を続ける状態を作らない）。
+//     2 秒ごとの heartbeat で生存を示す。7 秒（非表示のタブはタイマーが 1 分に 1 回まで間引かれる
+//     ため 150 秒）途絶えたら拡張機能の無効化・更新とみなし、横取りを止め、isolated world が付けた
+//     ボタンとクラスも撤去する（ページ側だけが残って逆順を続ける状態を作らない）。
 //   - 再生リスト管理からの移動（index が現在 +1 / -1、ループ時の折り返しを含む）を止め、
 //     反対向きの動画へ `playVideoAt` で移す。自分で起こした移動は期待した index の 1 回だけ通す。
 //   - 最後の動画の終了時は YouTube が移動を起こさないため、ended を見て自分で 1 つ前へ移す。
@@ -25,6 +25,7 @@
   if (window !== window.top) return;
 
   const EXPIRE_MS = 7000;
+  const HIDDEN_EXPIRE_MS = 150000;
   const LIST_RE = /^[\w-]{2,64}$/;
   const SESSION_RE = /^[a-f0-9-]{36}$/;
   const PANEL_CLASS = "__cpa-ypr-reversed";
@@ -90,11 +91,18 @@
   /** 生存中の通知に含まれる再生リスト ID（逆順 OFF・途絶時は null）。 */
   function reversedListId() {
     if (!state) return null;
-    if (Date.now() - state.lastSeen > EXPIRE_MS) {
+    if (Date.now() - state.lastSeen > (document.hidden ? HIDDEN_EXPIRE_MS : EXPIRE_MS)) {
       expire();
       return null;
     }
     return state.listId;
+  }
+
+  /** 表示へ戻った直後に、間引かれていた間の古い通知時刻で即失効させない。 */
+  function onVisibilityChange() {
+    if (!state || document.hidden) return;
+    if (Date.now() - state.lastSeen > HIDDEN_EXPIRE_MS) expire();
+    else state.lastSeen = Date.now();
   }
 
   /** プレーヤーが指定の再生リストを再生中なら現在位置を返す。 */
@@ -252,5 +260,6 @@
   window.addEventListener("ended", onEnded, true);
   window.addEventListener("click", onClick, true);
   window.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("visibilitychange", onVisibilityChange, true);
   window.postMessage(JSON.stringify({ channel: CHANNEL, type: "available" }), location.origin);
 })();

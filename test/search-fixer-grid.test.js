@@ -6,7 +6,7 @@ const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-har
 const { FakeElement } = require("./_fake-dom");
 
 const SEAM = `{
-  applyHomeGridStyle, applySearchGridStyle, buildSearchGridCss, applyGridCardInlineStyle, onSubsGridCardClick,
+  applyHomeGridStyle, applySearchGridStyle, buildSearchGridCss, applyGridCardInlineStyle, onSubsGridCardClick, clearGridCardInlineStyle,
   get active() { return active; }, set active(v) { active = v; },
   get features() { return features; }, set features(v) { features = v; },
   get gridItems() { return gridItems; }, set gridItems(v) { gridItems = v; }
@@ -154,7 +154,7 @@ const searchCss = (columnsDecl) => `
         -webkit-box-orient: vertical !important;
         overflow: hidden !important;
       }
-      ytd-search #contents.yt-grid-active ytd-video-renderer .cpa-sfx-demoted {
+      ytd-search #contents.yt-grid-active ytd-video-renderer .cpa-sfx-demoted:not(:hover):not(:focus-within) {
         opacity: 0.15;
       }
     `;
@@ -414,7 +414,7 @@ describe("applyGridCardInlineStyle", () => {
     text.textContent = name;
     const subscribers = child(info, "subscribers");
     const buttons = child(info, "buttons");
-    const count = child(child(card, "metadata"), "video-count");
+    const count = child(child(card, "metadata", Container), "video-count");
     const description = child(card, "description");
     const memberships = child(card, "channel-memberships-button");
     return { card, avatarSection, avatar, info, main, title, text, subscribers, buttons, count, description, memberships };
@@ -522,6 +522,60 @@ describe("applyGridCardInlineStyle", () => {
       env.fns.applyGridCardInlineStyle(card);
       assert.equal(card.getAttribute("data-cpa-card-href"), "/@b");
     });
+  });
+
+  describe("#avatar を元の位置へ戻す", () => {
+    const withLink = () => {
+      const built = buildCard();
+      const link = child(built.avatarSection, "link", Container, "a");
+      link.append(built.avatar);
+      const after = child(link, "after");
+      // FakeElement は兄弟の参照を持たない。
+      Object.defineProperty(built.avatar, "nextElementSibling", { get: () => after, configurable: true });
+      return { ...built, link, after };
+    };
+
+    it("移す前の親と、次の兄弟の手前へ戻す", () => {
+      const { card, avatar, link, after } = withLink();
+      const env = apply(card);
+      env.fns.clearGridCardInlineStyle(card);
+      assert.deepEqual([avatar.parentElement === link, link.children.indexOf(avatar) < link.children.indexOf(after)], [true, true]);
+    });
+
+    it("控えが無いカードは #avatar-section の中の a へ戻す", () => {
+      const { card, avatar, info, link } = withLink();
+      info.append(avatar);
+      setup().fns.clearGridCardInlineStyle(card);
+      assert.equal(avatar.parentElement === link, true);
+    });
+  });
+
+  describe("サムネイル部分のクリックの転送（onSubsGridCardClick）", () => {
+    class FakeMouseEvent {
+      constructor(type, init) { Object.assign(this, { type }, init); }
+    }
+    const click = (modifiers) => {
+      const env = loadSearchFixer({
+        seam: SEAM.replace("onSubsGridCardClick,", "onSubsGridCardClick, set subsGridState(v) { subsGridState = v; },"),
+        globals: { MouseEvent: FakeMouseEvent },
+      });
+      env.fns.subsGridState = {};
+      const calls = [];
+      const main = { click: () => calls.push("click"), dispatchEvent: (event) => calls.push({ ...event }) };
+      env.fns.onSubsGridCardClick({ target: { closest: () => null }, currentTarget: { querySelector: () => main }, ...modifiers });
+      return calls;
+    };
+
+    it("修飾キーが無ければ main-link の click() を呼ぶ", () => {
+      assert.deepEqual(click({ ctrlKey: false, metaKey: false, shiftKey: false }), ["click"]);
+    });
+
+    for (const key of ["ctrlKey", "metaKey", "shiftKey"]) {
+      it(`${key} を押していれば、修飾キーを引き継いだ click を main-link へ送る`, () => {
+        const modifiers = { ctrlKey: false, metaKey: false, shiftKey: false, [key]: true };
+        assert.deepEqual(click(modifiers), [{ type: "click", bubbles: true, cancelable: true, ...modifiers }]);
+      });
+    }
   });
 
   describe("構造のスタイル（カードごとに 1 回）", () => {

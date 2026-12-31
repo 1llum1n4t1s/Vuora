@@ -30,7 +30,8 @@ class FakeVideo {
 }
 
 const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = archiveHtml(), sessionStore = {}, withVideo = true, top = true, orphanAtLoad = false, times = 1 } = {}) => {
-  const clock = { now: 10_000_000, perf: 1000 };
+  // テストの配信（2025-03-14）より後、公開待ちの予定（2027 年）より前を現在時刻にする。
+  const clock = { now: Date.UTC(2026, 0, 1), perf: 1000 };
   const frames = [];
   const timers = [];
   const store = new Map(Object.entries(sessionStore));
@@ -70,10 +71,13 @@ const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = a
       if (i >= 0) docListeners.splice(i, 1);
     },
   };
+  const sections = new Set();
+  h.hasCalls = 0;
   const window = {
     __cpaYouTubeOverlay: {
-      mount: (name, el) => { mounted.push({ name, el }); },
-      remove: (name) => { removed.push(name); },
+      mount: (name, el) => { sections.add(name); mounted.push({ name, el }); },
+      remove: (name) => { sections.delete(name); removed.push(name); },
+      has: (name) => { h.hasCalls++; return sections.has(name); },
     },
     sessionStorage: {
       getItem: (key) => { h.sessionReads++; return store.has(key) ? store.get(key) : null; },
@@ -224,25 +228,33 @@ describe("activate", () => {
   });
 
   it("MutationObserver の通知を rAF で 1 回にまとめて rescan する", async () => {
-    const info = { startMs: START_MS, endMs: null, isLiveNow: false };
+    const info = { startMs: START_MS, endMs: START_MS + 3600_000, isLiveNow: false };
     const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
     await h.turnOn();
-    h.mounted.length = 0;
+    h.hasCalls = 0;
     h.observers[0].callback();
     h.observers[0].callback();
     h.flushFrames();
     await h.settle();
-    assert.equal(h.mounted.length, 1);
+    assert.equal(h.hasCalls, 1);
   });
 
   it("rAF で rescan した後は、次の通知でまた rescan する", async () => {
-    const info = { startMs: START_MS, endMs: null, isLiveNow: false };
+    const info = { startMs: START_MS, endMs: START_MS + 3600_000, isLiveNow: false };
     const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
     await h.turnOn();
-    h.mounted.length = 0;
+    h.hasCalls = 0;
     await h.mutate();
     await h.mutate();
-    assert.equal(h.mounted.length, 2);
+    assert.equal(h.hasCalls, 2);
+  });
+
+  it("登録済みのオーバーレイは rescan のたびに登録し直さない", async () => {
+    const h = createHarness();
+    await h.turnOn();
+    await h.mutate();
+    await h.mutate();
+    assert.equal(h.mounted.length, 1);
   });
 
   it("MutationObserver の通知時に context が失効していれば無効にする", async () => {
@@ -391,11 +403,12 @@ describe("rescan（URL・video・配信情報の再評価）", () => {
     assert.equal(h.overlay().children[1].writes, writesAfterFirst);
   });
 
-  it("配信情報が既知なら再取得せずオーバーレイを出し直す", async () => {
+  it("配信情報が既知なら再取得せずオーバーレイを保つ", async () => {
     const h = createHarness();
     await h.turnOn();
+    const removedBefore = h.removed.length;
     await h.navigateFinish();
-    assert.deepEqual([h.fetches.length, h.mounted.length], [1, 2]);
+    assert.deepEqual([h.fetches.length, h.mounted.length, h.removed.length - removedBefore], [1, 1, 0]);
   });
 
   it("video が差し替わったら古い video の listener を外して新しい video へ付ける", async () => {
@@ -594,8 +607,52 @@ describe("resolveBroadcastInfo（配信情報の取得と cache）", () => {
     assert.deepEqual(JSON.parse(h.store.get(`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`)), { startMs: START_MS, endMs: START_MS + 2 * 3600 * 1000, isLiveNow: false });
   });
 
+  it("公開待ちの配信・プレミア（終了時刻なし）は保存も表示もしない", async () => {
+    const h = createHarness({ html: `<html>"liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2025-03-14T12:00:00+00:00"}</html>` });
+    await h.turnOn();
+    assert.deepEqual([h.store.size, h.mounted.length], [0, 0]);
+  });
+
+  it("終了予定時刻が付く公開待ち（開始が未来）も保存・表示しない", async () => {
+    const h = createHarness({ html: `<html>"liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2027-01-02T20:00:00+00:00","endTimestamp":"2027-01-03T01:00:00+00:00"}</html>` });
+    await h.turnOn();
+    assert.deepEqual([h.store.size, h.mounted.length], [0, 0]);
+  });
+
+  it("予定の開始時刻を過ぎても始まらない公開待ち（終了が未来）は保存・表示せず、その cache も使わない", async () => {
+    const late = createHarness({ html: `<html>"liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2025-12-31T23:50:00+00:00","endTimestamp":"2026-01-01T05:00:00+00:00"}</html>` });
+    await late.turnOn();
+    assert.deepEqual([late.store.size, late.mounted.length], [0, 0]);
+    const info = { startMs: Date.UTC(2025, 11, 31, 23, 50), endMs: Date.UTC(2026, 0, 1, 5), isLiveNow: false };
+    const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
+    await h.turnOn();
+    assert.deepEqual([h.fetches.length, h.text()], [1, expectedText(0)]);
+  });
+
+  it("公開待ちの印があれば、予定が過ぎていても開始時刻が無くても、保存も表示もしない", async () => {
+    for (const times of [`,"startTimestamp":"2025-12-31T20:00:00+00:00","endTimestamp":"2025-12-31T21:00:00+00:00"`, ""]) {
+      const h = createHarness({ html: `<html>"videoDetails":{"isUpcoming":true},"liveBroadcastDetails":{"isLiveNow":false${times}}</html>` });
+      await h.turnOn();
+      assert.deepEqual([h.store.size, h.mounted.length], [0, 0]);
+    }
+  });
+
+  it("開始が未来の cache は使わず取り直す", async () => {
+    const info = { startMs: Date.UTC(2027, 0, 2), endMs: Date.UTC(2027, 0, 3), isLiveNow: false };
+    const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
+    await h.turnOn();
+    assert.deepEqual([h.fetches.length, h.text()], [1, expectedText(0)]);
+  });
+
+  it("終了時刻の無い古い cache は使わず取り直す", async () => {
+    const info = { startMs: START_MS - 3600_000, endMs: null, isLiveNow: false };
+    const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
+    await h.turnOn();
+    assert.deepEqual([h.fetches.length, h.text()], [1, expectedText(0)]);
+  });
+
   it("cache があれば fetch せずに描画する", async () => {
-    const info = { startMs: START_MS, endMs: null, isLiveNow: false };
+    const info = { startMs: START_MS, endMs: START_MS + 3600_000, isLiveNow: false };
     const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
     h.video.currentTime = 5;
     await h.turnOn();
@@ -632,7 +689,7 @@ describe("resolveBroadcastInfo（配信情報の取得と cache）", () => {
   });
 
   it("配信中（isLiveNow）の cache は表示しない", async () => {
-    const info = { startMs: START_MS, endMs: null, isLiveNow: true };
+    const info = { startMs: START_MS, endMs: START_MS + 3600_000, isLiveNow: true };
     const h = createHarness({ sessionStore: { [`${BroadcastClock.CACHE_PREFIX}${VIDEO_A}`]: JSON.stringify(info) } });
     await h.turnOn();
     assert.equal(h.mounted.length, 0);

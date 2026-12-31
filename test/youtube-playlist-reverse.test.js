@@ -64,6 +64,11 @@ const load = ({
   const uiElement = { remove() { removed.push(this); } };
   const panel = { classList: { remove(name) { unclassed.push(name); } } };
   const document = {
+    hidden: false,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
     getElementById: (id) => (id === "movie_player" && hasPlayer ? player : null),
     querySelector: (selector) => {
       if (selector === "yt-playlist-manager") return manager;
@@ -134,6 +139,8 @@ const load = ({
       });
     },
     ended(target = video) { emit("ended", { target }); },
+    /** タブの表示状態を切り替えて visibilitychange を通知する */
+    setHidden(hidden) { document.hidden = hidden; emit("visibilitychange", {}); },
     click(target) { emit("click", { target }); },
     keydown(event) { emit("keydown", event); },
     /** 仮想時間を ms 進め、期限が来たタイマーを予約順に発火する。advance(0) は期限の来ている移動だけを実行する。 */
@@ -957,5 +964,47 @@ describe("reversedListId（heartbeat の期限）", () => {
     const h = reversed({ cleanupThrows: true });
     h.clock.now += 7001;
     assert.equal(h.navigate("YT-PLAYLIST-MANAGER", manager(6)), false);
+  });
+});
+
+describe("非表示のタブの期限（タイマーが 1 分に 1 回へ間引かれる）", () => {
+  const hidden = () => {
+    const h = reversed();
+    h.setHidden(true);
+    return h;
+  };
+
+  it("通知が 60 秒空いても逆順のまま", () => {
+    const h = hidden();
+    h.advance(60000);
+    assert.deepEqual([h.removed.length, h.navigate("YT-PLAYLIST-MANAGER", manager(6))], [0, true]);
+  });
+
+  it("150 秒を超えて途絶えたら解除する", () => {
+    const h = hidden();
+    h.advance(152000);
+    assert.equal(h.removed.length, 1);
+  });
+
+  it("表示へ戻った直後は、次の通知が来る前でも逆順のまま", () => {
+    const h = hidden();
+    h.advance(60000);
+    h.setHidden(false);
+    assert.equal(h.navigate("YT-PLAYLIST-MANAGER", manager(6)), true);
+  });
+
+  it("表示へ戻った後に通知が無ければ 7 秒の期限で解除する", () => {
+    const h = hidden();
+    h.advance(60000);
+    h.setHidden(false);
+    h.advance(8000);
+    assert.equal(h.removed.length, 1);
+  });
+
+  it("非表示の期限を超えて表示へ戻ったら解除する", () => {
+    const h = hidden();
+    h.clock.now += 150001;
+    h.setHidden(false);
+    assert.equal(h.removed.length, 1);
   });
 });

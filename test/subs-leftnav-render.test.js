@@ -119,7 +119,7 @@ const el = (tag, attrs = {}, kids = []) => {
 };
 
 const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = false, fetchThrows = false, nativeHref = (n) => `/@n${n}`, legacy = {},
-  liveHtml = "", liveFetch = null, channelsFetch = null, channelsDoc = null, scripts: initialScripts = account("me") } = {}) => {
+  liveHtml = "", liveFetch = null, channelsFetch = null, channelsDoc = null, stored = () => new Promise(() => {}), scripts: initialScripts = account("me") } = {}) => {
   const liveCalls = [];
   const clock = { offset: 0, perf: 1000 };
   const listeners = new Map();
@@ -203,10 +203,10 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
     clearTimeout: (id) => { timers.delete(id); },
     chrome: { runtime: { id: "extension", onMessage: { addListener() {} } },
       i18n: { getMessage: (k) => (k === "subsLeftnavLiveLabel" ? "Live now" : "") },
-      storage: { local: { get: () => new Promise(() => {}) },
+      storage: { local: { get: stored },
         onChanged: { addListener: (fn) => { changed = fn; } } } },
     MutationObserver: class {
-      constructor() { this.pending = 0; this.nodes = new Set(); }
+      constructor(callback) { this.callback = callback; this.pending = 0; this.nodes = new Set(); }
       observe(n) { this.nodes.add(n); n.observers?.add(this); }
       disconnect() { for (const n of this.nodes) n.observers?.delete(this); this.nodes.clear(); }
       takeRecords() { this.pending = 0; return []; }
@@ -241,6 +241,10 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
       await flush();
     },
     emitDocument: (name) => { for (const fn of docListeners.get(name) || []) fn({}); },
+    clickSubscribe: () => {
+      const target = { closest: (selector) => (selector.includes("ytd-subscribe-button-renderer") ? target : null) };
+      for (const fn of docListeners.get("click") || []) fn({ target });
+    },
     observer: () => [...items.observers][0],
   };
   return env;
@@ -1124,7 +1128,9 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
       innertubeCommand: { browseEndpoint: { browseId: id, canonicalBaseUrl: `/${handle}` } } } } } } } } },
   } });
   const feedHtml = (...ids) => `<script>var ytInitialData = ${JSON.stringify({ items: ids.map((n) => lockup(uc(n), "@extra")) })};</script>`;
-  const options = (extra = {}) => ({ cache: EXTRA_CACHE(), liveHtml: feedHtml(9), ...extra });
+  // 本物の応答と同じく、ログイン中のアカウントを示す ytcfg を含むページ。
+  const livePage = (...ids) => `<script>${account("me")[0].textContent}</script>${feedHtml(...ids)}`;
+  const options = (extra = {}) => ({ cache: EXTRA_CACHE(), liveHtml: livePage(9), ...extra });
   const deferred = () => {
     let resolve;
     const promise = new Promise((r) => { resolve = r; });
@@ -1144,6 +1150,13 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
       { credentials: "same-origin", redirect: "manual", cache: "no-store", signal: undefined });
   });
 
+  it("別のアカウントの応答は使わない", async () => {
+    const other = livePage(9).replace("me||", "other||");
+    const env = await createRendered(GUIDE, options({ liveHtml: other }));
+    assert.equal(env.liveCalls.length, 1);
+    assert.deepEqual(env.keys(), [uc(2), uc(1), uc(3), uc(9)]);
+  });
+
   it("OFF のときは要求を出さず DOM も変えない", async () => {
     const env = createEnv(options());
     await env.boot({ subsLeftnavInjectAll: false });
@@ -1159,9 +1172,19 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
   });
 
   it("guide に無い登録チャンネルが無ければ取得しない", async () => {
-    const env = await createRendered(GUIDE, { liveHtml: feedHtml(9) });
+    const env = await createRendered(GUIDE, { liveHtml: livePage(9) });
     assert.deepEqual(env.liveCalls.map((c) => c.url), []);
   });
+
+  for (const [name, extra, expected] of [["成功", {}, [2, 9, 1, 3]], ["失敗", { liveFetch: async () => { throw new Error("network"); } }, [2, 1, 3, 9]]]) {
+    it(`取得に${name}してから 3 分以内に bfcache から戻っても、取り直さず並びも変えない`, async () => {
+      const env = await createRendered(GUIDE, options({ stored: async () => { throw new Error("storage"); }, ...extra }));
+      for (const fn of env.listeners.get("pageshow")) fn({ persisted: true });
+      await env.flush();
+      await env.respond(GUIDE);
+      assert.deepEqual([env.keys(), env.liveCalls.length], [expected.map(uc), 1]);
+    });
+  }
 
   it("3 分以内の再描画では再取得しない", async () => {
     const env = await createRendered(GUIDE, options());
@@ -1177,7 +1200,7 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     await env.respond(GUIDE);
     await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 1));
-    gate.resolve({ ok: true, text: async () => feedHtml(9) });
+    gate.resolve({ ok: true, text: async () => livePage(9) });
     await env.flush();
     assert.deepEqual(env.keys(), [uc(2), uc(9), uc(1), uc(3)]);
   });
@@ -1188,7 +1211,7 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     await env.boot();
     await env.respond(GUIDE);
     env.emitDocument("yt-navigate-start");
-    gate.resolve({ ok: true, text: async () => feedHtml(9) });
+    gate.resolve({ ok: true, text: async () => livePage(9) });
     await env.flush();
     assert.deepEqual(env.keys(), [uc(2), uc(1), uc(3), uc(9)]);
   });
@@ -1200,7 +1223,7 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     await env.respond(GUIDE);
     await env.settings(FEATURES(false));
     assert.equal(env.liveCalls[0].init.signal.aborted, true);
-    gate.resolve({ ok: true, text: async () => feedHtml(9) });
+    gate.resolve({ ok: true, text: async () => livePage(9) });
     await env.flush();
     assert.equal(env.box(), null);
   });
@@ -1250,7 +1273,7 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
 
   it("STALE を過ぎた結果は破棄し、失敗しても guide だけで描く", async () => {
     let ok = true;
-    const env = createEnv(options({ liveFetch: async () => (ok ? { ok: true, text: async () => feedHtml(9) } : { ok: false }) }));
+    const env = createEnv(options({ liveFetch: async () => (ok ? { ok: true, text: async () => livePage(9) } : { ok: false }) }));
     await env.boot();
     await env.respond(GUIDE);
     ok = false;
@@ -1262,7 +1285,7 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     assert.deepEqual(env.keys(), [uc(2), uc(1), uc(3), uc(9)]);
   });
 
-  it("タイムアウト等の AbortError は失敗として待ちに入り、OFF による中止は待ちに数えない", async () => {
+  it("タイムアウト等の AbortError は失敗として待ちに入り、OFF→ON をまたいでも 3 分以内は取り直さない", async () => {
     const abortError = Object.assign(new Error("timeout"), { name: "AbortError" });
     const env = createEnv(options({ liveFetch: async () => { throw abortError; } }));
     await env.boot();
@@ -1271,15 +1294,20 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 1));
     assert.deepEqual(env.keys(), [uc(2), uc(1), uc(3), uc(9)]);
     await env.settings(FEATURES(false));
+    // OFF で一覧キャッシュは消えるので、配信中を取りに行く条件（guide 外の登録）を戻す。
+    env.store.set(CACHE_KEY, JSON.stringify(EXTRA_CACHE()));
     await env.settings(FEATURES(true));
     await env.respond(GUIDE);
-    assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 2), "OFF で状態を破棄したので再び取得できる");
+    assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 1));
+    env.advance(SearchFixer.SUBS_LIVE_TTL_MS);
+    await env.respond(GUIDE);
+    assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 2));
   });
 
   it("Content-Length が上限を超える本文は読まずに失敗扱いにする", async () => {
     let read = false;
     const env = createEnv(options({ liveFetch: async () => ({ ok: true, headers: { get: () => String(9 * 1024 * 1024) },
-      text: async () => { read = true; return feedHtml(9); } }) }));
+      text: async () => { read = true; return livePage(9); } }) }));
     await env.boot();
     await env.respond(GUIDE);
     assert.equal(read, false);
@@ -1302,5 +1330,301 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), []);
     assert.deepEqual(env.keys(), [uc(2), uc(9), uc(1), uc(3)]);
+  });
+});
+
+describe("取得中の OFF→ON とハンドルの無いチャンネル", () => {
+  const docOf = (json) => ({ querySelectorAll: (selector) => (selector === "script" ? [script(json)] : []) });
+
+  it("取得中に OFF→ON すると取り直し、中止した取得は後の取得の状態を壊さない", async () => {
+    const releases = [];
+    const channelsFetch = () => new Promise((resolve) => {
+      releases.push(() => resolve({ ok: true, text: async () => account("me")[0].textContent }));
+    });
+    const env = await createRendered([guideEntry(1)], { channelsFetch, channelsDoc: docOf(data({}, shelf(11))) });
+    await env.settings(FEATURES(false));
+    await env.settings(FEATURES(true));
+    await env.respond([guideEntry(1)]);
+    assert.equal(env.fetchCalls.length, 2);
+    releases[0]();
+    await env.flush();
+    await env.respond([guideEntry(1)]);
+    assert.equal(env.fetchCalls.length, 2);
+    releases[1]();
+    await env.flush();
+    assert.deepEqual(env.keys(), [uc(1), uc(11)]);
+  });
+
+  it("/feed/channels のハンドルの無いチャンネルは /channel/<id> へリンクする", async () => {
+    const items = [{ channelRenderer: { channelId: uc(11), title: { simpleText: "old" },
+      navigationEndpoint: { commandMetadata: { webCommandMetadata: { url: "/user/old" } } } } }];
+    const custom = { itemSectionRenderer: { contents: [{ shelfRenderer: { content: { expandedShelfContentsRenderer: { items } } } }] } };
+    const env = createEnv({ pathname: "/feed/channels" });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, custom)));
+    await env.boot();
+    await env.respond([guideEntry(1)]);
+    assert.equal(env.box().children[1].getAttribute("href"), `/channel/${uc(11)}`);
+  });
+});
+
+describe("左メニュー全件表示が OFF の間の一覧キャッシュ", () => {
+  const LIST = "__cpa_subs_list_v4";
+  const settings = (enabled, on) => ({ [StorageKeys.SEARCH_FIXER_ENABLED]: enabled,
+    [StorageKeys.SEARCH_FIXER_FEATURES]: { subsLeftnavInjectAll: on } });
+  const load = async (stored) => {
+    const env = createEnv({ cache: EXTRA_CACHE(), stored });
+    await env.flush();
+    return env;
+  };
+
+  for (const [name, value] of [["機能が OFF", settings(true, false)], ["マスターが OFF", settings(false, true)]]) {
+    it(`読込時に${name}なら消し、通信しない`, async () => {
+      const env = await load(async () => value);
+      assert.deepEqual([env.store.has(LIST), env.fetchCalls], [false, []]);
+    });
+  }
+
+  it("読込時に ON なら残す", async () => {
+    const env = await load(async () => settings(true, true));
+    assert.equal(env.store.has(LIST), true);
+  });
+
+  for (const [name, stored] of [["未完了", () => new Promise(() => {})], ["失敗", async () => { throw new Error("storage"); }]]) {
+    it(`設定の読み込みが${name}なら消さない`, async () => {
+      const env = await load(stored);
+      env.emitDocument("yt-navigate-finish");
+      await env.flush();
+      assert.equal(env.store.has(LIST), true);
+    });
+  }
+
+  it("ON から OFF への切り替えで消す", async () => {
+    const env = await createRendered([guideEntry(1)], { cache: EXTRA_CACHE() });
+    await env.settings(FEATURES(false));
+    assert.equal(env.store.has(LIST), false);
+  });
+
+  it("OFF→ON では読込時の document を使わず GET する", async () => {
+    const env = createEnv({ pathname: "/feed/channels", stored: async () => settings(true, false) });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(11))));
+    await env.flush();
+    await env.settings(FEATURES(true));
+    await env.respond([guideEntry(1)]);
+    assert.deepEqual(env.fetchCalls, times(CH, 1));
+  });
+});
+
+describe("bfcache から戻ったあと", () => {
+  const restore = async (options = {}) => {
+    // 復帰後の読み直しは失敗させ、凍結前の設定のまま再開させる。
+    const env = createEnv({ pathname: "/feed/channels", stored: async () => { throw new Error("storage"); }, ...options });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(11))));
+    await env.boot();
+    for (const fn of env.listeners.get("pageshow") || []) fn({ persisted: true });
+    await env.flush();
+    await env.respond([guideEntry(1)]);
+    return env;
+  };
+
+  it("古い document は使わず保存もしない", async () => {
+    const env = await restore();
+    assert.deepEqual([env.fetchCalls, env.store.has("__cpa_subs_list_v4")], [times(CH, 1), false]);
+  });
+
+  it("キャッシュがあれば GET せずに使う", async () => {
+    const env = await restore({ cache: EXTRA_CACHE() });
+    assert.deepEqual([env.fetchCalls, env.keys()], [[], [uc(1), uc(9)]]);
+  });
+});
+
+describe("bfcache 復帰後は設定の読み直しまで取得しない", () => {
+  const LIST = "__cpa_subs_list_v4";
+  const ON = { [StorageKeys.SEARCH_FIXER_ENABLED]: true, [StorageKeys.SEARCH_FIXER_FEATURES]: { subsLeftnavInjectAll: true } };
+  const OFF = { ...ON, [StorageKeys.SEARCH_FIXER_ENABLED]: false };
+  const boot = async (options = {}) => {
+    const reads = [];
+    const stored = () => new Promise((resolve, reject) => { reads.push({ resolve, reject }); });
+    const env = createEnv({ fetchOk: true, stored, ...options });
+    env.reads = reads;
+    reads[0].resolve(ON);
+    await env.flush();
+    return env;
+  };
+  const restore = (env) => { for (const fn of env.listeners.get("pageshow") || []) fn({ persisted: true }); };
+
+  for (const pathname of ["/", "/feed/channels", "/feed/subscriptions"]) {
+    it(`${pathname}: 保存値が OFF なら、復帰後の guide 応答があっても GET しない`, async () => {
+      const env = await boot({ pathname });
+      restore(env);
+      await env.respond([guideEntry(1)]).catch(() => {});
+      env.reads[1].resolve(OFF);
+      await env.flush();
+      assert.deepEqual([env.fetchCalls, env.liveCalls], [[], []]);
+    });
+  }
+
+  it("凍結前の GET が復帰後に終わっても保存しない", async () => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const env = await boot({ channelsFetch: () => gate.then(() => ({ ok: true, text: async () => account("me")[0].textContent })),
+      channelsDoc: { querySelectorAll: (s) => (s === "script" ? [script(data({}, shelf(11)))] : []) } });
+    await env.respond([guideEntry(1)]);
+    restore(env);
+    release();
+    await env.flush();
+    assert.equal(env.store.has(LIST), false);
+  });
+
+  for (const [name, finish] of [["同じ設定で成功", (read) => read.resolve(ON)], ["失敗", (read) => read.reject(new Error("storage"))]]) {
+    it(`読み直しが${name}したら 1 回だけ始め直し、GET も 1 回`, async () => {
+      const env = await boot();
+      const before = env.requests().length;
+      restore(env);
+      env.send({ channel: CHANNEL, type: "available" });
+      assert.equal(env.requests().length, before);
+      finish(env.reads[1]);
+      await env.flush();
+      assert.equal(env.requests().length, before + 1);
+      env.send({ channel: CHANNEL, type: "guide-subs", id: env.requests().at(-1).id, sectionIndex: 1, sort: "CHANNEL_ACTIVITY", entries: [guideEntry(1)] });
+      await env.flush();
+      assert.equal(env.fetchCalls.length, 1);
+    });
+  }
+
+  it("復帰が続けて 2 回でも始め直しは 1 回", async () => {
+    const env = await boot();
+    const before = env.requests().length;
+    restore(env);
+    restore(env);
+    env.reads[1].resolve(ON);
+    await env.flush();
+    assert.equal(env.requests().length, before);
+    env.reads[2].resolve(ON);
+    await env.flush();
+    assert.equal(env.requests().length, before + 1);
+  });
+
+  it("読み直しの前に変更通知が来ても、読み直しまで要求しない", async () => {
+    const env = await boot();
+    const before = env.requests().length;
+    restore(env);
+    await env.settings(FEATURES(true));
+    assert.equal(env.requests().length, before);
+    env.reads[1].resolve(ON);
+    await env.flush();
+    assert.equal(env.requests().length, before + 1);
+  });
+});
+
+describe("登録・解除のあとの取り直し", () => {
+  const GUIDE = [guideEntry(1), guideEntry(2), guideEntry(3)];
+  const LIST = "__cpa_subs_list_v4";
+  const docOf = (...ids) => ({ querySelectorAll: (selector) => (selector === "script" ? [script(data({}, shelf(...ids)))] : []) });
+  const rendered = async (options = {}) => {
+    const env = await createRendered(GUIDE, { cache: EXTRA_CACHE(), fetchOk: true, channelsDoc: docOf(1, 2), ...options });
+    assert.deepEqual(env.keys(), [uc(1), uc(2), uc(3), uc(9)]);
+    return env;
+  };
+  const navigate = async (env) => {
+    env.emitDocument("yt-navigate-finish");
+    await env.flush();
+    await env.respond(GUIDE);
+  };
+
+  it("遷移完了のあとに GET し直し、解除したチャンネルが消える", async () => {
+    const env = await rendered();
+    env.clickSubscribe();
+    await navigate(env);
+    assert.deepEqual([env.fetchCalls, env.keys()], [times(CH, 1), [uc(1), uc(2), uc(3)]]);
+  });
+
+  it("確定前の visibilitychange では GET も保存もせず、直前の一覧で描く", async () => {
+    const env = await rendered();
+    env.clickSubscribe();
+    env.emitDocument("visibilitychange");
+    await env.respond(GUIDE);
+    assert.deepEqual([env.fetchCalls, env.store.has(LIST), env.keys()], [[], false, [uc(1), uc(2), uc(3), uc(9)]]);
+  });
+
+  it("guide の項目欄が変われば、遷移が無くても GET し直す", async () => {
+    const env = await rendered();
+    env.clickSubscribe();
+    env.observer().callback([]);
+    for (const [id, timer] of [...env.timers]) if (timer.ms === 80) { env.timers.delete(id); timer.fn(); }
+    await env.respond(GUIDE);
+    assert.deepEqual([env.fetchCalls, env.keys()], [times(CH, 1), [uc(1), uc(2), uc(3)]]);
+  });
+
+  it("解除後に /feed/channels へ戻っても、読込時の document は使わず GET する", async () => {
+    const env = createEnv({ pathname: "/feed/channels", fetchOk: true, channelsDoc: docOf(1) });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(1, 2))));
+    await env.boot();
+    await env.respond(GUIDE);
+    env.clickSubscribe();
+    env.emitDocument("yt-page-data-updated");
+    await navigate(env);
+    assert.deepEqual(env.fetchCalls, times(CH, 1));
+  });
+
+  it("解除後に OFF→ON しても、document は使わず GET する", async () => {
+    const env = createEnv({ pathname: "/feed/channels", fetchOk: true, channelsDoc: docOf(1) });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(1, 2))));
+    await env.boot();
+    await env.respond(GUIDE);
+    env.clickSubscribe();
+    await env.settings(FEATURES(false));
+    await env.settings(FEATURES(true));
+    await env.respond(GUIDE);
+    assert.deepEqual(env.fetchCalls, times(CH, 1));
+  });
+
+  it("GET の成功後も、解除前の document は使わない", async () => {
+    const env = createEnv({ pathname: "/feed/channels", fetchOk: true, channelsDoc: docOf(1) });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(1, 2))));
+    await env.boot();
+    await env.respond(GUIDE);
+    env.clickSubscribe();
+    env.emitDocument("yt-page-data-updated");
+    await navigate(env);
+    await env.respond(GUIDE, { sort: "CHANNEL_ALPHABETICAL" });
+    assert.deepEqual(env.fetchCalls, times(CH, 2));
+  });
+
+  it("GET に失敗したら直前の一覧を残す", async () => {
+    const env = await rendered({ fetchOk: false });
+    env.clickSubscribe();
+    await navigate(env);
+    await env.respond(GUIDE);
+    assert.deepEqual([env.fetchCalls, env.keys()], [times(CH, 1), [uc(1), uc(2), uc(3), uc(9)]]);
+  });
+
+  it("進行中の GET は中止し、次の取り直しを塞がない", async () => {
+    let calls = 0;
+    const channelsFetch = () => (++calls === 1 ? new Promise(() => {}) : Promise.resolve({ ok: true, text: async () => account("me")[0].textContent }));
+    const env = createEnv({ channelsDoc: docOf(1, 2), channelsFetch });
+    await env.boot();
+    await env.respond(GUIDE);
+    env.clickSubscribe();
+    await navigate(env);
+    assert.deepEqual([env.fetchCalls, env.store.has(LIST)], [times(CH, 2), true]);
+  });
+
+  it("/feed/channels の表示中は、埋め込みの古いデータを使わず GET する", async () => {
+    const env = createEnv({ pathname: CH, fetchOk: true, channelsDoc: docOf(1, 2) });
+    env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(9))));
+    await env.boot();
+    await env.respond(GUIDE);
+    assert.deepEqual(env.keys(), [uc(1), uc(2), uc(3), uc(9)]);
+    env.clickSubscribe();
+    await navigate(env);
+    assert.deepEqual([env.fetchCalls, env.keys()], [times(CH, 1), [uc(1), uc(2), uc(3)]]);
+  });
+
+  it("機能を OFF にしたら、登録ボタンの監視も外す", async () => {
+    const env = await rendered();
+    await env.settings(FEATURES(false));
+    env.store.set(LIST, JSON.stringify(EXTRA_CACHE()));
+    env.clickSubscribe();
+    assert.equal(env.store.has(LIST), true);
   });
 });

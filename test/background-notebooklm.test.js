@@ -3,7 +3,7 @@
 // fetch だけを fake にし、トークン取得 → RPC → 応答の解釈の流れは本物を動かす。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { G, loadBackground, senders, fakeResponse, plain } = require("./_background-harness");
+const { G, loadBackground, senders, fakeResponse, plain, settle } = require("./_background-harness");
 
 const A = G.Actions;
 const N = G.NotebookLm;
@@ -16,6 +16,9 @@ const HOME_HTML = '"cfb2h":"bl-1","SNlM0e":"at-1","oPEP7c":"first@example.com"';
 const failed = (error, extra = {}) => ({ returned: true, responses: [{ ok: false, error, ...extra }] });
 const answered = (response) => ({ returned: true, responses: [response] });
 const notOk = fakeResponse("", { ok: false, status: 0, type: "opaqueredirect" });
+const unreadableBody = { ok: true, status: 200, type: "basic", text: async () => { throw new Error("body stream broke"); } };
+/** NotebookLM 送信が ON の設定。 */
+const SEND_ON = { [K.SEARCH_FIXER_ENABLED]: true, [K.SEARCH_FIXER_FEATURES]: { notebookLmSend: true } };
 
 /** batchexecute の応答の形（4 行目の JSON の [0][2] に内側の JSON 文字列が入る）。 */
 const frame = (inner) => [")]}'", "", "100", JSON.stringify([["wrb.fr", "rpc", JSON.stringify(inner)]])].join("\n");
@@ -33,6 +36,9 @@ const notebookLmServer = (overrides = {}) => (url, init) => {
     [N.RPC_SOURCE_LIMIT]: fakeResponse("plan without the plus icon"),
     [N.RPC_ADD_SOURCES]: fakeResponse(frame([])),
   };
+  // 実在する 0 以外の authuser は、番号 0 と違うアカウントのページを返す。
+  const authuser = new URL(url).searchParams.get("authuser");
+  if (key === "home" && authuser) defaults.home = fakeResponse(HOME_HTML.replace("first@", `user${authuser}@`));
   const value = key in overrides ? overrides[key] : defaults[key];
   if (value instanceof Error) throw value;
   return typeof value === "function" ? value(url, init) : value;
@@ -175,6 +181,11 @@ describe("NOTEBOOK_LM_LIST", () => {
     assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: token fetch not ok: status=0 type=opaqueredirect"]);
   });
 
+  it("a token page that the server refuses is not a missing login", async () => {
+    const h = await loadBackground({ fetch: notebookLmServer({ home: fakeResponse("", { ok: false, status: 503 }) }) });
+    assert.deepStrictEqual(await list(h), failed("network-failed"));
+  });
+
   it("a token page without the tokens", async () => {
     const h = await loadBackground({ fetch: notebookLmServer({ home: fakeResponse("<html></html>") }) });
     assert.deepStrictEqual(await list(h), failed("protocol-changed"));
@@ -189,7 +200,12 @@ describe("NOTEBOOK_LM_LIST", () => {
   it("a token page whose body cannot be read", async () => {
     const unreadable = { ok: true, status: 200, type: "basic", text: async () => { throw new Error("body stream broke"); } };
     const h = await loadBackground({ fetch: notebookLmServer({ home: unreadable }) });
-    assert.deepStrictEqual(await list(h), failed("body stream broke"));
+    assert.deepStrictEqual(await list(h), failed("network-failed"));
+  });
+
+  it("a list rpc whose body cannot be read", async () => {
+    const h = await loadBackground({ fetch: notebookLmServer({ [N.RPC_LIST_NOTEBOOKS]: unreadableBody }) });
+    assert.deepStrictEqual(await list(h), failed("rpc-failed"));
   });
 
   it("a list rpc that cannot be fetched", async () => {
@@ -399,7 +415,148 @@ describe("NOTEBOOK_LM_SEND", () => {
       assert.deepStrictEqual(result, failed("add-failed", { notebookId: NOTEBOOK_ID, createdHere: true, url: NEW_NOTEBOOK_URL }));
       assert.deepStrictEqual(h.warnings, ["[Vuora] NotebookLM: add: 200 応答だが payload を解釈できません — 仕様変更の可能性"]);
     });
+
+    it("an add rpc whose body cannot be read keeps the notebook created here", async () => {
+      const h = await loadBackground(server({ [N.RPC_ADD_SOURCES]: unreadableBody }));
+      const result = await sendTo(h, { urls: [VIDEO_A] });
+      assert.deepStrictEqual(result, failed("add-failed", { notebookId: NOTEBOOK_ID, createdHere: true, url: NEW_NOTEBOOK_URL }));
+    });
   });
+});
+
+describe("the account shown on the page", () => {
+  const CACHE = { at: 1_700_000_000_000, accounts: [{ index: 0, email: "old@example.com" }] };
+  const load = (server = {}) => loadBackground({ fetch: notebookLmServer(server),
+    data: { ...SEND_ON, [K.NOTEBOOK_LM_ACCOUNTS_CACHE]: CACHE } });
+  const requests = [
+    ["LIST", (h, accountEmail) => list(h, { accountEmail })],
+    ["SEND to a new notebook", (h, accountEmail) => sendTo(h, { urls: [VIDEO_A], accountEmail })],
+    ["SEND to an existing notebook", (h, accountEmail) => sendTo(h, { urls: [VIDEO_A], notebookId: NOTEBOOK_ID, accountEmail })],
+  ];
+
+  for (const [name, request] of requests) {
+    it(`${name}: the same account in another letter case is accepted`, async () => {
+      const h = await load();
+      assert.equal((await request(h, "First@Example.com")).responses[0].ok, true);
+    });
+
+    it(`${name}: another account sends no rpc and drops the cached list`, async () => {
+      const h = await load();
+      assert.deepStrictEqual(await request(h, "old@example.com"), failed("account-changed"));
+      assert.deepStrictEqual(rpcCalls(h), []);
+      assert.equal(K.NOTEBOOK_LM_ACCOUNTS_CACHE in h.data, false);
+      assert.equal(h.warnings.join().includes("@"), false);
+    });
+
+    it(`${name}: a page without the email sends no rpc`, async () => {
+      const h = await load({ home: fakeResponse('"cfb2h":"bl-1","SNlM0e":"at-1"') });
+      assert.deepStrictEqual(await request(h, "first@example.com"), failed("protocol-changed"));
+      assert.deepStrictEqual(rpcCalls(h), []);
+    });
+
+    it(`${name}: account 0 without an expected account does not need the page email`, async () => {
+      const h = await load({ home: fakeResponse('"cfb2h":"bl-1","SNlM0e":"at-1"') });
+      assert.equal((await request(h, undefined)).responses[0].ok, true);
+    });
+  }
+
+  for (const [name, accountEmail] of [["a number", 5], ["an empty string", ""], ["too long", `${"a".repeat(320)}@x`]]) {
+    it(`an expected account that is ${name} is refused before any fetch`, async () => {
+      const h = await load();
+      assert.deepStrictEqual(await sendTo(h, { urls: [VIDEO_A], accountEmail }), failed("invalid-account"));
+      assert.deepStrictEqual(h.calls.fetch, []);
+    });
+  }
+
+  it("a mismatch also drops the list held in memory", async () => {
+    const h = await load();
+    await accounts(h);
+    await list(h, { accountEmail: "old@example.com" });
+    h.calls.fetch.length = 0;
+    await accounts(h);
+    assert.equal(h.calls.fetch.length, 10);
+  });
+
+  it("a listing that was running during a mismatch is not kept", async () => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const server = notebookLmServer();
+    let probes = 0;
+    const h = await loadBackground({ data: SEND_ON,
+      fetch: async (url, init) => { if (++probes <= 10) await gate; return server(url, init); } });
+    const listing = accounts(h);
+    await settle();
+    await list(h, { accountEmail: "old@example.com" });
+    release();
+    await listing;
+    assert.equal(K.NOTEBOOK_LM_ACCOUNTS_CACHE in h.data, false);
+  });
+});
+
+describe("an account index above 0 without an expected account", () => {
+  const page = (email) => fakeResponse(`"cfb2h":"bl-1","SNlM0e":"at-1"${email ? `,"oPEP7c":"${email}"` : ""}`);
+  /** 番号ごとのトークンページ（番号 0 は URL に authuser が無い）。 */
+  const load = (zero, one) => {
+    const server = notebookLmServer();
+    return loadBackground({ fetch: (url, init) => {
+      if (init?.method === "POST") return server(url, init);
+      const value = new URL(url).searchParams.has("authuser") ? one : zero;
+      if (value instanceof Error) throw value;
+      return value;
+    } });
+  };
+  const gets = (h) => h.calls.fetch.filter((call) => call.method !== "POST").length;
+  const requests = [
+    ["LIST", (h, accountIndex) => list(h, { accountIndex })],
+    ["SEND", (h, accountIndex) => sendTo(h, { urls: [VIDEO_A], accountIndex })],
+  ];
+
+  for (const [name, request] of requests) {
+    it(`${name}: the page of account 0 means the number does not exist`, async () => {
+      const h = await load(page("Same@example.com"), page("same@example.com"));
+      assert.deepStrictEqual(await request(h, 1), failed("account-changed"));
+      assert.deepStrictEqual(rpcCalls(h), []);
+    });
+
+    it(`${name}: another account is used`, async () => {
+      const h = await load(page("zero@example.com"), page("one@example.com"));
+      assert.equal((await request(h, 1)).responses[0].ok, true);
+      assert.equal(gets(h), 2);
+    });
+
+    it(`${name}: account 0 needs no other page`, async () => {
+      const h = await load(page("zero@example.com"), page("one@example.com"));
+      await request(h, 0);
+      assert.equal(gets(h), 1);
+    });
+
+    it(`${name}: a page of account 0 that cannot be fetched stops the request`, async () => {
+      const h = await load(new Error("offline"), page("one@example.com"));
+      assert.deepStrictEqual(await request(h, 1), failed("network-failed"));
+      assert.deepStrictEqual(rpcCalls(h), []);
+    });
+
+    for (const status of [429, 503]) {
+      it(`${name}: a page of account 0 that answers ${status} stops the request`, async () => {
+        const h = await load(fakeResponse("", { ok: false, status }), page("zero@example.com"));
+        assert.deepStrictEqual(await request(h, 1), failed("network-failed"));
+        assert.deepStrictEqual(rpcCalls(h), []);
+      });
+    }
+
+    it(`${name}: goes on when account 0 is signed out`, async () => {
+      const h = await load(notOk, page("one@example.com"));
+      assert.equal((await request(h, 1)).responses[0].ok, true);
+    });
+
+    for (const [case_, zero, one] of [["account 0", "", "one@example.com"], ["the chosen account", "zero@example.com", ""]]) {
+      it(`${name}: stops when the email of ${case_} is unknown`, async () => {
+        const h = await load(page(zero), page(one));
+        assert.deepStrictEqual(await request(h, 1), failed("protocol-changed"));
+        assert.deepStrictEqual(rpcCalls(h), []);
+      });
+    }
+  }
 });
 
 describe("NOTEBOOK_LM_ACCOUNTS", () => {
@@ -513,7 +670,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
     const CACHED = [{ index: 0, email: "cached@example.com" }];
 
     it("the result is written to storage", async () => {
-      const h = await loadBackground({ fetch: accountPages(TWO) });
+      const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON });
       await accounts(h);
       assert.deepStrictEqual(h.writes, [{
         [K.NOTEBOOK_LM_ACCOUNTS_CACHE]: { at: h.clock.now, accounts: [{ index: 0, email: "a@example.com" }, { index: 1, email: "b@example.com" }] },
@@ -521,15 +678,83 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
     });
 
     it("a storage write that fails does not fail the list", async () => {
-      const h = await loadBackground({ fetch: accountPages(TWO), failSet: (record) => (K.NOTEBOOK_LM_ACCOUNTS_CACHE in record ? new Error("quota") : undefined) });
+      const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON, failSet: (record) => (K.NOTEBOOK_LM_ACCOUNTS_CACHE in record ? new Error("quota") : undefined) });
       assert.deepStrictEqual(await accounts(h), answered({
         ok: true, at: h.clock.now, accounts: [{ index: 0, email: "a@example.com" }, { index: 1, email: "b@example.com" }],
       }));
       assert.deepStrictEqual(h.writes, []);
     });
 
+    it("a list cut short by a network failure is returned but not kept", async () => {
+      const h = await loadBackground({ data: SEND_ON,
+        fetch: accountPages(["a@example.com", "b@example.com", "c@example.com"], { 2: new Error("offline") }) });
+      const result = await accounts(h);
+      await accounts(h);
+      assert.deepStrictEqual(result.responses[0].accounts.map((account) => account.index), [0, 1]);
+      assert.equal(result.responses[0].partial, true);
+      assert.deepStrictEqual(h.writes, []);
+      assert.equal(h.calls.fetch.length, PAGES * 2);
+    });
+
+    it("a list cut short by a server error is not kept", async () => {
+      const h = await loadBackground({ data: SEND_ON,
+        fetch: accountPages(["a@example.com", "b@example.com", "c@example.com"], { 2: fakeResponse("", { ok: false, status: 503 }) }) });
+      assert.equal((await accounts(h)).responses[0].partial, true);
+      assert.deepStrictEqual(h.writes, []);
+    });
+
+    it("an expired list is removed from storage at startup", async () => {
+      const at = 1_700_000_000_000 - N.ACCOUNTS_CACHE_TTL_MS;
+      const h = await loadBackground({ data: { ...SEND_ON, [K.NOTEBOOK_LM_ACCOUNTS_CACHE]: { at, accounts: CACHED } } });
+      assert.equal(K.NOTEBOOK_LM_ACCOUNTS_CACHE in h.data, false);
+    });
+
+    for (const [name, data] of [["no list", SEND_ON],
+      ["a fresh list", { ...SEND_ON, [K.NOTEBOOK_LM_ACCOUNTS_CACHE]: { at: 1_700_000_000_000, accounts: CACHED } }]]) {
+      it(`startup with ${name} removes nothing`, async () => {
+        const removed = [];
+        await loadBackground({ data, failRemove: (keys) => { removed.push(...keys); return false; } });
+        assert.equal(removed.includes(K.NOTEBOOK_LM_ACCOUNTS_CACHE), false);
+      });
+    }
+
+    it("a list that expired while running is removed when it is read", async () => {
+      let loggedIn = true;
+      const pages = accountPages(TWO);
+      const h = await loadBackground({ data: SEND_ON, fetch: (url) => (loggedIn ? pages(url) : notOk) });
+      await accounts(h);
+      h.clock.now += N.ACCOUNTS_CACHE_TTL_MS;
+      loggedIn = false;
+      await accounts(h);
+      assert.equal(K.NOTEBOOK_LM_ACCOUNTS_CACHE in h.data, false);
+    });
+
+    for (const [name, key, value] of [
+      ["the YouTube master toggle", K.SEARCH_FIXER_ENABLED, false],
+      ["the NotebookLM sub-feature", K.SEARCH_FIXER_FEATURES, { notebookLmSend: false }],
+    ]) {
+      it(`turning off ${name} forgets the list in storage and memory`, async () => {
+        const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON });
+        await accounts(h);
+        h.data[key] = value;
+        h.changed({ [key]: { oldValue: SEND_ON[key], newValue: value } });
+        await settle();
+        assert.equal(K.NOTEBOOK_LM_ACCOUNTS_CACHE in h.data, false);
+        await accounts(h);
+        assert.equal(h.calls.fetch.length, PAGES * 2);
+      });
+    }
+
+    it("a list fetched while the feature is turned off is not written back", async () => {
+      let h;
+      const pages = accountPages(TWO);
+      h = await loadBackground({ data: SEND_ON, fetch: (url) => { h.data[K.SEARCH_FIXER_ENABLED] = false; return pages(url); } });
+      await accounts(h);
+      assert.deepStrictEqual(h.writes, []);
+    });
+
     it("a second call within the lifetime", async () => {
-      const h = await loadBackground({ fetch: accountPages(TWO) });
+      const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON });
       const first = await accounts(h);
       const second = await accounts(h);
       assert.deepStrictEqual(second, first);
@@ -537,7 +762,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
     });
 
     it("a second call one millisecond before the lifetime ends", async () => {
-      const h = await loadBackground({ fetch: accountPages(TWO) });
+      const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON });
       await accounts(h);
       h.clock.now += N.ACCOUNTS_CACHE_TTL_MS - 1;
       await accounts(h);
@@ -587,7 +812,7 @@ describe("NOTEBOOK_LM_ACCOUNTS", () => {
   });
 
   it("two calls at the same time probe once", async () => {
-    const h = await loadBackground({ fetch: accountPages(TWO) });
+    const h = await loadBackground({ fetch: accountPages(TWO), data: SEND_ON });
     const [first, second] = await Promise.all([accounts(h), accounts(h)]);
     assert.deepStrictEqual(second, first);
     assert.equal(h.calls.fetch.length, PAGES);

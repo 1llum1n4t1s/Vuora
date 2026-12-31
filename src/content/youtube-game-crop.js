@@ -61,6 +61,8 @@
   const temporary = new Map();
   /** 保存データ（チャンネルキー → 範囲）。localStorage の写し。 */
   let store = loadStore();
+  /** 直近の保存が失敗し、store がページ内にしか無い状態 */
+  let unsaved = false;
   /** video → 退避した元の inline 値 */
   const originals = new WeakMap();
   let lastApplied = "";
@@ -80,11 +82,24 @@
   }
 
   function saveStore() {
-    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(Core.normalizeStore(store))); } catch { /* 保存できなくてもこのページ内では保持する */ }
+    try {
+      window.localStorage.setItem(STORE_KEY, JSON.stringify(Core.normalizeStore(store)));
+      unsaved = false;
+    } catch {
+      unsaved = true; // 保存できなくてもこのページ内では保持する
+    }
   }
 
   function onStorage(event) {
     if (event.key !== STORE_KEY && event.key !== null) return;
+    store = loadStore();
+    unsaved = false;
+    scheduleRender();
+  }
+
+  // bfcache の凍結中は storage イベントが届かないため、復帰時に読み直して別タブの保存を消さない。
+  function onPageShow(event) {
+    if (!event.persisted || !active || unsaved) return;
     store = loadStore();
     scheduleRender();
   }
@@ -406,7 +421,8 @@
     const region = getRegion(target);
     if (!section) buildSection();
     updateSection(region);
-    window.__cpaYouTubeOverlay?.mount("crop", section);
+    const overlay = window.__cpaYouTubeOverlay;
+    if (overlay && !overlay.has("crop")) overlay.mount("crop", section);
     // 選択中・広告中・OFF・範囲なしは元の表示にする。
     if (selecting || isAd(player) || !region?.on) restoreVideo(video);
     else applyToVideo(video, player, region);
@@ -434,6 +450,7 @@
     try { observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "href", "video-id"] }); } catch { /* 文書破棄中 */ }
     document.addEventListener("yt-navigate-finish", scheduleRender, true);
     window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
     render();
   }
 
@@ -444,6 +461,7 @@
     observer = null;
     document.removeEventListener("yt-navigate-finish", scheduleRender, true);
     window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", onPageShow);
     endSelecting();
     releaseVideo();
     if (wasActive || section) removeSection();

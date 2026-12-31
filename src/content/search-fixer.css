@@ -110,11 +110,9 @@ ytd-app:has(a.__cpa-sfx-subs-injected),
 ytd-app:has(a.__cpa-sfx-subs-shortcut) {
   --cpa-subs-fg-primary: #0f0f0f;
   --cpa-subs-fg-secondary: #606060;
-  --cpa-subs-bg-card: rgba(0, 0, 0, 0.04);
   --cpa-subs-bg-card-hover: rgba(0, 0, 0, 0.08);
   --cpa-subs-bg-thumb: #d9d9d9;
   --cpa-subs-divider: rgba(0, 0, 0, 0.1);
-  --cpa-subs-bg-page: #ffffff;
   --cpa-subs-bg-toolbar: rgba(255, 255, 255, 0.96);
   --cpa-subs-bg-input: rgba(0, 0, 0, 0.05);
   --cpa-subs-bg-input-hover: rgba(0, 0, 0, 0.08);
@@ -126,11 +124,9 @@ html[dark] ytd-app:has(a.__cpa-sfx-subs-injected),
 html[dark] ytd-app:has(a.__cpa-sfx-subs-shortcut) {
   --cpa-subs-fg-primary: #f1f1f1;
   --cpa-subs-fg-secondary: #aaaaaa;
-  --cpa-subs-bg-card: rgba(255, 255, 255, 0.06);
   --cpa-subs-bg-card-hover: rgba(255, 255, 255, 0.12);
   --cpa-subs-bg-thumb: #272727;
   --cpa-subs-divider: rgba(255, 255, 255, 0.12);
-  --cpa-subs-bg-page: #0f0f0f;
   --cpa-subs-bg-toolbar: rgba(15, 15, 15, 0.96);
   --cpa-subs-bg-input: rgba(255, 255, 255, 0.08);
   --cpa-subs-bg-input-hover: rgba(255, 255, 255, 0.14);

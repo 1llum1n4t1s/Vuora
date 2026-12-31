@@ -4,7 +4,8 @@
 // 配信されていた時刻」を `yyyy/MM/dd　hh:mm:ss`（全角スペース区切り・全桁ゼロ埋め・24 時間制・
 // ローカルタイム）で、プレーヤー操作と共通の枠内に表示する。
 // YouTube の top frame のみで動作し、配信アーカイブ
-// （liveBroadcastDetails を持ち isLiveNow !== true）のときだけ出す。
+// （liveBroadcastDetails を持ち isLiveNow !== true、endTimestamp あり、開始も終了も過去）のときだけ出す。
+// 公開待ちの配信・プレミア（`isUpcoming` の印がある、開始か終了が未来、または endTimestamp なし）は、予定時刻を出さず保存もしない。
 //
 // 有効化は YouTube 機能拡張のサブ機能として制御する: master `searchFixerEnabled` AND
 // `searchFixerFeatures.broadcastClock` の両方 true で activate（独立 storage key は持たず、
@@ -60,7 +61,7 @@
   /** same-origin fetch 失敗時の exponential backoff（search-fixer.js の確立パターンと同型:
    *  2s スタート → 倍々 → 60s 上限、成功で 0 リセット）。失敗は cache しない設計のため、
    *  高頻度 MutationObserver 経由の rescan が失敗 fetch を無制限に連打するのを構造的に防ぐ。
-   *  配信中ライブ（アーカイブ化待ちで cache しない）への再 fetch もこの backoff で抑制される。 */
+   *  配信中ライブ・公開待ち（アーカイブ化待ちで cache しない）への再 fetch もこの backoff で抑制される。 */
   let fetchBackoffMs = 0;
   let fetchLastFailedAt = 0;
   const FETCH_BACKOFF_INITIAL_MS = 2000;
@@ -134,17 +135,23 @@
 
   // ---------- 配信情報の取得（fetch + cache） ----------
 
+  /** 公開待ち。終了予定時刻が付くものや、予定を過ぎても始まらないものもあるため、開始か終了が未来なら公開待ちとみなす。 */
+  function isUpcoming(info) {
+    return info.startMs > Date.now() || info.endMs > Date.now();
+  }
+
   /**
    * videoId の配信情報を解決する。sessionStorage cache を優先し、無ければ same-origin fetch。
    * @returns {Promise<{ startMs:number, endMs:(number|null), isLiveNow:boolean } | { none:true } | null>}
    *   - アーカイブ: { startMs, endMs, isLiveNow:false }
    *   - 通常動画（配信由来でない）: { none:true }（負例 cache）
-   *   - 配信中ライブ / 一時失敗: null（cache せず、次回再試行）
+   *   - 配信中ライブ / 公開待ち / 一時失敗: null（cache せず、次回再試行）
    */
   async function resolveBroadcastInfo(videoId, signal) {
     const cacheKey = BroadcastClock.CACHE_PREFIX + videoId;
     const cached = readSession(cacheKey);
-    if (cached) return cached;
+    // 公開待ちを保存した古い cache（終了時刻なし・開始か終了が未来）は使わず取り直す
+    if (cached && (cached.none === true || (Number.isFinite(cached.endMs) && !isUpcoming(cached)))) return cached;
 
     let html = null;
     try {
@@ -164,6 +171,9 @@
     }
     if (!chrome?.runtime?.id) return null;
 
+    // 公開待ちは予定時刻の有無や経過によらず対象外（cache せず再判定する）
+    if (/"isUpcoming"\s*:\s*true/.test(html)) return null;
+
     const info = BroadcastClock.parseLiveBroadcastDetails(html);
     if (!info) {
       // 配信由来でない通常動画 → 負例 cache（以後 fetch しない）
@@ -171,8 +181,8 @@
       writeSession(cacheKey, none);
       return none;
     }
-    if (info.isLiveNow) {
-      // 配信中ライブは対象外。後でアーカイブ化したら再判定したいので cache しない
+    if (info.isLiveNow || info.endMs === null || isUpcoming(info)) {
+      // 配信中ライブと、上の印が無い公開待ちは対象外。後でアーカイブ化したら再判定したいので cache しない
       return null;
     }
     // アーカイブ確定 → positive cache
@@ -204,7 +214,8 @@
 
   function attachOverlay() {
     if (!overlayEl) return;
-    window.__cpaYouTubeOverlay.mount("broadcast", overlayEl);
+    const overlay = window.__cpaYouTubeOverlay;
+    if (!overlay.has("broadcast")) overlay.mount("broadcast", overlayEl);
   }
 
   function removeOverlay() {
@@ -375,7 +386,7 @@
     if (info) {
       fetchBackoffMs = 0;
     } else {
-      // 一時失敗 / 配信中ライブ（いずれも cache されない）→ 次回試行を指数的に遅らせる
+      // 一時失敗 / 配信中ライブ・公開待ち（いずれも cache されない）→ 次回試行を指数的に遅らせる
       fetchLastFailedAt = Date.now();
       fetchBackoffMs = fetchBackoffMs > 0
         ? Math.min(fetchBackoffMs * 2, FETCH_BACKOFF_MAX_MS)
@@ -390,8 +401,8 @@
       broadcastInfo = info;
       showClock();
     } else {
-      // 通常動画 / 配信中 / 取得失敗 → HUD は出さない。
-      // 通常動画（none）だけは動画が変わるまで再判定しない。配信中・失敗は従来どおり backoff 付きで再試行する。
+      // 通常動画 / 配信中 / 公開待ち / 取得失敗 → HUD は出さない。
+      // 通常動画（none）だけは動画が変わるまで再判定しない。配信中・公開待ち・失敗は従来どおり backoff 付きで再試行する。
       if (info?.none === true) broadcastNone = true;
       hideClock();
     }

@@ -125,6 +125,11 @@ describe("parseSubsListFromYtInitialData", () => {
     });
   });
 
+  it("ハンドルの無いチャンネルは handle を空にして channelId で残す", () => {
+    const item = { channelRenderer: { channelId: uc(5), navigationEndpoint: { commandMetadata: { webCommandMetadata: { url: `/channel/${uc(5)}` } } }, title: { simpleText: "NoHandle" } } };
+    assert.deepEqual(parseData(feedData([item, item])).map((c) => [c.handle, c.channelId, c.name]), [["", uc(5), "NoHandle"]]);
+  });
+
   describe("channelId", () => {
     const idOf = (extra) => parseData(feedData([channelRenderer("@x", extra)]))[0].channelId;
 
@@ -316,12 +321,13 @@ describe("parseSubsListFromDom", () => {
     assert.deepEqual(list.map((c) => [c.handle, c.name]), [["@same", "First"]]);
   });
 
-  it("href に /channel/UC... が含まれれば channelId を取る", () => {
-    assert.deepEqual(parseCards([{ href: `/@id/channel/${uc(3)}?x=1`, text: "Id" }]).map((c) => c.channelId), [uc(3)]);
+  it("ハンドルの無い /channel/UC... は handle を空にして channelId で残し、重複は 1 件にする", () => {
+    const list = parseCards([{ href: `/channel/${uc(3)}?x=1`, text: "Id" }, { href: `/channel/${uc(3)}`, text: "Id2" }, { href: `/channel/${uc(4)}`, text: "Other" }]);
+    assert.deepEqual(list.map((c) => [c.handle, c.channelId, c.name]), [["", uc(3), "Id"], ["", uc(4), "Other"]]);
   });
 
-  it("href の /channel/UC... が短すぎれば channelId は空", () => {
-    assert.deepEqual(parseCards([{ href: "/@short/channel/UCtooshort", text: "Short" }]).map((c) => c.channelId), [""]);
+  it("ハンドルが無く /channel/UC... も短すぎれば捨てる", () => {
+    assert.deepEqual(parseCards([{ href: "/channel/UCtooshort", text: "Short" }]), []);
   });
 });
 

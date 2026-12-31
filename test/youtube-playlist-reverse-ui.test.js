@@ -599,6 +599,51 @@ describe("postState / onMessage（MAIN 側への通知）", () => {
     assert.deepEqual(h.states(), [null]);
   });
 
+  describe("ミニプレーヤー（/watch から離れても再生が続く）", () => {
+    /** /watch で描画した後、URL が / へ移った状態 */
+    const toHome = (h) => {
+      h.location.pathname = "/";
+      h.location.search = "";
+      h.finishNavigate();
+      h.flushFrames();
+      h.heartbeat();
+    };
+
+    it("逆順の再生リストを見ていたら、同じ ID を送り続ける", () => {
+      const h = createHarness({ stored: JSON.stringify([LIST]) });
+      h.activate();
+      toHome(h);
+      assert.deepEqual(h.states(), [LIST, LIST]);
+    });
+
+    it("直前の動画ページに再生リストが無ければ null を通知する", () => {
+      const h = createHarness({ stored: JSON.stringify([LIST]) });
+      h.activate();
+      h.location.search = "?v=vid2";
+      h.finishNavigate();
+      h.flushFrames();
+      toHome(h);
+      assert.equal(h.states().at(-1), null);
+    });
+
+    it("逆順にしていない再生リストは null を通知する", () => {
+      const h = createHarness();
+      h.activate();
+      toHome(h);
+      assert.deepEqual(h.states(), [null, null]);
+    });
+
+    it("OFF にすると覚えた再生リストを忘れる", () => {
+      const h = createHarness({ stored: JSON.stringify([LIST]) });
+      h.activate();
+      h.setOn(false);
+      h.location.pathname = "/";
+      h.location.search = "";
+      h.setOn(true);
+      assert.equal(h.states().at(-1), null);
+    });
+  });
+
   it("ミックスの URL では null を通知する", () => {
     const h = createHarness({ search: "?v=vid1&list=RDabc123", stored: JSON.stringify(["RDabc123"]) });
     h.activate();

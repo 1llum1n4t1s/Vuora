@@ -31,6 +31,48 @@ const seedAccounts = (env) => { env.fns.accounts = PEOPLE; env.fns.accountsAt = 
 
 const selectLabels = (env) => env.fns.panelEl.find((el) => el.tagName === "SELECT").children.map((o) => o.textContent);
 
+describe("a list cut short", () => {
+  it("is shown but fetched again the next time", async () => {
+    const env = active();
+    env.handlers[ACCOUNTS] = () => goodAccounts(env, { partial: true });
+    await env.fns.loadAccounts();
+    assert.deepEqual(env.fns.accounts, PEOPLE);
+    env.handlers[ACCOUNTS] = () => goodAccounts(env);
+    await env.fns.loadAccounts();
+    await env.fns.loadAccounts();
+    assert.equal(env.sent(ACCOUNTS).length, 2);
+  });
+});
+
+describe("the account shown on the page", () => {
+  it("is passed with the notebook list request", async () => {
+    const env = active();
+    env.handlers[ACCOUNTS] = () => goodAccounts(env);
+    env.fns.accountIndex = 1;
+    await env.fns.loadNotebooks();
+    assert.deepEqual(env.sent(LIST)[0].data, { accountIndex: 1, accountEmail: "b@example.com" });
+  });
+
+  it("changing reloads the accounts and shows its own message", async () => {
+    const env = active();
+    env.mountAnchor("watch");
+    env.go("/watch", "?v=aaaaaaaaaaa");
+    env.fns.syncButton();
+    env.handlers[ACCOUNTS] = () => goodAccounts(env);
+    await env.settle();
+    env.i18n.nlmErrorAccountChanged = "changed";
+    env.handlers[LIST] = () => ({ ok: false, error: "account-changed" });
+    env.messages.length = 0;
+    env.fns.openPanel();
+    await env.settle();
+    await env.settle();
+    assert.equal(env.fns.panelEl.textContent.includes("changed"), true);
+    assert.equal(env.sent(ACCOUNTS).length >= 1, true);
+    assert.equal(env.sent(LIST).length, 1);
+    assert.deepEqual([env.fns.notebooks, selectLabels(env).slice(0, 2)], [null, ["a@example.com", "b@example.com"]]);
+  });
+});
+
 describe("loadAccounts", () => {
   it("before the feature is active", async () => {
     const env = loadNotebookLm();
@@ -185,7 +227,7 @@ describe("loadAccounts", () => {
     env.handlers[LIST] = () => new Promise(() => {});
     env.fns.openPanel();
     await env.settle();
-    assert.deepEqual([env.fns.panelState, selectLabels(env)], ["loading", ["a@example.com", "b@example.com"]]);
+    assert.deepEqual([env.fns.panelState, selectLabels(env).slice(0, 3)], ["loading", ["a@example.com", "b@example.com", "Account 2"]]);
   });
 
   it("the open list panel switches the selector to email addresses", async () => {
@@ -198,7 +240,7 @@ describe("loadAccounts", () => {
     env.fns.renderPanelList();
     pending.resolve(goodAccounts(env));
     await env.settle();
-    assert.deepEqual([env.fns.panelState, selectLabels(env)], ["list", ["a@example.com", "b@example.com"]]);
+    assert.deepEqual([env.fns.panelState, selectLabels(env).slice(0, 3)], ["list", ["a@example.com", "b@example.com", "Account 2"]]);
   });
 
   it("the open error panel is not overwritten", async () => {
@@ -210,7 +252,7 @@ describe("loadAccounts", () => {
     env.fns.renderPanelError("boom");
     pending.resolve(goodAccounts(env));
     await env.settle();
-    assert.deepEqual(env.fns.panelEl.children.map((c) => c.textContent), ["boom", "Open Gemini Notebook"]);
+    assert.deepEqual(env.fns.panelEl.children.filter((c) => c.className !== "__cpa-nlm-account").map((c) => c.textContent), ["boom", "Open Gemini Notebook"]);
   });
 
   it("the expiry timer drops the cache and reloads notebooks while the button is on the page", async () => {

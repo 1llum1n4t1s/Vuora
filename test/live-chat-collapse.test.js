@@ -48,7 +48,7 @@ const createChatPage = () => {
   const context = vm.createContext({
     document, window: {}, chrome: { runtime: { id: "test" } },
     active: true, enabled: true, orphanCleanupRan: false, commentsRevealed: false,
-    CLASS_PROCESSED: "cpa-sfx-processed",
+    scheduleScan() {},
     f: () => context.active && context.enabled && !context.orphanCleanupRan,
     isWatchPage: () => true,
     stopSubsSortLabelRepair() {}, removeCommentsToggle() {},

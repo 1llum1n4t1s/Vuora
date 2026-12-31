@@ -52,6 +52,8 @@
   let renderScheduled = false;
   let heartbeat = null;
   let lastPosted = undefined;
+  /** @type {string | null} 最後に /watch で見ていた再生リスト ID（ミニプレーヤー中の通知に使う） */
+  let watchListId = null;
   /** @type {string[]} 逆順にした再生リスト ID（新しいものが末尾） */
   let reversedLists = loadLists();
 
@@ -97,9 +99,14 @@
     try { window.postMessage(JSON.stringify({ channel: CHANNEL, session, ...message }), location.origin); } catch { /* 文書破棄中 */ }
   }
 
-  /** 動画ページで逆順にしている再生リスト ID を MAIN 側へ通知する（heartbeat を兼ねる）。 */
+  /**
+   * 逆順にしている再生リスト ID を MAIN 側へ通知する（heartbeat を兼ねる）。
+   * ミニプレーヤーは URL が /watch でなくなっても再生が続くため、直前に /watch で見ていた ID を使う
+   * （その再生リストを再生中でなければ、MAIN 側は何もしない）。
+   */
   function postState(force = false) {
-    const listId = location.pathname === "/watch" && isReversed(currentListId()) ? currentListId() : null;
+    if (location.pathname === "/watch") watchListId = currentListId();
+    const listId = isReversed(watchListId) ? watchListId : null;
     if (!force && listId === lastPosted) return;
     lastPosted = listId;
     post({ type: "state", listId });
@@ -340,6 +347,7 @@
     window.removeEventListener("message", onMessage);
     removeUI();
     lastPosted = undefined;
+    watchListId = null;
     post({ type: "stop" });
   }
 

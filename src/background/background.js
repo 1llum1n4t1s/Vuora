@@ -510,7 +510,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: "sender-rejected" });
       return false;
     }
-    notebookLmClient.listNotebooks(request.data?.accountIndex)
+    notebookLmClient.listNotebooks(request.data?.accountIndex, request.data?.accountEmail)
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err?.message ?? err) }));
     return true;
@@ -579,6 +579,9 @@ function isFromYouTubeContentScript(sender, topFrameOnly = false, allowNoCookie 
 
 // RPC と共有キャッシュは NotebookLM クライアント内だけで保持する。
 const notebookLmClient = (() => {
+  /** 未ログインはログイン画面への転送で分かる。429・5xx などの一時的な失敗を未ログインとみなさない。 */
+  const notOkError = (res) => (res.type === "opaqueredirect" ? "not-authorized" : "network-failed");
+
   /**
    * NotebookLM トップページから build label (`bl`) と XSRF トークン (`at`) を取得する。
    *
@@ -588,7 +591,12 @@ const notebookLmClient = (() => {
    *
    * @returns {Promise<{ok: true, bl: string, at: string} | {ok: false, error: string}>}
    */
-  async function fetchNotebookLmTokens(accountIndex) {
+  async function fetchNotebookLmTokens(accountIndex, accountEmail) {
+    // 画面に出していたメール（分かるときだけ）。ログイン順が変わると同じ authuser が別アカウントになる。
+    if (accountEmail !== undefined && accountEmail !== null
+      && (typeof accountEmail !== "string" || accountEmail === "" || accountEmail.length > 320)) {
+      return { ok: false, error: "invalid-account" };
+    }
     let res;
     try {
       // redirect:"manual" は CLAUDE.md §外部 fetch allowlist 設計の共通必須要件（/rere RC-F）。
@@ -604,14 +612,48 @@ const notebookLmClient = (() => {
       return { ok: false, error: "network-failed" };
     }
     if (!res.ok) {
-      // opaqueredirect（type === "opaqueredirect"）も status 0 / ok false で来る = 未ログイン。
       logNotebookLm(`token fetch not ok: status=${res.status} type=${res.type}`);
-      return { ok: false, error: "not-authorized" };
+      return { ok: false, error: notOkError(res) };
     }
-    const html = await res.text();
+    let html;
+    try {
+      html = await res.text();
+    } catch (err) {
+      logNotebookLm("token body read failed", err);
+      return { ok: false, error: "network-failed" };
+    }
     const bl = NotebookLm.extractToken(html, "cfb2h");
     const at = NotebookLm.extractToken(html, "SNlM0e");
-    if (bl && at) return { ok: true, bl, at, accountIndex: NotebookLm.normalizeAccountIndex(accountIndex) };
+    if (bl && at) {
+      if (accountEmail) {
+        const email = NotebookLm.extractToken(html, NotebookLm.ACCOUNT_EMAIL_KEY);
+        if (!email) {
+          logNotebookLm("token page has no account email — NotebookLM 側の仕様変更の可能性");
+          return { ok: false, error: "protocol-changed" };
+        }
+        if (email.toLowerCase() !== accountEmail.toLowerCase()) {
+          logNotebookLm("account at this authuser differs from the one shown");
+          await forgetAccounts();
+          return { ok: false, error: "account-changed" };
+        }
+      } else if (NotebookLm.normalizeAccountIndex(accountIndex) > 0) {
+        // 存在しない authuser は番号 0 のページを返す。期待値が無いときはメールを番号 0 と比べ、
+        // 別のアカウントと確かめられなければ止める。番号 0 が未ログインなら、そのページは番号 0 のものではない。
+        const email = NotebookLm.extractToken(html, NotebookLm.ACCOUNT_EMAIL_KEY);
+        if (!email) {
+          logNotebookLm("token page has no account email — NotebookLM 側の仕様変更の可能性");
+          return { ok: false, error: "protocol-changed" };
+        }
+        const zero = await probeNotebookLmAccount(0).catch(() => ({ ok: false, error: "network-failed" }));
+        if (!zero.ok && zero.error !== "not-authorized") return { ok: false, error: zero.error };
+        if (zero.ok && zero.email.toLowerCase() === email.toLowerCase()) {
+          logNotebookLm("authuser does not exist and resolves to the default account");
+          await forgetAccounts();
+          return { ok: false, error: "account-changed" };
+        }
+      }
+      return { ok: true, bl, at, accountIndex: NotebookLm.normalizeAccountIndex(accountIndex) };
+    }
     // 200 が返ったのにトークンが取れない = NotebookLM 側の HTML 構造変更が最有力。
     logNotebookLm(`token extraction failed (cfb2h=${!!bl} SNlM0e=${!!at}) — NotebookLM 側の仕様変更の可能性`);
     return { ok: false, error: "protocol-changed" };
@@ -667,7 +709,13 @@ const notebookLmClient = (() => {
       logNotebookLm(`rpc ${rpcId} not ok: status=${res.status} type=${res.type}`);
       return null;
     }
-    return await res.text();
+    // 本文の受信中に切れた場合も通信失敗として扱う（呼び出し元が作成済みノートブックの ID を返せる）。
+    try {
+      return await res.text();
+    } catch (err) {
+      logNotebookLm(`rpc ${rpcId} body read failed`, err);
+      return null;
+    }
   }
 
   /**
@@ -709,7 +757,7 @@ const notebookLmClient = (() => {
       return { ok: false, error: "network-failed" };
     }
     // 未ログインは accounts.google.com への opaqueredirect（ok === false）。
-    if (!res.ok) return { ok: false, error: "not-authorized" };
+    if (!res.ok) return { ok: false, error: notOkError(res) };
     const reader = res.body?.getReader?.();
     if (!reader) {
       const email = NotebookLm.extractToken(await res.text(), NotebookLm.ACCOUNT_EMAIL_KEY);
@@ -736,14 +784,51 @@ const notebookLmClient = (() => {
     return { ok: false, error: "protocol-changed" };
   }
 
+  // メールアドレスは、期限が切れるか送信機能が OFF になったら端末に残さない。
+  const isFresh = (cache) => cache && Number.isFinite(cache.at)
+    && Date.now() >= cache.at && Date.now() - cache.at < NotebookLm.ACCOUNTS_CACHE_TTL_MS;
+  const forgetStoredAccounts = () => chrome.storage.local.remove(StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE)
+    .catch((err) => logNotebookLm("account cache remove failed", err));
+  // 破棄より前に始まった取得の結果は保存しない。
+  let accountsGeneration = 0;
+  function forgetAccounts() {
+    accountsGeneration++;
+    cachedNotebookLmAccounts = null;
+    inFlightNotebookLmAccounts = null;
+    return forgetStoredAccounts();
+  }
+
+  async function isSendEnabled() {
+    const stored = await chrome.storage.local
+      .get([StorageKeys.SEARCH_FIXER_ENABLED, StorageKeys.SEARCH_FIXER_FEATURES])
+      .catch(() => ({}));
+    return stored[StorageKeys.SEARCH_FIXER_ENABLED] === true
+      && SearchFixer.mergeFeatures(stored[StorageKeys.SEARCH_FIXER_FEATURES]).notebookLmSend === true;
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    const master = changes[StorageKeys.SEARCH_FIXER_ENABLED];
+    const features = changes[StorageKeys.SEARCH_FIXER_FEATURES];
+    if ((master && master.newValue !== true)
+      || (features && SearchFixer.mergeFeatures(features.newValue).notebookLmSend !== true)) {
+      forgetAccounts();
+    }
+  });
+
+  // 起動時は、期限切れが残っているときだけ消す。
+  chrome.storage.local.get(StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE).then((stored) => {
+    const cache = stored?.[StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE];
+    if (cache && !isFresh(cache)) return forgetStoredAccounts();
+  }).catch((err) => logNotebookLm("account cache read failed", err));
+
   async function listNotebookLmAccounts() {
-    const isFresh = (cache) => cache && Number.isFinite(cache.at)
-      && Date.now() >= cache.at && Date.now() - cache.at < NotebookLm.ACCOUNTS_CACHE_TTL_MS;
     if (isFresh(cachedNotebookLmAccounts)) return { ok: true, ...cachedNotebookLmAccounts };
     cachedNotebookLmAccounts = null;
     // 事前取得とパネル表示が重なっても probe は 1 回で済ませる（同時 10 fetch の二重発射を防ぐ）
     if (inFlightNotebookLmAccounts) return await inFlightNotebookLmAccounts;
-    inFlightNotebookLmAccounts = (async () => {
+    const generation = accountsGeneration;
+    const listing = inFlightNotebookLmAccounts = (async () => {
       const stored = await chrome.storage.local
         .get(StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE)
         .catch(() => ({}));
@@ -752,9 +837,11 @@ const notebookLmClient = (() => {
         cache && Array.isArray(cache.accounts) && cache.accounts.length > 0 &&
         isFresh(cache)
       ) {
-        cachedNotebookLmAccounts = { at: cache.at, accounts: cache.accounts };
-        return { ok: true, ...cachedNotebookLmAccounts };
+        const stillValid = { at: cache.at, accounts: cache.accounts };
+        if (generation === accountsGeneration) cachedNotebookLmAccounts = stillValid;
+        return { ok: true, ...stillValid };
       }
+      if (cache && !isFresh(cache)) await forgetStoredAccounts();
       // probe は並列。逐次だとアカウント数ぶん RTT が積み上がり、パネルを開いた直後の
       // セレクタが番号表示のまま待たされる。
       const probes = await Promise.all(
@@ -763,31 +850,39 @@ const notebookLmClient = (() => {
       if (!probes[0].ok && probes[0].error === "not-authorized") return { ok: false, error: "not-authorized" };
       const accounts = [];
       const seen = new Set();
+      let truncated = false;
       for (let i = 0; i < probes.length; i++) {
         const probe = probes[i];
-        if (!probe.ok) break;
+        if (!probe.ok) {
+          truncated = probe.error === "network-failed";
+          break;
+        }
         // 存在しない authuser は既定アカウントの HTML を返す。既出メールが終端の唯一の手がかり。
         if (seen.has(probe.email)) break;
         seen.add(probe.email);
         accounts.push({ index: i, email: probe.email });
       }
       if (accounts.length === 0) return { ok: false, error: "protocol-changed" };
-      cachedNotebookLmAccounts = { at: Date.now(), accounts };
-      chrome.storage.local
-        .set({ [StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE]: cachedNotebookLmAccounts })
-        .catch(() => {});
-      return { ok: true, ...cachedNotebookLmAccounts };
+      const result = { at: Date.now(), accounts };
+      // 通信失敗で欠けた一覧は使い回さない。取得中に OFF にされた場合も書き戻さない。
+      if (!truncated && await isSendEnabled() && generation === accountsGeneration) {
+        cachedNotebookLmAccounts = result;
+        chrome.storage.local
+          .set({ [StorageKeys.NOTEBOOK_LM_ACCOUNTS_CACHE]: result })
+          .catch(() => {});
+      }
+      return { ok: true, ...result, ...(truncated && { partial: true }) };
     })();
     try {
-      return await inFlightNotebookLmAccounts;
+      return await listing;
     } finally {
-      inFlightNotebookLmAccounts = null;
+      if (inFlightNotebookLmAccounts === listing) inFlightNotebookLmAccounts = null;
     }
   }
 
   /** ノートブック一覧を返す（送信先セレクタ用）。 */
-  async function listNotebookLmNotebooks(accountIndex) {
-    const tokens = await fetchNotebookLmTokens(accountIndex);
+  async function listNotebookLmNotebooks(accountIndex, accountEmail) {
+    const tokens = await fetchNotebookLmTokens(accountIndex, accountEmail);
     if (!tokens.ok) return { ok: false, error: tokens.error };
     const text = await callNotebookLmRpc(
       tokens,
@@ -845,7 +940,7 @@ const notebookLmClient = (() => {
     }
 
     const accountIndex = NotebookLm.normalizeAccountIndex(data?.accountIndex);
-    const tokens = await fetchNotebookLmTokens(accountIndex);
+    const tokens = await fetchNotebookLmTokens(accountIndex, data?.accountEmail);
     if (!tokens.ok) return { ok: false, error: tokens.error };
 
     const createdHere = requestedNotebookId === null;

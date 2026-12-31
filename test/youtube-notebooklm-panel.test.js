@@ -145,12 +145,15 @@ describe("renderAccountRow", () => {
     ]);
   });
 
-  it("a saved index missing from the account list is added in order", async () => {
+  it("an index missing from the account list can still be chosen by number", async () => {
     const env = await openedPanel();
     env.fns.accounts = [{ index: 0, email: "a@example.com" }, { index: 7, email: "b@example.com" }];
     env.fns.accountIndex = 3;
     env.fns.renderPanelShell(() => []);
-    assert.deepEqual(labels(env), [["0", "a@example.com"], ["3", "Account 3"], ["7", "b@example.com"]]);
+    assert.deepEqual(labels(env), [
+      ["0", "a@example.com"], ["1", "Account 1"], ["2", "Account 2"], ["3", "Account 3"], ["4", "Account 4"],
+      ["5", "Account 5"], ["6", "Account 6"], ["7", "b@example.com"], ["8", "Account 8"], ["9", "Account 9"],
+    ]);
   });
 
   it("choosing an account saves it, drops the cache and reloads the list for it", async () => {

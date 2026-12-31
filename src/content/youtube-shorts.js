@@ -217,8 +217,7 @@
 
   /**
    * 活性化されたフラグに応じて Shorts 棚 / チップ / サイドバーメニューの DOM を物理削除する。
-   * フラグごとに対応するセレクタを集約 → `:is(...)` で 1 回の querySelectorAll に統合する
-   * （旧実装と同じく `:has()` ネストが効かない環境向けの個別ループフォールバックを保持）。
+   * フラグごとに対応するセレクタを集約 → `:is(...)` で 1 回の querySelectorAll に統合する。
    */
   function purgeShortsDom() {
     const sels = [];
@@ -227,34 +226,13 @@
     if (sidebarActive) sels.push(...YouTubeShorts.SELECTORS_SIDEBAR);
     if (sels.length === 0) return;
 
-    try {
-      const combined = ":is(" + sels.join(",") + ")";
-      const nodes = document.querySelectorAll(combined);
-      for (const node of nodes) {
-        // チップは文言が Shorts（日英）のものだけ消す（他のチップを巻き込まない）
-        if (node.matches("yt-chip-cloud-chip-renderer")) {
-          const text = node.querySelector("#text")?.textContent?.trim();
-          if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
-        }
-        node.remove();
+    for (const node of document.querySelectorAll(":is(" + sels.join(",") + ")")) {
+      // チップは文言が Shorts（日英）のものだけ消す（他のチップを巻き込まない）
+      if (node.matches("yt-chip-cloud-chip-renderer")) {
+        const text = node.querySelector("#text")?.textContent?.trim();
+        if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
       }
-      return;
-    } catch {
-      // `:is(...)` 内の `:has()` ネストが万一サポートされていない環境向けフォールバック
-    }
-    for (const selector of sels) {
-      try {
-        const nodes = document.querySelectorAll(selector);
-        for (const node of nodes) {
-          if (selector.startsWith("yt-chip-cloud-chip-renderer")) {
-            const text = node.querySelector("#text")?.textContent?.trim();
-            if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
-          }
-          node.remove();
-        }
-      } catch {
-        // セレクタ未対応 / 一時的な DOM 解析失敗は無視
-      }
+      node.remove();
     }
   }
 

@@ -31,14 +31,15 @@ const load = ({ saved, channel = "/@Patra", search = "?v=abc", top = true, runni
   const mutationObservers = [];
   const resizeObservers = [];
   const frames = [];
-  const overlay = { mounted: new Map(), mount(name, node) { this.mounted.set(name, node); }, remove(name) { this.mounted.delete(name); } };
+  const overlay = { mounted: new Map(), mountCount: 0, mount(name, node) { this.mountCount++; this.mounted.set(name, node); }, remove(name) { this.mounted.delete(name); }, has(name) { return this.mounted.has(name); } };
   const storage = new Map(saved ? [[STORE_KEY, JSON.stringify(saved)]] : []);
   const handlers = {};
   const location = { pathname, search };
   const window = {
     __cpaGameCropRunning: running, __cpaYouTubeOverlay: overlay,
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
-    addEventListener: (type, fn) => { handlers[type] = fn; }, removeEventListener() {},
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    removeEventListener: (type, fn) => { if (handlers[type] === fn) delete handlers[type]; },
   };
   window.top = top ? window : {};
   const chrome = { runtime: { id: runtimeId } };
@@ -468,6 +469,41 @@ describe("範囲の指定と保存", () => {
     assert.doesNotThrow(() => env.click(env.chip.children[1]));
     env.flush();
     assert.deepEqual([env.saved(), env.prop("scale")], [{ "@patra": HALF }, ["", ""]]);
+  });
+
+  it("戻る/進む（bfcache）で復帰したら読み直し、別タブが保存した範囲を消さない", () => {
+    const env = load({ saved: { "@patra": HALF } });
+    env.set(ON);
+    env.storage.set(STORE_KEY, JSON.stringify({ "@patra": HALF, "@other": HALF }));
+    env.handlers.pageshow?.({ persisted: true });
+    env.flush();
+    env.click(env.chip.children[1]);
+    assert.deepEqual(env.saved(), { "@other": HALF, "@patra": { ...HALF, on: false } });
+  });
+
+  it("保存できない環境では、復帰してもページ内の範囲を読み直しで失わない", () => {
+    const env = load({ saved: { "@patra": HALF } });
+    env.set(ON);
+    env.window.localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    env.click(env.chip.children[1]);
+    env.handlers.pageshow?.({ persisted: true });
+    env.flush();
+    assert.deepEqual(env.prop("scale"), ["", ""]);
+  });
+
+  it("OFF にすると pageshow の監視を外す", () => {
+    const env = load();
+    env.set(ON);
+    env.set({});
+    assert.equal(env.handlers.pageshow, undefined);
+  });
+
+  it("登録済みのチップは再描画のたびに登録し直さない", () => {
+    const env = load({ saved: { "@patra": HALF } });
+    env.set(ON);
+    env.click(env.chip.children[1]);
+    env.flush();
+    assert.equal(env.overlay.mountCount, 1);
   });
 
   it("『拡大』のボタンを続けて 2 回押すと、元の ON に戻る", () => {

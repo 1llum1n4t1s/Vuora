@@ -58,6 +58,10 @@
   /** @type {number|null} rAF が来ない（バックグラウンドタブ）ときに走査を保証するタイマー */
   let rescanFallbackTimer = null;
   let sending = false;
+  /** 送信結果（失敗・スキップ件数）をボタンに残す時間 */
+  const RESULT_HOLD_MS = 4000;
+  /** @type {number|null} 結果を表示している間だけ動くタイマー。動作中はラベルを書き換えない */
+  let resultHoldTimer = null;
   /** @type {Array<{id: string, name: string, sources: number, emoji: string}> | null} 取得済みノートブック一覧 */
   let notebooks = null;
   /** 送信先の Google アカウント (`authuser`)。マルチログイン環境での誤送信対策（/rere D-5） */
@@ -65,8 +69,12 @@
   /** @type {Array<{index: number, email: string}> | null} ログイン中アカウント（取得できるまで null） */
   let accounts = null;
   let accountsAt = 0;
+  // 通信失敗で欠けた一覧は表示だけに使い、次の読込で取り直す。
+  let accountsPartial = false;
   let accountsExpiryTimer = null;
   let accountsLoading = null;
+  // 送信先の選び直しを案内している間の文言。利用者が選び直すか開き直すまで、自動の読み込みで消さない。
+  let accountNotice = "";
   // 応答順序の逆転と OFF→ON をまたぐ旧応答から、現在の送信先候補を守る。
   let notebooksRequestId = 0;
   let accountsRequestId = 0;
@@ -320,7 +328,8 @@
     // row = アンカーの下に 1 行として置くレイアウト（プレイリストの「すべて再生」直下）
     rootEl.classList.toggle("__cpa-nlm-root--row", anchor.row);
     rootEl.style.float = anchor.row ? "none" : BUTTON_ANCHORS[kind].float;
-    if (!sending) {
+    // 結果表示の保持中はラベルだけ触らない（書いた結果を observer が拾って直後に消さないため）
+    if (!sending && resultHoldTimer === null) {
       const label = `📓 ${buildButtonLabel(kind, count)}`;
       if (btnEl.textContent !== label) btnEl.textContent = label;
     }
@@ -368,8 +377,9 @@
    * 祖先の `overflow` で切れる。`position: fixed` で body 直下に置き、ボタンの実座標から
    * 位置を計算する方式にして、どのアンカーに挿さっても同じ見え方になるようにする。
    */
-  function openPanel() {
+  function openPanel({ keepNotice = false } = {}) {
     if (!rootEl || !btnEl) return;
+    if (!keepNotice) accountNotice = "";
     expireAccounts();
     panelEl = document.createElement("div");
     panelEl.className = PANEL_CLASS;
@@ -388,6 +398,10 @@
     // スクロール / リサイズでアンカーがずれるため、追従させずに閉じる（YouTube のメニューと同じ挙動）
     window.addEventListener("scroll", closePanel, true);
     window.addEventListener("resize", closePanel, true);
+    if (accountNotice) {
+      void showAccountNotice(accountNotice);
+      return;
+    }
     void loadNotebooks();
     void loadAccounts();
   }
@@ -484,21 +498,25 @@
     positionPanel();
     // 今回の置換で失われたフォーカスだけを同じ操作へ戻す。外側への移動は奪わない。
     if (focusKey !== undefined && panelEl.isConnected && document.activeElement === document.body) {
-      const replacement = Array.from(panelEl.querySelectorAll("[data-nlm-focus-key]"))
-        .find((el) => el.dataset.nlmFocusKey === focusKey);
-      (replacement || create || btnEl)?.focus({ preventScroll: true });
+      (findByFocusKey(focusKey) || create || btnEl)?.focus({ preventScroll: true });
     }
   }
+
+  const findByFocusKey = (key) => Array.from(panelEl.querySelectorAll("[data-nlm-focus-key]"))
+    .find((el) => el.dataset.nlmFocusKey === key);
 
   function renderPanelError(text) {
     if (!panelEl) return;
     const hadFocus = panelEl.contains(document.activeElement);
+    const accountFocused = hadFocus && document.activeElement.dataset.nlmFocusKey === "account";
     panelState = "error";
     panelEl.textContent = "";
     const msg = document.createElement("div");
     msg.className = "__cpa-nlm-msg __cpa-nlm-msg--error";
     msg.textContent = text;
     panelEl.appendChild(msg);
+    // 選んだアカウントが原因の失敗でも、別のアカウントを選び直せるようにする。
+    panelEl.appendChild(renderAccountRow());
     // 未ログイン等はユーザー側の操作で解決するため、NotebookLM を開く導線を添える。
     const open = document.createElement("button");
     open.type = "button";
@@ -512,7 +530,7 @@
     positionPanel();
     // 非同期の失敗表示で消えた操作から、既存の復旧導線へ戻す。
     if (hadFocus && panelEl.isConnected && document.activeElement === document.body) {
-      open.focus({ preventScroll: true });
+      ((accountFocused && findByFocusKey("account")) || open).focus({ preventScroll: true });
     }
   }
 
@@ -537,23 +555,15 @@
     select.dataset.nlmFocusKey = "account";
     select.className = "__cpa-nlm-account-select";
     select.setAttribute("aria-label", i18n("nlmAccount", "Google account"));
-    // アカウント一覧が取れていればメールアドレスで、取れなければ番号だけで並べる。
-    // 番号だけの旧表示は「どれを選べばいいか分からない」ため、実名表示を優先する。
+    // メールアドレスが分かる番号はメールアドレスで、分からない番号は番号で並べる。
+    // 一覧は欠けることがあるので、載っていない番号も選べるようにする（実在するかは background が確かめる）。
     const numberedLabel = (i) => (i === 0
       ? i18n("nlmAccountDefault", "Default (0)")
       : i18n("nlmAccountNth", "Account {0}").replace("{0}", String(i)));
-    const entries = Array.isArray(accounts) && accounts.length > 0
-      ? accounts.map((a) => ({ index: a.index, label: a.email }))
-      : Array.from({ length: NotebookLm.MAX_ACCOUNT_INDEX + 1 }, (_, i) => ({ index: i, label: numberedLabel(i) }));
-    // 保存済みインデックスが一覧に無い（アカウントを外した等）場合も選択状態を失わせない。
-    if (!entries.some((e) => e.index === accountIndex)) {
-      entries.push({ index: accountIndex, label: numberedLabel(accountIndex) });
-      entries.sort((a, b) => a.index - b.index);
-    }
-    for (const entry of entries) {
+    for (let i = 0; i <= NotebookLm.MAX_ACCOUNT_INDEX; i++) {
       const opt = document.createElement("option");
-      opt.value = String(entry.index);
-      opt.textContent = entry.label;
+      opt.value = String(i);
+      opt.textContent = accounts?.find((a) => a.index === i)?.email || numberedLabel(i);
       select.appendChild(opt);
     }
     select.value = String(accountIndex);
@@ -561,6 +571,7 @@
       if (!ev.isTrusted) return;
       accountIndex = NotebookLm.normalizeAccountIndex(select.value);
       persistAccountIndex(accountIndex);
+      accountNotice = "";
       notebooks = null;
       renderPanelLoading();
       void loadNotebooks();
@@ -632,6 +643,7 @@
     notebooks = null;
     notebooksRequestId++;
     prefetchStarted = false;
+    accountNotice = "";
     if (panelEl) renderPanelLoading();
     return true;
   }
@@ -639,7 +651,7 @@
   async function loadAccounts() {
     if (!active || !chrome?.runtime?.id) return;
     expireAccounts();
-    if (accounts) return;
+    if (accounts && !accountsPartial) return;
     if (accountsLoading) return await accountsLoading;
     const requestId = ++accountsRequestId;
     const loading = (async () => {
@@ -651,6 +663,7 @@
           || Date.now() - res.at >= NotebookLm.ACCOUNTS_CACHE_TTL_MS) return;
         accounts = res.accounts;
         accountsAt = res.at;
+        accountsPartial = res.partial === true;
         clearTimeout(accountsExpiryTimer);
         accountsExpiryTimer = setTimeout(() => {
           accountsExpiryTimer = null;
@@ -672,8 +685,43 @@
     }
   }
 
+  /** 画面に出している送信先のメール（分かるときだけ）。background がページの実アカウントと照合する。 */
+  function shownAccount() {
+    const email = accounts?.find((a) => a.index === accountIndex)?.email;
+    return email ? { accountEmail: email } : {};
+  }
+
+  /** ログイン順が変わった: 古いアカウント一覧を捨てる（次の読込で取り直す）。 */
+  function forgetAccounts() {
+    accountsRequestId++;
+    accountsLoading = null;
+    accounts = null;
+    accountsAt = 0;
+  }
+
+  /** 送信先の選び直しを案内する。アカウント一覧は必要なときだけ1回取り直し、候補は読まない。 */
+  async function showAccountNotice(text) {
+    accountNotice = text;
+    notebooks = null;
+    notebooksRequestId++;
+    const hadFocus = !!panelEl?.contains(document.activeElement);
+    renderPanelError(text);
+    await loadAccounts();
+    if (accountNotice !== text || !panelEl || !accounts) return;
+    renderPanelShell(() => {
+      const msg = document.createElement("div");
+      msg.className = "__cpa-nlm-msg __cpa-nlm-msg--error";
+      msg.textContent = text;
+      return [msg];
+    });
+    // 描き換えで失われたフォーカスは、選び直す操作（アカウント欄）へ移す。
+    if (hadFocus && document.activeElement === document.body) {
+      findByFocusKey("account")?.focus({ preventScroll: true });
+    }
+  }
+
   async function loadNotebooks() {
-    if (!active || !chrome?.runtime?.id) return;
+    if (!active || !chrome?.runtime?.id || accountNotice) return;
     expireAccounts();
     if (!accounts) {
       notebooks = null;
@@ -687,9 +735,14 @@
       // authuser とメールの対応を更新してから、その世代の候補を取得する。
       await loadAccounts();
       if (!isCurrent()) return;
-      const res = await chrome.runtime.sendMessage({ action: Actions.NOTEBOOK_LM_LIST, data: { accountIndex: requestedAccount } });
+      const res = await chrome.runtime.sendMessage({ action: Actions.NOTEBOOK_LM_LIST, data: { accountIndex: requestedAccount, ...shownAccount() } });
       if (expireAccounts()) { void loadNotebooks(); return; }
       if (!isCurrent()) return;
+      if (res?.error === "account-changed") {
+        forgetAccounts();
+        await showAccountNotice(formatError(res.error));
+        return;
+      }
       if (!res?.ok) {
         // 表示済みの一覧を一時的な失敗で消さない（キャッシュのまま操作を続けられる）
         if (panelEl && !notebooks) renderPanelError(formatError(res?.error));
@@ -711,6 +764,8 @@
    */
   function formatError(code) {
     switch (code) {
+      case "account-changed":
+        return i18n("nlmErrorAccountChanged", "Couldn't confirm the selected Google account. Choose the destination again.");
       case "not-authorized":
         return i18n("nlmErrorAuth", "Please sign in to Gemini Notebook");
       case "protocol-changed":
@@ -740,7 +795,14 @@
   async function send(notebookId, existingSources = 0) {
     if (!active || sending || !chrome?.runtime?.id) return;
     // スリープやバックグラウンドで期限タイマーが遅れても、古い候補から送信しない。
-    if (expireAccounts() || accountsLoading) {
+    const expired = expireAccounts();
+    accountNotice = "";
+    // 一覧の取り直し中でも、表示中のメールがあれば送る（background が照合する）。
+    if (expired || (accountsLoading && !shownAccount().accountEmail)) {
+      if (!expired) {
+        notebooks = null;
+        renderPanelLoading();
+      }
       void loadNotebooks();
       return;
     }
@@ -752,38 +814,66 @@
       return;
     }
     sending = true;
+    clearResultHold();
+    let resultShown = false;
     closePanel();
     if (btnEl) btnEl.textContent = `📓 ${i18n("nlmSending", "Sending…")}`;
     try {
       const res = await chrome.runtime.sendMessage({
         action: Actions.NOTEBOOK_LM_SEND,
-        data: { urls, notebookId, existingSources, accountIndex, title: buildDefaultTitle(kind) },
+        data: { urls, notebookId, existingSources, accountIndex, ...shownAccount(), title: buildDefaultTitle(kind) },
       });
       if (!chrome?.runtime?.id) return;
+      if (res?.ok || res?.url) {
+        // ノートブックの中身（件数・新規作成）が変わったので、一覧は次回取り直し、取得中の古い応答も捨てる。
+        notebooksRequestId++;
+        notebooks = null;
+      }
       if (res?.ok) {
         // 上限で溢れた分があれば件数を伝えてから開く（黙って捨てない）。
         if (res.skipped > 0 && btnEl) {
+          resultShown = true;
           btnEl.textContent = `📓 ${i18n("nlmSkipped", "{0} item(s) skipped (source limit)").replace("{0}", String(res.skipped))}`;
         }
         // 送信先は background が開く。開けなかったときだけリンクに退避する。
         if (!res.opened) openNotebook(res.url);
-        // 送信でノートブックの中身（件数・新規作成）が変わるので、キャッシュを捨てて次回取り直す
-        notebooksRequestId++;
-        notebooks = null;
       } else if (btnEl) {
+        resultShown = true;
         btnEl.textContent = `⚠ ${formatError(res?.error)}`;
         // 作成済みノートブックがあるなら、そこへ辿り着く導線を残す（/rere RC-E）
         if (res?.url) showNotebookLink(res.url);
+        if (res?.error === "account-changed") {
+          // ボタンの表示は数秒で戻るので、案内はパネルに残す。
+          forgetAccounts();
+          accountNotice = formatError(res.error);
+          if (btnEl.isConnected) openPanel({ keepNotice: true });
+          else void showAccountNotice(accountNotice);
+        }
       }
     } catch {
-      if (btnEl) btnEl.textContent = `⚠ ${formatError("rpc-failed")}`;
+      if (btnEl) {
+        resultShown = true;
+        btnEl.textContent = `⚠ ${formatError("rpc-failed")}`;
+      }
     } finally {
       sending = false;
-      // 失敗表示をしばらく残してから通常ラベルに戻す
-      setTimeout(() => {
-        if (!sending) syncButton();
-      }, 4000);
+      // 失敗・スキップの表示をしばらく残してから通常ラベルに戻す
+      if (resultShown) holdResult();
+      else setTimeout(syncButton, RESULT_HOLD_MS);
     }
+  }
+
+  function holdResult() {
+    clearResultHold();
+    resultHoldTimer = setTimeout(() => {
+      resultHoldTimer = null;
+      syncButton();
+    }, RESULT_HOLD_MS);
+  }
+
+  function clearResultHold() {
+    clearTimeout(resultHoldTimer);
+    resultHoldTimer = null;
   }
 
   /**
@@ -872,7 +962,7 @@
     ensureUi();
     syncButton();
     mutationObserver = new MutationObserver(() => {
-      if (!chrome?.runtime?.id) { teardownOrphan(); return; }
+      if (!chrome?.runtime?.id) { deactivate(); return; }
       if (!active) return;
       scheduleRescan();
     });
@@ -891,32 +981,17 @@
     accounts = null;
     accountsAt = 0;
     prefetchStarted = false;
+    accountNotice = "";
     try { mutationObserver?.disconnect(); } catch {}
     mutationObserver = null;
     try { document.removeEventListener("yt-navigate-finish", onYtNavigateFinish, true); } catch {}
     clearTrailingCountTimer();
+    clearResultHold();
     removeUi();
     notebooks = null;
   }
 
-  /** 拡張機能リロードで orphan 化したときの後始末（chrome API に触らない）。 */
-  function teardownOrphan() {
-    active = false;
-    notebooksRequestId++;
-    accountsRequestId++;
-    clearTimeout(accountsExpiryTimer);
-    accountsExpiryTimer = null;
-    accountsLoading = null;
-    accounts = null;
-    accountsAt = 0;
-    try { mutationObserver?.disconnect(); } catch {}
-    mutationObserver = null;
-    try { document.removeEventListener("yt-navigate-finish", onYtNavigateFinish, true); } catch {}
-    clearTrailingCountTimer();
-    removeUi();
-  }
-
-  /** トレーリング再計算タイマーを解除する（deactivate / orphan で呼ぶ）。 */
+  /** トレーリング再計算タイマーを解除する（deactivate で呼ぶ）。 */
   function clearTrailingCountTimer() {
     if (trailingCountTimer !== null) {
       clearTimeout(trailingCountTimer);
@@ -931,6 +1006,8 @@
 
   function onYtNavigateFinish() {
     if (!active) return;
+    // 前のページの送信結果は残さない
+    clearResultHold();
     // SPA 遷移直後はまだ旧ページの DOM が残っていることがあるので次フレームで評価する
     requestAnimationFrame(() => {
       if (!active) return;
@@ -957,6 +1034,7 @@
       const accountChanged = nextAccountIndex !== accountIndex;
       if (accountChanged) {
         accountIndex = nextAccountIndex;
+        accountNotice = "";
         notebooksRequestId++;
         notebooks = null;
       }

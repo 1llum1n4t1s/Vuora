@@ -165,6 +165,17 @@ describe("refreshChangedSubsGridCards", () => {
     assert.equal(card.hasAttribute("hidden"), true);
   });
 
+  it("a shelf hidden by YouTube stays hidden", () => {
+    const env = setup({ state: true });
+    const shelf = new FakeElement("ytd-shelf-renderer");
+    shelf.setAttribute("hidden", "");
+    env.document.body.append(shelf);
+    const card = makeCard({ parent: shelf, styled: true });
+    env.fns.subsGridState.search = { value: "alice" };
+    env.fns.refreshChangedSubsGridCards([textRecord("childList", card.querySelector("#channel-title"))]);
+    assert.equal(shelf.hasAttribute("hidden"), true);
+  });
+
   it("a hidden shelf whose only card now matches the search text", () => {
     const env = setup({ state: true });
     const shelf = new FakeElement("ytd-shelf-renderer");
@@ -173,6 +184,7 @@ describe("refreshChangedSubsGridCards", () => {
     env.document.body.append(shelf);
     const card = makeCard({ parent: shelf, styled: true });
     card.setAttribute("hidden", "");
+    card.setAttribute("data-cpa-subs-hidden", "");
     env.fns.subsGridState.search = { value: "alice" };
     env.fns.refreshChangedSubsGridCards([textRecord("childList", card.querySelector("#channel-title"))]);
     assert.deepEqual([shelf.hasAttribute("hidden"), shelf.hasAttribute("data-cpa-shelf-empty")], [false, false]);
@@ -196,6 +208,19 @@ describe("ensureSubsGridToolbar", () => {
     document.body.append(toolbar);
     fns.ensureSubsGridToolbar();
     assert.deepEqual(fns.subsGridState, { toolbar, search: input, observer: null });
+  });
+
+  it("a toolbar detached by a re-sort is placed again with its input value", () => {
+    const { fns, document } = setup();
+    const first = sectionList(document);
+    fns.ensureSubsGridToolbar();
+    const { toolbar, search } = fns.subsGridState;
+    search.value = "alice";
+    toolbar.remove();
+    first.section.remove();
+    const { section, contents } = sectionList(document);
+    fns.ensureSubsGridToolbar();
+    assert.deepEqual([section.children, fns.subsGridState.search, search.value], [[toolbar, contents], search, "alice"]);
   });
 
   it("an existing toolbar and an existing state", () => {
@@ -388,10 +413,11 @@ describe("scheduleSubsGridScan", () => {
 });
 
 describe("applySubsGridCardFilter", () => {
-  const filtered = (cardOptions, q, hidden = false) => {
+  const filtered = (cardOptions, q, hidden = false, byYouTube = false) => {
     const { fns } = setup();
     const card = makeCard(cardOptions);
     if (hidden) card.setAttribute("hidden", "");
+    if (hidden && !byYouTube) card.setAttribute("data-cpa-subs-hidden", "");
     const writes = writesOf(card);
     fns.applySubsGridCardFilter(card, q);
     return { card, writes };
@@ -426,6 +452,16 @@ describe("applySubsGridCardFilter", () => {
     assert.equal(card.hasAttribute("hidden"), false);
   });
 
+  it("full-width letters and half-width kana are compared in their normalized form", () => {
+    const hidden = [["ＡＬＩＣＥ", "alice"], ["ｱﾘｽ", "アリス"], ["アリス", "ありす"]]
+      .map(([name, q]) => filtered({ name }, q).card.hasAttribute("hidden"));
+    assert.deepEqual(hidden, [false, false, true]);
+  });
+
+  it("a card hidden by YouTube is not shown, with or without a query", () => {
+    for (const q of ["", "alice"]) assert.equal(filtered({}, q, true, true).card.hasAttribute("hidden"), true, q);
+  });
+
   it("a hidden card that does not match the query", () => {
     const { writes } = filtered({ name: "Alice" }, "zzz", true);
     assert.deepEqual(writes, []);
@@ -436,7 +472,7 @@ describe("drainSubsThumbnailFetchQueue", () => {
   const queued = (env, count) => {
     for (let i = 0; i < count; i++) {
       const card = makeCard({ handle: `@ch${i}`, parent: env.document.body });
-      env.fns.subsThumbFetchQueue.push({ card, handle: `@ch${i}` });
+      env.fns.subsThumbFetchQueue.push({ card, key: `@ch${i}` });
       env.fns.subsThumbFetchingHandles.add(`@ch${i}`);
     }
   };
@@ -507,6 +543,21 @@ describe("drainSubsThumbnailFetchQueue", () => {
     env.fns.subsThumbFetchAbort = null;
     env.fns.drainSubsThumbnailFetchQueue();
     assert.equal(env.fns.subsThumbFetchAbort, null);
+  });
+
+  it("a channel without a handle is fetched and cached by its channel id", async () => {
+    const calls = [];
+    const env = setup({ state: true, fetch: recordingFetch(calls) });
+    env.fns.queueSubsThumbnailFetch(makeCard({ handle: `channel/UC${"b".repeat(22)}`, parent: env.document.body }));
+    assert.deepEqual(calls, [`/channel/UC${"b".repeat(22)}/videos`]);
+  });
+
+  it("a card queued after a bfcache restore waits for the settings", () => {
+    const calls = [];
+    const env = setup({ state: true, fetch: recordingFetch(calls) });
+    for (const fn of env.listeners.get("pageshow") ?? []) fn({ persisted: true });
+    env.fns.queueSubsThumbnailFetch(makeCard({ handle: "@later", parent: env.document.body }));
+    assert.deepEqual(calls, []);
   });
 
   it("a queue with no abort controller yet", () => {
@@ -593,9 +644,9 @@ describe("fetchAndInjectThumbnail", () => {
     assert.equal(img.parentElement, card);
   });
 
-  it("the adopted thumbnail is cached with the channel id and the current time", async () => {
+  it("the adopted thumbnail is cached with the current time", async () => {
     const { cache, env } = await run(okVideos);
-    assert.deepEqual(cache, { thumbUrl: maxres(vid(1)), channelId: UC, ts: env.now });
+    assert.deepEqual(cache, { thumbUrl: maxres(vid(1)), ts: env.now });
   });
 
   it("the requests use same-origin credentials, manual redirects and the abort signal", async () => {
@@ -624,6 +675,12 @@ describe("fetchAndInjectThumbnail", () => {
     assert.deepEqual(calls, []);
   });
 
+  it("the cache key of a handle ignores letter case", async () => {
+    const { calls } = await run({}, { cardOptions: { handle: "@Alice" },
+      prepare: (env) => env.store.set(thumbKey("@alice"), JSON.stringify({ thumbUrl: maxres(vid(9)), ts: env.now })) });
+    assert.deepEqual(calls, []);
+  });
+
   describe("the cache", () => {
     const cached = (data) => (env) => env.store.set(thumbKey(HANDLE), JSON.stringify(data));
 
@@ -633,7 +690,7 @@ describe("fetchAndInjectThumbnail", () => {
     });
 
     it("a fresh cache entry that records a missing thumbnail", async () => {
-      const { img, calls } = await run({}, { prepare: (env) => cached({ thumbUrl: null, channelId: UC, ts: env.now })(env) });
+      const { img, calls } = await run({}, { prepare: (env) => cached({ thumbUrl: null, ts: env.now })(env) });
       assert.deepEqual([img, calls], [null, []]);
     });
 
@@ -679,15 +736,7 @@ describe("fetchAndInjectThumbnail", () => {
       assert.deepEqual([urls, cache], [[`/${HANDLE}/videos`, `/${HANDLE}/streams`], null]);
     });
 
-    it("a page without a channel id", async () => {
-      const { cache } = await run({ [`/${HANDLE}/videos`]: page(html([vid(1)])), [maxres(vid(1))]: head(200) }, {});
-      assert.equal(cache.channelId, null);
-    });
 
-    it("a channel id that is too short", async () => {
-      const { cache } = await run({ [`/${HANDLE}/videos`]: page(html([vid(1)], { externalId: "UCshort" })), [maxres(vid(1))]: head(200) });
-      assert.equal(cache.channelId, null);
-    });
   });
 
   describe("the candidates", () => {
@@ -700,6 +749,14 @@ describe("fetchAndInjectThumbnail", () => {
       const { urls } = await run({ [`/${HANDLE}/videos`]: page(html([vid(1), vid(2)], { upcoming: [vid(1)] })), [`/${HANDLE}/streams`]: page(""), [maxres(vid(2))]: head(200) });
       assert.deepEqual(urls.filter((url) => url.includes("maxres")), [maxres(vid(2))]);
     });
+
+    for (const label of ["Anstehend", "À venir", "Próximamente", "Em breve", "예정", "即将开始", "即將直播"]) {
+      it(`an upcoming video labelled ${label}`, async () => {
+        const videos = page(`${html([vid(1), vid(2)])}"text":"${label}","animationActivationTargetId":"${vid(1)}"`);
+        const { urls } = await run({ [`/${HANDLE}/videos`]: videos, [`/${HANDLE}/streams`]: page(""), [maxres(vid(2))]: head(200) });
+        assert.deepEqual(urls.filter((url) => url.includes("maxres")), [maxres(vid(2))]);
+      });
+    }
 
     it("a video that appears twice", async () => {
       const { urls } = await run({ [`/${HANDLE}/videos`]: page(html([vid(1), vid(1)])), [`/${HANDLE}/streams`]: page(""), [maxres(vid(1))]: head(404), [hq(vid(1))]: head(404) });
@@ -745,7 +802,7 @@ describe("fetchAndInjectThumbnail", () => {
 
     it("a length of exactly 30000 bytes is recorded as a missing thumbnail", async () => {
       const { cache, env } = await run(withHq(200, 30000));
-      assert.deepEqual(cache, { thumbUrl: null, channelId: UC, ts: env.now });
+      assert.deepEqual(cache, { thumbUrl: null, ts: env.now });
     });
 
     it("a length header that is not a number", async () => {
@@ -796,7 +853,7 @@ describe("fetchAndInjectThumbnail", () => {
   describe("a missing thumbnail", () => {
     it("every candidate missing on both checks", async () => {
       const { cache, img, env } = await run({ [`/${HANDLE}/videos`]: page(html([vid(1)], { externalId: UC })), [`/${HANDLE}/streams`]: page(""), [maxres(vid(1))]: head(404), [hq(vid(1))]: head(404) });
-      assert.deepEqual([cache, img], [{ thumbUrl: null, channelId: UC, ts: env.now }, null]);
+      assert.deepEqual([cache, img], [{ thumbUrl: null, ts: env.now }, null]);
     });
 
     it("a streams page that could not be fetched", async () => {

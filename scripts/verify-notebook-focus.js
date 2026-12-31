@@ -65,7 +65,8 @@ process.env.TEMP = output; process.env.TMP = output;
         await page.focus(scenario === "account-error" ? "select" : scenario === "new-error" ? '[data-nlm-focus-key="new"]' : "#outside");
         await page.evaluate(() => window.pending.at(-1)({ok: false, error: "network-failed"}));
         await page.waitForSelector(".__cpa-nlm-msg--error");
-        assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("#outside") ? "outside" : document.activeElement.textContent), scenario === "outside-error" ? "outside" : "NotebookLM を開く");
+        assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("#outside") ? "outside" : document.activeElement.dataset.nlmFocusKey ?? document.activeElement.textContent),
+          { "account-error": "account", "new-error": "Open Gemini Notebook", "outside-error": "outside" }[scenario]);
       }
       assert.deepEqual(errors, []);
       console.log(`PASS ${scenario}`);

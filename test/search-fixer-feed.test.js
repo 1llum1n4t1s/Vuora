@@ -281,7 +281,7 @@ describe("purgeFeedDistractions", () => {
 
   describe("おすすめセクション", () => {
     // Cases: チップ付き「その他のトピック」「Topics for you」/ チップ付きでも別の棚は残す / 見出し要素の文言（ニュース速報・Breaking news・ゲームルーム・Game Room）/
-    //        本文だけの語・見出し要素なしは残す / :has が使えない環境 / removeFeedSections が OFF / 切り離し済み
+    //        本文だけの語・見出し要素なしは残す / removeFeedSections が OFF / 切り離し済み
     const section = ({ text = "", title, hasChips = false } = {}) => fakeNode({
       text,
       find: [
@@ -290,9 +290,9 @@ describe("purgeFeedDistractions", () => {
         ["ytd-rich-shelf-renderer #rich-shelf-header h2", null],
       ],
     });
-    const sectionDoc = (sections, { chipsSections = [], hasThrows = false } = {}) => fakeDocument({
+    const sectionDoc = (sections, { chipsSections = [] } = {}) => fakeDocument({
       findAll: [
-        [(selector) => selector.includes(":has("), hasThrows ? () => { throw new SyntaxError(":has"); } : chipsSections],
+        [(selector) => selector.includes(":has("), chipsSections],
         ["ytd-rich-section-renderer", sections],
       ],
     });
@@ -332,18 +332,6 @@ describe("purgeFeedDistractions", () => {
       assert.equal(noTitle.removed, false);
     });
 
-    it(":has が使えない環境では、チップ付きのセクションを走査し直して除去する", () => {
-      const withChips = section({ text: "その他のトピック", hasChips: true });
-      purgeSections([withChips], { hasThrows: true });
-      assert.equal(withChips.removed, true);
-    });
-
-    it(":has が使えない環境でも、チップの無いセクションは残す", () => {
-      const withoutChips = section({ text: "その他のトピック", hasChips: false });
-      purgeSections([withoutChips], { hasThrows: true });
-      assert.equal(withoutChips.removed, false);
-    });
-
     it("removeFeedSections が OFF ならチップ付きのセクションを除去しない", () => {
       const topics = section({ text: "その他のトピック", hasChips: true });
       purgeSections([topics], { chipsSections: [topics] }, ["shortsBtn"]);
@@ -381,10 +369,10 @@ describe("purgeFeedDistractions", () => {
 
 describe("removeDistractions", () => {
   const resultsDoc = (tables) => fakeDocument({ findAll: tables });
-  const ALL_TAG_FLAGS = ["shelf", "cardList", "channel", "reel", "course", "secondary"];
+  const ALL_TAG_FLAGS = ["shelf", "cardList", "channel", "reel", "secondary"];
   const IS_PARTS = {
     shelf: "ytd-shelf-renderer", cardList: "ytd-horizontal-card-list-renderer", channel: "ytd-channel-renderer",
-    reel: "grid-shelf-view-model", course: ".yt-lockup-view-model--wrapper", secondary: "ytd-secondary-search-container-renderer",
+    reel: "grid-shelf-view-model", secondary: "ytd-secondary-search-container-renderer",
   };
   const isQueryOf = (flags) => {
     const queries = [];
@@ -394,7 +382,7 @@ describe("removeDistractions", () => {
   const removeBy = (flags, tables) => setup(flags, { pathname: "/results", document: resultsDoc(tables) }).fns.removeDistractions();
 
   describe("個別 renderer 系", () => {
-    // Cases: 検索結果以外 / 全機能 ON の :is() 1 回 / 機能ごとの部品（6 種）/ 切り離し済み / :is() 不可の個別セレクター切替・失敗した 1 つは飛ばす
+    // Cases: 検索結果以外 / 全機能 ON の :is() 1 回 / 機能ごとの部品（5 種）/ 切り離し済み
     it("検索結果以外のページでは除去しない", () => {
       const el = fakeNode();
       setup(ALL_TAG_FLAGS, { pathname: "/", document: resultsDoc([[(selector) => selector.startsWith(":is("), [el]]]) }).fns.removeDistractions();
@@ -432,24 +420,6 @@ describe("removeDistractions", () => {
       assert.deepEqual(Object.values(IS_PARTS).filter((part) => isQuery.includes(part)), Object.values(IS_PARTS));
     });
 
-    it(":is() が使えない環境では、個別のセレクターへ切り替える", () => {
-      const shelf = fakeNode();
-      removeBy(["shelf"], [
-        [(selector) => selector.startsWith(":is("), () => { throw new SyntaxError("is"); }],
-        [(selector) => selector.includes("ytd-shelf-renderer"), [shelf]],
-      ]);
-      assert.equal(shelf.removed, true);
-    });
-
-    it(":is() が使えない環境で個別セレクターが 1 つ失敗しても、次のセレクターを続ける", () => {
-      const channel = fakeNode();
-      removeBy(["shelf", "channel"], [
-        [(selector) => selector.startsWith(":is("), () => { throw new SyntaxError("is"); }],
-        [(selector) => selector.includes("ytd-shelf-renderer"), () => { throw new SyntaxError("shelf"); }],
-        [(selector) => selector.includes("ytd-two-column-search-results-renderer ytd-channel-renderer") && !selector.includes("ytd-item-section"), [channel]],
-      ]);
-      assert.equal(channel.removed, true);
-    });
   });
 
   describe("動画カード", () => {
@@ -458,12 +428,13 @@ describe("removeDistractions", () => {
     const renderer = ({ shortsLink, badges = [], verified, artist, resume, chapter } = {}) => fakeNode({
       find: [
         ["ytd-thumbnail a#thumbnail[href*='/shorts/']", shortsLink ? fakeNode() : null],
-        ['badge-shape[aria-label="Verified"], badge-shape[aria-label="確認済み"]', verified ? fakeNode() : null],
-        ['badge-shape[aria-label="Official Artist Channel"], badge-shape[aria-label*="公式アーティスト"]', artist ? fakeNode() : null],
         ["ytd-thumbnail-overlay-resume-playback-renderer", resume ? fakeNode() : null],
         ["ytd-expandable-metadata-renderer", chapter ? fakeNode() : null],
       ],
-      findAll: [["#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p", badges.map((text) => fakeNode({ text }))]],
+      findAll: [
+        ["#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p", badges.map((text) => fakeNode({ text }))],
+        ["badge-shape[aria-label]", [verified && "Verified", artist && "Official Artist Channel"].filter(Boolean).map((label) => fakeNode({ attrs: { "aria-label": label } }))],
+      ],
     });
     const removeCard = (flags, card) => removeBy(flags, [[VIDEO_RENDERERS, [card]]]);
 
@@ -538,6 +509,59 @@ describe("removeDistractions", () => {
 
     it("ライブのバッジは membersOnly だけが ON なら残す", () => {
       assert.equal(removed("membersOnly", node("div", { id: "badges" }, badge("ライブ"))), false);
+    });
+
+    for (const [name, flag, child] of [
+      ["EN DIRECTO（クラスで判定）", "live", () => node("div", { id: "badges" }, badge("EN DIRECTO"))],
+      ...["Nur für Kanalmitglieder", "Réservé\u00a0aux membres", "Solo para miembros", "Só para membros", "회원 전용", "会员专享", "頻道會員專屬"]
+        .map((label) => [label, "membersOnly", () => node("div", { id: "badges" }, node("div", { class: "ytBadgeShapeText" }, label))]),
+      ...["Bestätigt", "Verificada", "Validé", "인증됨", "Verificado", "已验证", "已驗證"]
+        .map((label) => [label, "verified", () => node("badge-shape", { "aria-label": label })]),
+      ...["公式アーティスト\u00a0チャンネル", "Offizieller Künstlerkanal", "Canal oficial de artista", "Chaîne d’artiste officielle", "Chaîne d'artiste officielle", "공식 아티스트 채널", "Canal oficial do artista", "音乐人官方频道", "藝人官方頻道"]
+        .map((label) => [label, "artist", () => node("badge-shape", { "aria-label": label })]),
+    ]) {
+      it(`他言語の ${name} は ${flag} が ON なら除去する`, () => {
+        assert.equal(removed(flag, child()), true);
+      });
+    }
+
+    const lockupWith = (badgeClass, text) => {
+      const document = createDocument();
+      const card = node("yt-lockup-view-model", {},
+        node("badge-shape", { class: `ytBadgeShapeHost ${badgeClass}` }, node("div", { class: "ytBadgeShapeText" }, text)));
+      document.body.append(node("div", { id: "primary" }, card));
+      return { document, card };
+    };
+    const coursePurged = (text) => {
+      const { document, card } = lockupWith("", text);
+      setup(["course"], { pathname: "/results", document }).fns.removeDistractions();
+      return !card.isConnected;
+    };
+
+    it("フィードの配信中はサムネイルのバッジのクラスで除去する", () => {
+      const { document, card } = lockupWith("ytBadgeShapeThumbnailLive", "EN VIVO");
+      setup(["live"], { document }).fns.purgeFeedDistractions();
+      assert.equal(card.isConnected, false);
+    });
+
+    for (const text of ["124 回のレッスン", "1 lesson", "12 lessons", "3 Lektionen", "1 Lektion", "5 lecciones", "8 leçons", "강의 12개", "4 lições", "12 节课", "9 堂課"]) {
+      it(`コースのバッジ「${text}」は course が ON なら除去する`, () => {
+        assert.equal(coursePurged(text), true);
+      });
+    }
+
+    for (const text of ["54 本の動画", "12 videos", "ミックスリスト", "12:34", "レッスン", "lesson"]) {
+      it(`コースでない lockup（${text}）は残す`, () => {
+        assert.equal(coursePurged(text), false);
+      });
+    }
+  });
+
+  describe("視聴済みと履歴ページ", () => {
+    it("履歴ページでは視聴済みのカードを残し、Shorts の除去は働く", () => {
+      const [watched, shorts] = [lockup({ watched: true }), lockup({ shorts: true })];
+      purge(["watched", "shortsBtn"], [watched, shorts], { pathname: "/feed/history" });
+      assert.deepEqual([watched.removed, shorts.removed], [false, true]);
     });
   });
 

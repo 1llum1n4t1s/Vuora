@@ -244,6 +244,14 @@ describe("applyChannelBlocklist", () => {
     assert.equal(noKey.removed, false);
   });
 
+  it("使い回されてチャンネルが分からないカードからは、前のボタンと注記を消す", () => {
+    const stale = [fakeNode(), fakeNode()];
+    stale.forEach((el) => { el.remove = () => { el.removed = true; }; });
+    const noKey = fakeNode({ findAll: [["ytd-channel-name", []], [".__cpa-sfx-block-btn, .__cpa-sfx-block-note", stale]] });
+    setup(["channelBlocklist"], { document: listingDoc([noKey]) }).fns.applyChannelBlocklist();
+    assert.deepEqual(stale.map((el) => el.removed), [true, true]);
+  });
+
   it("判定の間にカードが切り離されたら、除去も注入もしない", () => {
     const first = channelCard("@first");
     const second = channelCard("@blocked");
@@ -480,13 +488,13 @@ describe("readForeignCache", () => {
   });
 
   it("sessionStorage の有効な値を返し、メモリへ写す", () => {
-    const env = withEntry({ origin: "foreign", ts: NOW });
+    const env = withEntry({ origin: "foreign", region: "JP", ts: NOW });
     assert.equal(env.fns.readForeignCache("@k"), "foreign");
     assert.equal(env.fns.foreignOriginCache.get("@k"), "foreign");
   });
 
   it("unknown の保存値も有効として返す", () => {
-    assert.equal(withEntry({ origin: "unknown", ts: NOW }).fns.readForeignCache("@k"), "unknown");
+    assert.equal(withEntry({ origin: "unknown", region: "JP", ts: NOW }).fns.readForeignCache("@k"), "unknown");
   });
 
   it("どこにも無ければ null", () => {
@@ -498,25 +506,25 @@ describe("readForeignCache", () => {
   });
 
   it("7日の1 ms 手前は有効", () => {
-    assert.equal(withEntry({ origin: "home", ts: NOW - WEEK + 1 }).fns.readForeignCache("@k"), "home");
+    assert.equal(withEntry({ origin: "home", region: "JP", ts: NOW - WEEK + 1 }).fns.readForeignCache("@k"), "home");
   });
 
   it("7日ちょうどは有効", () => {
-    assert.equal(withEntry({ origin: "home", ts: NOW - WEEK }).fns.readForeignCache("@k"), "home");
+    assert.equal(withEntry({ origin: "home", region: "JP", ts: NOW - WEEK }).fns.readForeignCache("@k"), "home");
   });
 
   it("7日を 1 ms 超えたら null で、メモリへ写さない", () => {
-    const env = withEntry({ origin: "home", ts: NOW - WEEK - 1 });
+    const env = withEntry({ origin: "home", region: "JP", ts: NOW - WEEK - 1 });
     assert.equal(env.fns.readForeignCache("@k"), null);
     assert.equal(env.fns.foreignOriginCache.has("@k"), false);
   });
 
   it("ts が無ければ期限切れとして null", () => {
-    assert.equal(withEntry({ origin: "home" }).fns.readForeignCache("@k"), null);
+    assert.equal(withEntry({ origin: "home", region: "JP" }).fns.readForeignCache("@k"), null);
   });
 
   it("origin が home・foreign・unknown のどれでもなければ null", () => {
-    assert.equal(withEntry({ origin: "mars", ts: NOW }).fns.readForeignCache("@k"), null);
+    assert.equal(withEntry({ origin: "mars", region: "JP", ts: NOW }).fns.readForeignCache("@k"), null);
   });
 
   it("壊れた JSON なら null", () => {
@@ -530,6 +538,36 @@ describe("readForeignCache", () => {
   it("sessionStorage が例外を投げても null", () => {
     const env = setup([], { sessionStorage: { getItem: () => { throw new Error("denied"); } } });
     assert.equal(env.fns.readForeignCache("@x"), null);
+  });
+});
+
+describe("自国の決め方が変わったときと、自国の地域の文字", () => {
+  it("別の自国で保存した判定は使わない", () => {
+    const env = setup([]);
+    env.store.set(CACHE_PREFIX + "@k", JSON.stringify({ origin: "foreign", region: "US", ts: NOW }));
+    assert.equal(env.fns.readForeignCache("@k"), null);
+  });
+
+  it("キャッシュの版は v2", () => {
+    assert.equal(CACHE_PREFIX, "__cpa_ch_country_v2::");
+  });
+
+});
+
+describe("bfcache 復帰後の about 取得", () => {
+  const restore = (env) => { for (const fn of env.listeners.get("pageshow") ?? []) fn({ persisted: true }); };
+
+  it("凍結前の取得は保存せず失敗にも数えず、読み直しまで新しく取得しない", async () => {
+    const calls = [];
+    let release;
+    const env = setup(["hideForeignChannels"], { fetch: (url) => { calls.push(url); return new Promise((resolve) => { release = resolve; }); } });
+    env.store.clear();
+    env.fns.enqueueForeignCountryFetch("@us", "/@us");
+    restore(env);
+    env.fns.enqueueForeignCountryFetch("@next", "/@next");
+    release({ ok: true, text: async () => '"aboutChannelViewModel":{"country":"アメリカ合衆国"}' });
+    await flush();
+    assert.deepEqual([calls, env.store.has(CACHE_PREFIX + "@us"), env.fns.foreignFetchBudgetUsed], [["/@us/about"], false, 0]);
   });
 });
 
@@ -714,7 +752,7 @@ describe("海外チャンネルの about 取得", () => {
       const { rec, env } = started();
       await resolveFetch(rec, 0, okResponse(aboutHtml("アメリカ合衆国")));
       assert.equal(env.fns.foreignOriginCache.get("@us"), "foreign");
-      assert.deepEqual(JSON.parse(env.store.get(CACHE_PREFIX + "@us")), { origin: "foreign", ts: NOW });
+      assert.deepEqual(JSON.parse(env.store.get(CACHE_PREFIX + "@us")), { origin: "foreign", region: "JP", ts: NOW });
     });
 
     it("foreign を確定したら、次フレームの再スキャンを 1 つ予約する", async () => {
@@ -765,6 +803,31 @@ describe("海外チャンネルの about 取得", () => {
       assert.deepEqual([env.fns.foreignOriginCache.size, [...env.store.keys()], env.fns.foreignFetchBudgetUsed], [0, [], 1]);
     });
 
+    it("失敗したチャンネルは 60 秒は積み直さず、2 回失敗したら打ち切る", async () => {
+      const { rec, env } = started("@flaky");
+      const again = () => env.fns.enqueueForeignCountryFetch("@flaky", "/@flaky");
+      rec.pending[0].reject(new Error("offline"));
+      await flush();
+      again();
+      assert.equal(rec.calls.length, 1);
+      env.now += SearchFixer.FOREIGN_FETCH_RETRY_MS;
+      again();
+      assert.equal(rec.calls.length, 2);
+      await resolveFetch(rec, 1, { ok: false, text: async () => "" });
+      env.now += SearchFixer.FOREIGN_FETCH_RETRY_MS;
+      again();
+      assert.deepEqual([rec.calls.length, env.fns.foreignFetchBudgetUsed, [...env.store.keys()]], [2, 2, []]);
+    });
+
+    it("明示的な中断は失敗に数えず、すぐ積み直せる", async () => {
+      const { rec, env } = started("@a");
+      env.fns.abortForeignCountryFetch();
+      rec.pending[0].reject(new Error("aborted"));
+      await flush();
+      env.fns.enqueueForeignCountryFetch("@a", "/@a");
+      assert.equal(rec.calls.length, 2);
+    });
+
     it("明示的に中断された取得は予算を 1 件返し、保存しない", async () => {
       const { rec, env } = started("@a");
       env.fns.abortForeignCountryFetch();
@@ -798,11 +861,48 @@ describe("applyForeignChannelFilter", () => {
   //        切り離し済み / 判定できないカードは about 取得を予約するだけ / 保存済みの判定（foreign・home）/
   //        key が無く判定できない / 自国が特定できない環境 / 走査の例外（警告は 1 回）
   const RESULT_CARDS = /#primary ytd-item-section-renderer ytd-video-renderer, /;
-  const searchCard = ({ href, title = "", name = "" }) => fakeNode({
-    find: [
-      ['a[href^="/@"], a[href^="/channel/"]', href ? link(href, name) : null],
-      ["#video-title", fakeNode({ text: title })],
-    ],
+  const searchCard = ({ href, title = "", name = "", channelName }) => {
+    // 名前欄が別にあるカードでは、先頭のリンク（サムネイル）は文字を持たない。
+    const first = href ? link(href, channelName === undefined ? name : "") : null;
+    return fakeNode({
+      find: [
+        ['a[href^="/@"], a[href^="/channel/"]', first],
+        ["#video-title", fakeNode({ text: title })],
+      ],
+      findAll: [
+        ['a[href^="/@"], a[href^="/channel/"]', first ? [first] : []],
+        ["ytd-channel-name", channelName === undefined ? [] : [fakeNode({ text: channelName })]],
+      ],
+    });
+  };
+
+  it("先頭のリンクに文字が無くても、チャンネル名欄の文字で判定する", () => {
+    const card = searchCard({ href: "/@jp", title: "Plain", channelName: "にほん" });
+    const { calls } = filterWith([card]);
+    assert.deepEqual([card.removed, calls], [false, []]);
+  });
+
+  it("サブ機能だけ OFF にしても、進行中の取得を中断する", () => {
+    const signals = [];
+    const { env } = filterWith([searchCard({ href: "/@en", title: "Plain", name: "Channel" })], {
+      env: { fetch: (url, options) => { signals.push(options.signal); return never(); } },
+    });
+    env.fns.features = {};
+    env.fns.applyForeignChannelFilter();
+    assert.equal(signals[0].aborted, true);
+  });
+
+  it("日本語表示の利用者が [ja, en-US] でも、国「日本」のチャンネルは残る", async () => {
+    const card = searchCard({ href: "/@jp", title: "Plain", name: "Channel" });
+    const { env } = filterWith([card], {
+      env: {
+        navigator: { languages: ["ja", "en-US"] },
+        fetch: async () => ({ ok: true, text: async () => 'aboutChannelViewModel{"country":"日本"}' }),
+      },
+    });
+    await flush();
+    env.fns.applyForeignChannelFilter();
+    assert.deepEqual([card.removed, env.fns.foreignOriginCache.get("@jp")], [false, "home"]);
   });
   const filterWith = (cards, options = {}) => {
     const calls = [];
@@ -864,10 +964,19 @@ describe("applyForeignChannelFilter", () => {
     assert.deepEqual([bare.removed, calls], [false, []]);
   });
 
+  it("自国の地域で使う文字のカードは、文字だけでは除去せず about で判定する", () => {
+    const calls = [];
+    const card = searchCard({ href: "/@in", title: "आज की खबर", name: "समाचार" });
+    const env = setup(["hideForeignChannels"], { navigator: { languages: ["en-IN"] },
+      fetch: (url) => { calls.push(url); return never(); }, document: fakeDocument({ findAll: [[RESULT_CARDS, [card]]] }) });
+    env.fns.applyForeignChannelFilter();
+    assert.deepEqual([card.removed, calls], [false, ["/@in/about"]]);
+  });
+
   it("保存済みの判定が foreign なら、取得せず除去する", () => {
     const latin = searchCard({ href: "/@en", title: "Plain", name: "Channel" });
     const env = setup(["hideForeignChannels"], { document: fakeDocument({ findAll: [[RESULT_CARDS, [latin]]] }) });
-    env.store.set(CACHE_PREFIX + "@en", JSON.stringify({ origin: "foreign", ts: NOW }));
+    env.store.set(CACHE_PREFIX + "@en", JSON.stringify({ origin: "foreign", region: "JP", ts: NOW }));
     env.fns.applyForeignChannelFilter();
     assert.equal(latin.removed, true);
   });
@@ -876,7 +985,7 @@ describe("applyForeignChannelFilter", () => {
     const calls = [];
     const latin = searchCard({ href: "/@en", title: "Plain", name: "Channel" });
     const env = setup(["hideForeignChannels"], { fetch: (url) => { calls.push(url); return never(); }, document: fakeDocument({ findAll: [[RESULT_CARDS, [latin]]] }) });
-    env.store.set(CACHE_PREFIX + "@en", JSON.stringify({ origin: "home", ts: NOW }));
+    env.store.set(CACHE_PREFIX + "@en", JSON.stringify({ origin: "home", region: "JP", ts: NOW }));
     env.fns.applyForeignChannelFilter();
     assert.deepEqual([latin.removed, calls], [false, []]);
   });

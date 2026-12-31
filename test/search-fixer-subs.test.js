@@ -10,8 +10,8 @@ const { createDocument, FakeElement } = require("./_fake-dom");
 const { StorageKeys, SearchFixer } = require("./_load-actions");
 
 const SEAM = `{
-  fetchSubsList, applySubsAllShortcut, startSubsSortLabelRepair, stopSubsSortLabelRepair, isForeignLockup, highlightMismatchedVideos, applyDemoteStyleInjection,
-  detachSubsChannelsGrid, cleanupAllSearchFixerStateForOrphan,
+  fetchSubsList, applySubsAllShortcut, startSubsSortLabelRepair, stopSubsSortLabelRepair, isForeignLockup, highlightMismatchedVideos, applyDemoteStyleInjection, get demoteSignatures() { return demoteSignatures; },
+  detachSubsChannelsGrid, cleanupAllSearchFixerStateForOrphan, onSettingsChanged, get observerAttached() { return observerAttached; },
   get active() { return active; }, set active(v) { active = v; }, get features() { return features; }, set features(v) { features = v; },
   get gridItems() { return gridItems; }, get blockedChannelKeys() { return blockedChannelKeys; },
   get styleIds() { return [STYLE_ID_HOME_GRID, STYLE_ID_SEARCH_GRID, STYLE_ID_DEMOTE]; }, get demotedClass() { return CLASS_DEMOTED; },
@@ -146,11 +146,18 @@ describe("fetchSubsList", () => {
     assert.deepEqual([lists, env.calls.length, env.store.has(LIST_KEY)], [[null, null], 1, false]);
   });
 
+  it("a request aborted by turning the feature off does not count as a failure", async () => {
+    let env;
+    const response = { ok: true, text: async () => { env.fns.subsListFetchAbort.abort(); throw new Error("aborted"); } };
+    env = fetching({ response });
+    assert.deepEqual([await env.fns.fetchSubsList("name"), env.fns.subsListFetchBackoffMs, env.fns.subsListFetchLastFailedAt], [null, 0, 0]);
+  });
+
   it("the request goes to the same origin with manual redirects", async () => {
     const env = fetching();
     await env.fns.fetchSubsList("name");
     const [{ url, init }] = env.calls;
-    assert.deepEqual([url, init.credentials, init.redirect, init.signal instanceof AbortSignal], ["/feed/channels", "same-origin", "manual", true]);
+    assert.deepEqual([url, init.credentials, init.redirect, init.cache, init.signal instanceof AbortSignal], ["/feed/channels", "same-origin", "manual", "no-store", true]);
   });
 
   it("a fetched page with channels resets the backoff", async () => {
@@ -356,6 +363,22 @@ describe("applySubsAllShortcut", () => {
     assert.deepEqual(env.outerItems.children, [env.home, env.collapsible]);
   });
 
+  it("an old guide in another language is found by the header link", () => {
+    const env = withGuide();
+    const link = env.section.querySelector("a");
+    link.setAttribute("title", "Abonnements");
+    link.setAttribute("href", "/feed/channels");
+    env.fns.applySubsAllShortcut();
+    assert.deepEqual(env.items.children, [shortcutIn(env), env.first]);
+  });
+
+  it("the orphan cleanup removes the shortcut", () => {
+    const env = withGuide();
+    env.fns.applySubsAllShortcut();
+    env.fns.cleanupAllSearchFixerStateForOrphan();
+    assert.equal(shortcutIn(env), null);
+  });
+
   it("a shortcut stays while the subscriptions list is missing", () => {
     const env = setup({ pathname: "/", features: { subsAllShortcut: true } });
     const existing = element("a");
@@ -404,12 +427,11 @@ describe("isForeignLockup", () => {
 });
 
 describe("highlightMismatchedVideos", () => {
-  const PROCESSED = "cpa-sfx-processed";
   const DEMOTED = "cpa-sfx-demoted";
-  const video = ({ title = "Cat video", desc = null, container = true, processed = false } = {}) => {
+  const video = ({ title = "Cat video", desc = null, container = true } = {}) => {
     const box = fakeNode();
     return fakeNode({
-      classes: processed ? [PROCESSED] : [], box,
+      box,
       find: [
         ["#dismissible", container ? box : null],
         ["#video-title", title === null ? null : fakeNode({ text: title })],
@@ -418,16 +440,36 @@ describe("highlightMismatchedVideos", () => {
     });
   };
   const run = (videos, { pathname = "/results", search = "?search_query=cat", features = { demoteUnmatched: true }, active = true } = {}) => {
-    const document = fakeDocument({ findAll: [[/ytd-video-renderer/, () => videos.filter((v) => !v.classList.contains(PROCESSED))]] });
+    // クラスの印で絞る実装なら、印の付いたカードが走査から漏れるようにする。
+    const unmarked = (selector) => (selector.includes(":not") ? videos.filter((v) => !v.classList.contains("cpa-sfx-processed")) : videos);
+    const document = fakeDocument({ findAll: [[/ytd-video-renderer/, unmarked]] });
     const env = setup({ pathname, search, document, features, active });
     env.fns.highlightMismatchedVideos();
     return env;
   };
+  const judged = (env, item) => env.fns.demoteSignatures.has(item);
 
   it("a title that contains the keyword", () => {
     const item = video();
-    run([item]);
-    assert.deepEqual([item.classList.contains(PROCESSED), item.box.classList.contains(DEMOTED)], [true, false]);
+    const env = run([item]);
+    assert.deepEqual([judged(env, item), item.box.classList.contains(DEMOTED)], [true, false]);
+  });
+
+  it("a card reused for another video is judged again", () => {
+    const title = fakeNode({ text: "cat" });
+    const item = video();
+    item.querySelector = (selector) => ({ "#dismissible": item.box, "#video-title": title })[selector] ?? null;
+    const env = run([item]);
+    title.textContent = "Dog";
+    env.fns.highlightMismatchedVideos();
+    assert.equal(item.box.classList.contains(DEMOTED), true);
+  });
+
+  it("a card whose title is not there yet is neither dimmed nor remembered", () => {
+    const item = video({ title: " " });
+    item.box.classList.add(DEMOTED);
+    const env = run([item]);
+    assert.deepEqual([judged(env, item), item.box.classList.contains(DEMOTED)], [false, false]);
   });
 
   it("a title that does not contain the keyword", () => {
@@ -460,63 +502,180 @@ describe("highlightMismatchedVideos", () => {
     assert.equal(item.box.classList.contains(DEMOTED), true);
   });
 
+  it("a query without keywords clears the dimming left by the previous query", () => {
+    const item = video({ title: "Dog" });
+    item.box.classList.add(DEMOTED);
+    const document = fakeDocument({ findAll: [[`.${DEMOTED}`, [item.box]]] });
+    const env = setup({ pathname: "/results", search: "?search_query=a", document, features: { demoteUnmatched: true } });
+    env.fns.demoteSignatures.set(item, "judged");
+    env.fns.highlightMismatchedVideos();
+    assert.deepEqual([item.box.classList.contains(DEMOTED), judged(env, item)], [false, false]);
+  });
+
+  it("a one-character non-ASCII word is a keyword", () => {
+    const item = video({ title: "Dog" });
+    run([item], { search: "?search_query=%E7%8C%AB" });
+    assert.equal(item.box.classList.contains(DEMOTED), true);
+  });
+
+  it("double quotes around a word are stripped", () => {
+    const item = video({ title: "cat" });
+    run([item], { search: `?search_query=${encodeURIComponent("“cat” ＂x＂")}` });
+    assert.equal(item.box.classList.contains(DEMOTED), false);
+  });
+
   it("a query made only of stop words", () => {
     const item = video({ title: "Dog" });
-    run([item], { search: "?search_query=the+a" });
-    assert.equal(item.classList.contains(PROCESSED), false);
+    const env = run([item], { search: "?search_query=the+a" });
+    assert.equal(judged(env, item), false);
   });
 
   it("a blank query", () => {
     const item = video();
-    run([item], { search: "?search_query=%20%20" });
-    assert.equal(item.classList.contains(PROCESSED), false);
+    const env = run([item], { search: "?search_query=%20%20" });
+    assert.equal(judged(env, item), false);
   });
 
   it("no query parameter", () => {
     const item = video();
-    run([item], { search: "" });
-    assert.equal(item.classList.contains(PROCESSED), false);
+    const env = run([item], { search: "" });
+    assert.equal(judged(env, item), false);
   });
 
   it("a page that is not the search results", () => {
     const item = video({ title: "Dog" });
-    run([item], { pathname: "/watch" });
-    assert.equal(item.classList.contains(PROCESSED), false);
+    const env = run([item], { pathname: "/watch" });
+    assert.equal(judged(env, item), false);
   });
 
   it("the demote feature off", () => {
     const item = video({ title: "Dog" });
-    run([item], { features: {} });
-    assert.equal(item.classList.contains(PROCESSED), false);
+    const env = run([item], { features: {} });
+    assert.equal(judged(env, item), false);
   });
 
   it("a video without a container", () => {
     const item = video({ title: "Dog", container: false });
-    run([item]);
-    assert.equal(item.classList.contains(PROCESSED), true);
+    const env = run([item]);
+    assert.equal(judged(env, item), false);
   });
 
   it("a video without a title element", () => {
     const item = video({ title: null });
-    run([item]);
-    assert.deepEqual([item.classList.contains(PROCESSED), item.box.classList.contains(DEMOTED)], [true, false]);
+    const env = run([item]);
+    assert.deepEqual([judged(env, item), item.box.classList.contains(DEMOTED)], [false, false]);
   });
 
-  it("a video that was already processed", () => {
-    const item = video({ title: "Dog", processed: true });
-    run([item]);
+  it("a video judged with the same query and text is not judged again", () => {
+    const item = video({ title: "Dog" });
+    const env = run([item]);
+    item.box.classList.remove(DEMOTED);
+    env.fns.highlightMismatchedVideos();
     assert.equal(item.box.classList.contains(DEMOTED), false);
   });
 });
 
 describe("applyDemoteStyleInjection", () => {
-  it("OFF removes the processed mark together with the dimming, so ON judges again", () => {
-    const [video, box] = [fakeNode({ classes: ["cpa-sfx-processed"] }), fakeNode({ classes: ["cpa-sfx-demoted"] })];
+  it("OFF removes the judged mark together with the dimming, so ON judges again", () => {
+    const [video, box] = [fakeNode(), fakeNode({ classes: ["cpa-sfx-demoted"] })];
     const style = { removed: false, remove() { style.removed = true; } };
-    const document = fakeDocument({ findAll: [[".cpa-sfx-processed", [video]], [".cpa-sfx-demoted", [box]]], getElementById: () => style });
+    const document = fakeDocument({ findAll: [[".cpa-sfx-demoted", [box]]], getElementById: () => style });
     const { fns } = setup({ pathname: "/results", document });
+    fns.demoteSignatures.set(video, "judged");
     fns.applyDemoteStyleInjection();
-    assert.deepEqual([style.removed, video.classList.contains("cpa-sfx-processed"), box.classList.contains("cpa-sfx-demoted")], [true, false, false]);
+    assert.deepEqual([style.removed, fns.demoteSignatures.has(video), box.classList.contains("cpa-sfx-demoted")], [true, false, false]);
+  });
+});
+
+describe("applyDemoteStyleInjection の復元", () => {
+  it("キーボードでフォーカスした結果も元に戻す", () => {
+    const env = setup({ pathname: "/results" });
+    env.fns.features = { demoteUnmatched: true };
+    env.document.documentElement.appendChild = (node) => env.document.documentElement.append(node);
+    env.fns.applyDemoteStyleInjection();
+    const css = env.document.documentElement.children.at(-1).textContent;
+    for (const selector of [".cpa-sfx-demoted:focus-within {", ".cpa-sfx-demoted:focus-within .metadata-snippet-container"]) {
+      assert.ok(css.includes(selector), selector);
+    }
+  });
+});
+
+describe("検索・フィードの監視を付ける条件", () => {
+  const attached = (pathname, features) => {
+    const env = setup({ pathname, features });
+    env.document.documentElement.appendChild = (node) => env.document.documentElement.append(node);
+    env.fns.onSettingsChanged();
+    return env.fns.observerAttached;
+  };
+
+  for (const [pathname, key] of [["/results", "shelf"], ["/results", "searchGrid"], ["/", "removeFeedSections"], ["/", "homeGrid"], ["/feed/subscriptions", "hideSubscriptionsRelevant"]]) {
+    it(`${pathname} で ${key} が ON なら監視する`, () => {
+      assert.equal(attached(pathname, { [key]: true }), true);
+    });
+  }
+
+  for (const pathname of ["/results", "/"]) {
+    it(`${pathname} で使う機能が全部 OFF なら監視しない`, () => {
+      assert.equal(attached(pathname, { hideLiveChat: true, subsAllShortcut: true }), false);
+    });
+  }
+
+  it("監視中に全部 OFF にしたら外す", () => {
+    const env = setup({ pathname: "/results", features: { shelf: true } });
+    env.fns.onSettingsChanged();
+    env.fns.features = {};
+    env.fns.onSettingsChanged();
+    assert.equal(env.fns.observerAttached, false);
+  });
+});
+
+describe("yt-page-data-updated", () => {
+  const boot = () => {
+    const document = createDocument();
+    const listeners = [];
+    document.addEventListener = (type, fn) => { if (type === "yt-page-data-updated") listeners.push(fn); };
+    document.removeEventListener = (type, fn) => { if (listeners.includes(fn)) listeners.splice(listeners.indexOf(fn), 1); };
+    const env = setup({ pathname: "/results", document });
+    return { env, listeners, emit: () => [...listeners].forEach((fn) => fn({})) };
+  };
+
+  it("使い回されたカードのために走査を予約する", () => {
+    const { env, emit } = boot();
+    emit();
+    assert.equal(env.timers.filter((timer) => timer.kind === "raf").length, 1);
+  });
+
+  it("失効したら走査の listener を外す", () => {
+    const { env, listeners } = boot();
+    const before = listeners.length;
+    env.fns.cleanupAllSearchFixerStateForOrphan();
+    assert.equal(listeners.length, before - 1);
+  });
+});
+
+describe("前の版が残した DOM の後始末（起動時）", () => {
+  it("ツールバー・カードと棚の印・ボタンを片付け、印の無い要素は触らない", () => {
+    const document = createDocument();
+    const add = (tag, attrs = {}, className = "") => {
+      const node = new FakeElement(tag);
+      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+      if (className) node.className = className;
+      document.body.append(node);
+      return node;
+    };
+    const toolbar = add("div");
+    toolbar.id = TOOLBAR_ID;
+    const card = add("ytd-channel-renderer", { "data-cpa-subs-styled": "", "data-cpa-card-click": "", [CARD_MARKER]: "", hidden: "" });
+    const native = add("ytd-channel-renderer", { hidden: "" });
+    const shelf = add("ytd-shelf-renderer", { hidden: "", "data-cpa-shelf-empty": "" });
+    const toggle = add("button", {}, "__cpa-sfx-comments-toggle");
+    const block = add("button", {}, "__cpa-sfx-block-btn");
+    setup({ pathname: "/results", document });
+    assert.deepEqual(
+      [toolbar.isConnected, toggle.isConnected, block.isConnected, shelf.hasAttribute("hidden"), native.hasAttribute("hidden")],
+      [false, false, false, false, true],
+    );
+    assert.deepEqual(["data-cpa-subs-styled", "data-cpa-card-click", CARD_MARKER, "hidden"].filter((name) => card.hasAttribute(name)), []);
   });
 });
 
@@ -576,7 +735,7 @@ describe("detachSubsChannelsGrid", () => {
     const env = gridEnv();
     const abort = new AbortController();
     env.fns.subsThumbFetchAbort = abort;
-    env.fns.subsThumbFetchQueue.push({ card: null, handle: "@a" });
+    env.fns.subsThumbFetchQueue.push({ card: null, key: "@a" });
     env.fns.subsThumbFetchingHandles.add("@a");
     env.fns.detachSubsChannelsGrid();
     assert.deepEqual([abort.signal.aborted, env.fns.subsThumbFetchQueue.length, env.fns.subsThumbFetchingHandles.size], [true, 0, 0]);
@@ -599,10 +758,16 @@ describe("detachSubsChannelsGrid", () => {
 
   it("a card marked as ours", () => {
     const env = gridEnv();
-    const card = gridCard(env.document.body, { [CARD_MARKER]: "", "data-cpa-subs-styled": "", hidden: "" });
-    card.style.order = "3";
+    const card = gridCard(env.document.body, { [CARD_MARKER]: "", "data-cpa-subs-styled": "", "data-cpa-subs-hidden": "", hidden: "" });
     env.fns.detachSubsChannelsGrid();
-    assert.deepEqual([card.hasAttribute(CARD_MARKER), card.hasAttribute("data-cpa-subs-styled"), card.hasAttribute("hidden"), card.style.order], [false, false, false, ""]);
+    assert.deepEqual([card.hasAttribute(CARD_MARKER), card.hasAttribute("data-cpa-subs-styled"), card.hasAttribute("hidden")], [false, false, false]);
+  });
+
+  it("a marked card that YouTube hid itself stays hidden", () => {
+    const env = gridEnv();
+    const card = gridCard(env.document.body, { [CARD_MARKER]: "", hidden: "" });
+    env.fns.detachSubsChannelsGrid();
+    assert.equal(card.hasAttribute("hidden"), true);
   });
 
   it("a card hidden by YouTube itself", () => {

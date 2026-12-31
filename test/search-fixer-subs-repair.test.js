@@ -51,7 +51,7 @@ const headerSection = () => {
 };
 
 /** 並べ替え UI を載せた /feed/channels で補正を始めたところ。 */
-const page = ({ pathname = "/feed/channels" } = {}) => {
+const page = ({ pathname = "/feed/channels", urls = ["/@a", "/@b"] } = {}) => {
   const document = createDocument();
   const observers = [];
   const clock = { t: 0 };
@@ -68,7 +68,7 @@ const page = ({ pathname = "/feed/channels" } = {}) => {
   item.setAttribute("role", "menuitem");
   menu.append(item);
   popup.append(menu);
-  [["/@a"], ["/@b"]].forEach(([href]) => {
+  urls.forEach((href) => {
     const card = element("ytd-channel-renderer");
     const link = element("a", "main-link");
     link.setAttribute("href", href);
@@ -81,7 +81,7 @@ const page = ({ pathname = "/feed/channels" } = {}) => {
     press: (target = button) => document.dispatch("pointerdown", { target, isTrusted: true }),
     open: () => document.dispatch("yt-popup-opened", { target: popup }),
     send: () => popup.dispatch("yt-service-request-sent", { target: item }),
-    complete: () => popup.dispatch("yt-service-request-completed", { target: item, detail: channelsPayload(["/@a", "/@b"]) }),
+    complete: () => popup.dispatch("yt-service-request-completed", { target: item, detail: channelsPayload(urls) }),
     finish: () => document.dispatch("yt-reload-continuation-finish", { target: section }),
     /** 2 つ目の section（別のチャンネル一覧）を足し、その見出しのボタンを返す。 */
     addSection() {
@@ -153,6 +153,16 @@ describe("startSubsSortLabelRepair", () => {
       p.follower().callback([]);
       return p;
     };
+
+    it("channels without a handle are matched by their href", () => {
+      const p = page({ urls: [`/channel/UC${"a".repeat(22)}`, "/user/old", "/c/custom"] });
+      p.press();
+      p.open();
+      p.send();
+      p.complete();
+      p.finish();
+      assert.equal(p.text.data, LABEL);
+    });
 
     it("a node that is detached and still holds the written label", () => {
       const p = repairedThenDetached((q) => { q.text.isConnected = false; });
