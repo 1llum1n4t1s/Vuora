@@ -126,6 +126,18 @@ describe("操作", () => {
     assert.equal(f.shown(), null);
   });
 
+  it("動画の外へ動かすとすぐ消えるが、スライダーを動かしている間は消えない", async () => {
+    const f = await fixture({ stored: GAMMA });
+    f.hover();
+    const slider = f.chip().children[0].children[1];
+    slider.listeners.pointerdown({});
+    f.hover(900, 100);
+    assert.deepEqual(f.shown(), ["flex", "none"]);
+    slider.listeners.pointerup({});
+    f.hover(900, 100);
+    assert.equal(f.shown(), null);
+  });
+
   it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
     const f = await fixture({ stored: ROTATE });
     f.hover();

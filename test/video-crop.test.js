@@ -133,6 +133,13 @@ describe("有効化の切り替え", () => {
     assert.equal(env.chip.style.getPropertyValue("display"), "none");
   });
 
+  it("動画の外へ動かすと、時間を待たずに消える", async () => {
+    const env = await load({ stored: true });
+    env.hover();
+    env.hover(900, 100);
+    assert.equal(env.chip.style.getPropertyValue("display"), "none");
+  });
+
   it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
     const env = await load({ stored: true });
     env.hover();

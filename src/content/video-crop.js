@@ -67,6 +67,7 @@
   let hovering = false;
   let pruneTimer = 0;
   let pointer = null;
+  let stopPointer = null;
   let checkScheduled = false;
   /** 範囲の指定中: { video, editor, frame, raf } */
   let editing = null;
@@ -346,14 +347,15 @@
     if (!enabled || editing || hovering) return;
     const video = pointer && Chip.videoAt(pointer.x, pointer.y, Core.videoBox);
     if (video) showChip(video);
+    else if (chipVideo) hideChip();
   }
 
-  function onPointerMove(event) {
+  function onPointer(position) {
     if (!chrome?.runtime?.id) {
       disable();
       return;
     }
-    pointer = { x: event.clientX, y: event.clientY };
+    pointer = position;
     if (checkScheduled || editing) return;
     checkScheduled = true;
     requestAnimationFrame(check);
@@ -376,7 +378,7 @@
   function enable() {
     if (enabled) return;
     enabled = true;
-    document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    stopPointer = Chip.watchPointer(onPointer);
     document.addEventListener("fullscreenchange", onFullscreenChange, true);
     window.addEventListener("scroll", hideChip, { capture: true, passive: true });
     pruneTimer = setInterval(pruneDetached, 30000);
@@ -392,7 +394,7 @@
     const wasEnabled = enabled;
     enabled = false;
     if (wasEnabled) {
-      document.removeEventListener("pointermove", onPointerMove, true);
+      stopPointer();
       document.removeEventListener("fullscreenchange", onFullscreenChange, true);
       window.removeEventListener("scroll", hideChip, true);
     }

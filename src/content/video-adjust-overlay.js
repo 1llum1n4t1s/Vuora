@@ -3,7 +3,7 @@
 /**
  * YouTube 以外の動画に出す「動画ガンマ補正」「動画の回転」の操作チップ（isolated world）。
  *
- * 動画の上にポインターを置くと、動画の左上にチップが出る（しばらく動かさないと消える）。
+ * 動画の上にポインターを置くと、動画の左上にチップが出る（動画から離れるとすぐ、動画の上でもしばらく動かさないと消える）。
  *   - ガンマ値のスライダーと、現在値の表示（押すと 1.0 に戻す）。値は全タブ共通で保存する。
  *   - 左へ 90°・右へ 90°・元に戻す。ポインターを置いた動画だけを回し、保存しない。
  *
@@ -43,6 +43,7 @@
   let hovering = false;
   let hideTimer = 0;
   let pointer = null;
+  let stopPointer = null;
   let checkScheduled = false;
 
   // ---------- チップ ----------
@@ -146,14 +147,15 @@
     if (!enabled || hovering || gamma?.isDragging()) return;
     const video = pointer && Chip.videoAt(pointer.x, pointer.y, videoBox);
     if (video && !(youtubeTop && isHandledByYouTube(video))) showChip(video);
+    else if (chipVideo) hideChip();
   }
 
-  function onPointerMove(event) {
+  function onPointer(position) {
     if (!chrome?.runtime?.id) {
       disable();
       return;
     }
-    pointer = { x: event.clientX, y: event.clientY };
+    pointer = position;
     if (checkScheduled) return;
     checkScheduled = true;
     requestAnimationFrame(check);
@@ -180,7 +182,7 @@
   function enable() {
     if (enabled) return;
     enabled = true;
-    document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    stopPointer = Chip.watchPointer(onPointer);
     document.addEventListener("fullscreenchange", onFullscreenChange, true);
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
   }
@@ -188,7 +190,7 @@
   function disable() {
     if (!enabled) return;
     enabled = false;
-    document.removeEventListener("pointermove", onPointerMove, true);
+    stopPointer();
     document.removeEventListener("fullscreenchange", onFullscreenChange, true);
     window.removeEventListener("scroll", onScroll, true);
     hideChip();

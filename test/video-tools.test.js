@@ -106,6 +106,22 @@ describe("動画の再生速度・PiP（video-tools.js）", () => {
     assert.equal(f.chipOf().styles.get("display"), "flex");
   });
 
+  for (const [title, type, event, expected] of [
+    ["動画の外へ動かすと、時間を待たずに消える", "pointermove", { clientX: 900, clientY: 100 }, "none"],
+    ["ページの外へ出ると、時間を待たずに消える", "pointerout", { clientX: 100, clientY: 0, relatedTarget: null, pointerType: "mouse" }, "none"],
+    ["動画の外の iframe に入ると、時間を待たずに消える", "pointerout", { clientX: 900, clientY: 100, relatedTarget: { tagName: "IFRAME" }, pointerType: "mouse" }, "none"],
+    ["動画の上の iframe に入っても消えない", "pointerout", { clientX: 100, clientY: 100, relatedTarget: { tagName: "IFRAME" }, pointerType: "mouse" }, "flex"],
+    ["タッチの指を離しただけでは消えない", "pointerout", { clientX: 100, clientY: 100, relatedTarget: null, pointerType: "touch" }, "flex"],
+  ]) {
+    it(title, async () => {
+      const f = fixture({ stored: true, videos: [makeVideo()] });
+      await settle();
+      f.hover();
+      f.docListeners[type](event);
+      assert.equal(f.chipOf().styles.get("display"), expected);
+    });
+  }
+
   it("全画面の切り替えで置き場所が変わったら、離れた通知が無くても消える", async () => {
     const f = fixture({ stored: true, videos: [makeVideo()] });
     await settle();

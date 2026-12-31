@@ -3,7 +3,7 @@
 /**
  * 動画の再生速度とピクチャー・イン・ピクチャー（isolated world）。
  *
- * YouTube 以外のサイトの動画にポインターを置くと、動画の左上にチップが出る（しばらく動かさないと消える）。
+ * YouTube 以外のサイトの動画にポインターを置くと、動画の左上にチップが出る（動画から離れるとすぐ、動画の上でもしばらく動かさないと消える）。
  *   - 「−」「＋」: 再生速度を 1 段階ずつ下げる・上げる（0.25〜4 倍）
  *   - 速度の表示: 押すと 1 倍に戻す
  *   - 「PiP」: ピクチャー・イン・ピクチャーに切り替える（対応していない・禁止されている動画では出さない）
@@ -42,6 +42,7 @@
   /** チップの上にポインターがある（この間は消さず、下の動画の判定もしない）。 */
   let hovering = false;
   let pointer = null;
+  let stopPointer = null;
   let checkScheduled = false;
 
   function i18n(key, fallback) {
@@ -179,14 +180,15 @@
     if (!enabled || hovering) return;
     const video = pointer && Chip.videoAt(pointer.x, pointer.y, videoBox);
     if (video) showChip(video);
+    else if (chipVideo) hideChip();
   }
 
-  function onPointerMove(event) {
+  function onPointer(position) {
     if (!chrome?.runtime?.id) {
       disable();
       return;
     }
-    pointer = { x: event.clientX, y: event.clientY };
+    pointer = position;
     if (checkScheduled) return;
     checkScheduled = true;
     requestAnimationFrame(check);
@@ -219,7 +221,7 @@
   function enable() {
     if (enabled) return;
     enabled = true;
-    document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    stopPointer = Chip.watchPointer(onPointer);
     document.addEventListener("fullscreenchange", onFullscreenChange, true);
     document.addEventListener("ratechange", onRateChange, true);
     document.addEventListener("enterpictureinpicture", onPipChange, true);
@@ -231,7 +233,7 @@
     const wasEnabled = enabled;
     enabled = false;
     if (wasEnabled) {
-      document.removeEventListener("pointermove", onPointerMove, true);
+      stopPointer();
       document.removeEventListener("fullscreenchange", onFullscreenChange, true);
       document.removeEventListener("ratechange", onRateChange, true);
       document.removeEventListener("enterpictureinpicture", onPipChange, true);

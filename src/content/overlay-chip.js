@@ -86,6 +86,26 @@
     return { host, shadow, chip };
   }
 
+  /**
+   * ポインターの位置 { x, y } を onPointer へ知らせる。ページ（フレーム）の外へ出たら null を渡す。戻り値は監視をやめる関数。
+   * 外へ出たときと iframe に入ったときは pointermove が届かなくなるので、pointerout で補う。
+   */
+  function watchPointer(onPointer) {
+    const onMove = (event) => onPointer({ x: event.clientX, y: event.clientY });
+    const onOut = (event) => {
+      // タッチは指を離しただけで届く。ここで消すと、タップで出したチップを押せない。
+      if (event.pointerType === "touch") return;
+      if (!event.relatedTarget) onPointer(null);
+      else if (/^I?FRAME$/.test(event.relatedTarget.tagName)) onMove(event);
+    };
+    document.addEventListener("pointermove", onMove, { capture: true, passive: true });
+    document.addEventListener("pointerout", onOut, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("pointermove", onMove, true);
+      document.removeEventListener("pointerout", onOut, true);
+    };
+  }
+
   /** ホストをページへ置く。全画面表示中は全画面の要素の中へ移す（外に置いたままだと見えない）。 */
   function mountHost(host) {
     const full = document.fullscreenElement;
@@ -184,6 +204,6 @@
   }
 
   globalThis.__cpaOverlayChip = Object.freeze({
-    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost, isBehindDialog, placementBox, videoAt,
+    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, watchPointer, mountHost, isBehindDialog, placementBox, videoAt,
   });
 })();
