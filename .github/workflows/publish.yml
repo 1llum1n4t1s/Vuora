@@ -33,6 +33,7 @@ jobs:
   package:
     name: ZIP パッケージ作成
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # 修復 push と GitHub rerun は提出を開始しない。再開時の外部状態照合は vava が行う。
     if: ${{ github.run_attempt == 1 && github.ref_type == 'tag' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.created == true)) }}
     outputs:
@@ -213,6 +214,7 @@ jobs:
   publish:
     name: Chrome Web Store アップロード（申請は cws-submit.yml）
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: package
     # Firefox の再開時は、審査中・公開済みの Chrome へ再提出しない。
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target != 'firefox' }}
@@ -263,6 +265,7 @@ jobs:
   publish-firefox:
     name: Firefox AMO に submission
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: package
     # package 成功を必須にし、Chrome の結果からは独立して提出する。
     # Chrome のみ再開するときは Firefox へ再提出しない。

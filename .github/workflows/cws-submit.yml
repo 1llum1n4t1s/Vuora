@@ -40,6 +40,7 @@ jobs:
     name: Chrome Web Store 申請
     if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: chrome-web-store
     steps:
       - name: Checkout release commit with native git
