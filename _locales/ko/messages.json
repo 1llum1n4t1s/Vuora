@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "렌즈 지름을 150~1000px 사이에서 조정합니다."
   },
-  "loupeErrorInvalidTab": {
-    "message": "탭을 읽을 수 없음"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "이 페이지에서는 돋보기를 사용할 수 없음"
-  },
-  "loupeErrorPermission": {
-    "message": "권한 오류"
-  },
-  "loupeErrorQuota": {
-    "message": "캡처 빈도 제한 초과"
-  },
-  "loupeErrorUnknown": {
-    "message": "돋보기를 시작하지 못함"
-  },
   "amazonDeliveryMaster": {
     "message": "정기배송 배송별 합계"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "Gemini Notebook로 전송하지 못함"
   },
+  "nlmErrorAccountChanged": {
+    "message": "선택한 Google 계정을 확인할 수 없습니다. 보낼 위치를 다시 선택하세요."
+  },
   "tuneSubtabsAria": {
     "message": "조정 카테고리"
   },
@@ -936,7 +924,7 @@
     "message": "강좌"
   },
   "feat_sf_course_desc": {
-    "message": "\"강좌\" 뱃지가 붙은 학습 콘텐츠 카드(.yt-lockup-view-model--wrapper)를 제거합니다."
+    "message": "\"강좌\" 뱃지가 붙은 학습 콘텐츠 카드를 제거합니다."
   },
   "feat_sf_channel_label": {
     "message": "채널 소개 카드"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space: 재생 / 일시정지" },
   "imageDownloadFailed": { "message": "이미지를 저장하지 못했습니다" },
+  "videoDownloadButtonLabel": { "message": "동영상 다운로드" },
+  "videoDownloadFailed": { "message": "동영상을 저장하지 못했습니다" },
   "imageDownloadButtonNamed": { "message": "이미지 다운로드: $NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Vuora가 동영상을 차단했습니다" },
   "instagramBlockedPlay": { "message": "이 동영상 재생" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "추가 기능"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "미디어 탭에 게시물의 모든 이미지 표시"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "프로필의 미디어 탭에서 이미지가 여러 장인 게시물은 첫 장뿐 아니라 나머지도 이어서 나란히 표시합니다. 이미지가 늘어난 줄은 단을 늘리며, 이미지를 클릭하면 그 이미지가 크게 열립니다."
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "미디어 탭을 원본 비율로 표시"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "프로필의 미디어 탭에 있는 이미지를 정사각형으로 자르지 않고 원본 가로세로 비율로 표시합니다. 순서와 한 줄의 이미지 수는 그대로입니다."
+    "message": "프로필의 미디어 탭에 있는 이미지를 정사각형 대신 원본 가로세로 비율로 표시합니다(순서는 그대로). 이미지는 원래 정사각형보다 작아지지 않으며, 들어가지 않으면 단을 나눕니다. 극단적으로 가로가 긴 이미지는 가장자리를 자르고, 극단적으로 세로가 긴 이미지는 전체가 보이도록 좁게 표시합니다."
   },
   "feat_x_imageDownload_label": {
-    "message": "이미지에 다운로드 버튼 표시"
+    "message": "이미지와 동영상에 다운로드 버튼 표시"
   },
   "feat_x_imageDownload_desc": {
-    "message": "게시물 이미지에 마우스를 올리면 왼쪽 위에 버튼이 표시되며, 클릭하면 원본 화질로 저장합니다."
+    "message": "게시물의 이미지나 동영상에 마우스를 올리면 왼쪽 위에 버튼이 표시되며, 클릭하면 가장 좋은 화질로 저장합니다. 동영상은 게시자가 다운로드를 허용한 경우에만 버튼이 표시됩니다."
   },
   "feat_x_hideRightPane_label": {
     "message": "오른쪽 패널 숨기기"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "앨범 $1개에서 일부 항목을 확인하지 못했습니다. 해당 항목이 앨범에 없는 것으로 처리될 수 있습니다." },
   "gphotosStorageSplit": { "message": "Google 포토: $1 / Gmail, 드라이브 등: $2" },
   "gphotosConfirmProtected": { "message": "즐겨찾기($1개)와 앨범에 있는 항목($2개)이 포함되어 있습니다." },
+  "gphotosArchived": { "message": "보관처리됨" },
+  "gphotosConfirmArchived": { "message": "보관처리된 항목($1개)이 포함되어 있습니다." },
   "gphotosUnsure": { "message": "앞선 이동에서 최대 $1개의 결과를 확인하지 못했습니다. 휴지통을 확인하세요." },
   "gphotosUndo": { "message": "실행취소" },
   "gphotosOpenTrash": { "message": "휴지통 열기" },

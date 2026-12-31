@@ -85,6 +85,20 @@ describe("ImageDownloader.xOriginalUrl", () => {
   });
 });
 
+describe("ImageDownloader.xVideoUrl", () => {
+  const url = (value) => ID.xVideoUrl(value);
+  const BASE = "https://video.twimg.com/ext_tw_video/123/pu/vid/avc1/1280x720/aB-c_9.mp4";
+  it("tag だけを残す", () => { assert.equal(url(`${BASE}?tag=12&x=1#f`), `${BASE}?tag=12`); });
+  it("tag が無い", () => { assert.equal(url(BASE), BASE); });
+  it("取得を許可する", () => { assert.equal(ID.isAllowedFetchUrl("x", `${BASE}?tag=12`), true); });
+  for (const [name, value] of [
+    ["別ホスト", BASE.replace("video.twimg.com", "video.twimg.com.evil.com")], ["http", BASE.replace("https", "http")],
+    ["ポート付き", BASE.replace(".com/", ".com:444/")], ["ユーザー情報付き", BASE.replace("https://", "https://u:p@")],
+    ["再生リスト", "https://video.twimg.com/ext_tw_video/123/pu/pl/a.m3u8"], ["GIF", "https://video.twimg.com/tweet_video/a.mp4"],
+    ["文字列でない", undefined], ["URL でない", "abc"],
+  ]) it(`拒否: ${name}`, () => { assert.equal(url(value), null); });
+});
+
 describe("ImageDownloader.isAllowedFetchUrl", () => {
   const allow = (host, url) => ID.isAllowedFetchUrl(host, url);
 
@@ -157,6 +171,7 @@ describe("ImageDownloader._mimeToExt", () => {
   it("image/webp", () => { assert.equal(ext("image/webp"), "webp"); });
   it("image/gif", () => { assert.equal(ext("image/gif"), "gif"); });
   it("image/heic", () => { assert.equal(ext("image/heic"), "heic"); });
+  it("image/avif", () => { assert.equal(ext("image/avif"), "avif"); });
   it("大文字の MIME", () => { assert.equal(ext("IMAGE/PNG"), "png"); });
   it("未知の MIME は jpg", () => { assert.equal(ext("application/octet-stream"), "jpg"); });
   it("空文字は jpg", () => { assert.equal(ext(""), "jpg"); });

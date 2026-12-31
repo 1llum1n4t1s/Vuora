@@ -291,6 +291,25 @@ describe("image-downloader.js", () => {
       assert.deepStrictEqual({ top: buttonsIn(wrap)[0].style.top, left: buttonsIn(wrap)[0].style.left }, { top: "36px", left: "26px" });
     });
 
+    // 拡大表示の左上 12〜48px には X の「閉じる」がある。左端と上端の距離はスライド基準で測る。
+    for (const [name, imgLeft, imgTop, expectedTop] of [
+      ["reaching the slide's top left corner moves the button below the close button", 0, 0, "60px"],
+      ["partly down the slide only makes up the remaining distance", 0, 20, "40px"],
+      ["far enough down the slide keeps the usual offset", 0, 44, "16px"],
+      ["just short of clearing the close button sideways moves the button down", 43, 0, "60px"],
+      ["clearing the close button sideways keeps the usual offset", 44, 0, "16px"],
+    ]) {
+      it(`an enlarged X photo ${name}`, () => {
+        const env = createEnv({ site: "x" });
+        const slide = env.element("div", { attrs: { "data-testid": "swipe-to-dismiss" } });
+        slide.rect = { left: 800, top: 5, width: 800, height: 500 }; // カルーセルで画面外にある次のスライド
+        const frame = env.element("div", { parent: slide });
+        frame.rect = { left: 800 + imgLeft, top: 5 + imgTop, width: 600, height: 400 };
+        env.api.decorateImage(env.image({ src: "https://pbs.twimg.com/media/ABC?format=jpg&name=large", parent: frame, rect: frame.rect }));
+        assert.deepStrictEqual({ top: buttonsIn(frame)[0].style.top, left: buttonsIn(frame)[0].style.left }, { top: expectedTop, left: "16px" });
+      });
+    }
+
     describe("an image that has not finished loading", () => {
       const pending = () => {
         const env = createEnv();
@@ -457,7 +476,7 @@ describe("image-downloader.js", () => {
       env.enable();
       assert.deepStrictEqual(
         env.observers[0].targets[0].options.attributeFilter,
-        ["src", "srcset", "href", "inert", "data-testid", "role", "style", "class"]
+        ["src", "srcset", "poster", "href", "inert", "data-testid", "role", "style", "class"]
       );
     });
 
@@ -810,6 +829,56 @@ describe("image-downloader.js", () => {
       const env = createEnv({ site: "unsupported" });
       assert.deepStrictEqual({ changes: env.changeListeners.length, api: Object.keys(env.api) }, { changes: 0, api: [] });
     });
+  });
+});
+
+describe("拡張の更新後（context 失効）の監視", () => {
+  const watched = () => {
+    const watch = { on: false };
+    const env = createEnv({ cleanerCore: { watchInvalidation: (cleanup) => { watch.cleanup = cleanup; return (value) => { watch.on = value; }; } } });
+    return { env, watch };
+  };
+
+  it("有効な間だけ監視する", () => {
+    const { env, watch } = watched();
+    env.enable();
+    const on = watch.on;
+    env.disable();
+    assert.deepStrictEqual([on, watch.on], [true, false]);
+  });
+
+  it("DOM が変わらなくても、監視で気づいてボタンと監視を撤去する", () => {
+    const { env, watch } = watched();
+    env.enable();
+    env.api.decorateImage(env.image({ parent: env.element("div", { attrs: { "data-e2e": "feed-item" } }) }));
+    env.invalidateContext();
+    watch.cleanup();
+    assert.deepStrictEqual(
+      [env.body.querySelectorAll(`.${ID.BUTTON_CLASS}`).length, env.observers.some((o) => o.connected), watch.on],
+      [0, false, false]
+    );
+  });
+
+  it("別の経路で失効を見つけたときも監視を止める", () => {
+    const { env, watch } = watched();
+    env.enable();
+    env.invalidateContext();
+    env.enable();
+    assert.equal(watch.on, false);
+  });
+});
+
+describe("window の大きさの変更", () => {
+  const resize = (env) => env.windowListeners.filter((l) => l.type === "resize");
+
+  it("有効な間は resize で再走査を予約し、OFF で購読を外す", () => {
+    const env = createEnv();
+    env.enable();
+    env.runTimers();
+    for (const listener of resize(env)) listener.fn();
+    const scheduled = env.timers.filter((t) => t.ms === 200).length;
+    env.disable();
+    assert.deepStrictEqual([scheduled, resize(env).length], [1, 0]);
   });
 });
 

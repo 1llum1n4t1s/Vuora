@@ -654,3 +654,23 @@ describe("buildWikipediaSettings", () => {
     });
   });
 });
+
+describe("scrolling to the features after a master is turned on", () => {
+  const behaviorWhen = (reduce) => {
+    const scrolls = [];
+    const context = loadPopupFunctions(["guideToFeatures"], {
+      guidedMasters: new Set(),
+      window: { matchMedia: (query) => ({ matches: reduce && query === "(prefers-reduced-motion: reduce)" }) },
+    });
+    context.guideToFeatures({ id: "m", checked: true }, new Map(), { scrollIntoView: (o) => scrolls.push(o.behavior) });
+    return scrolls;
+  };
+
+  it("scrolls smoothly by default", () => {
+    assert.deepEqual(behaviorWhen(false), ["smooth"]);
+  });
+
+  it("jumps without animation when motion is reduced", () => {
+    assert.deepEqual(behaviorWhen(true), ["auto"]);
+  });
+});

@@ -11,6 +11,8 @@
  * サイトクリーナー master OFF 時は機能ごと無効になる。
  *
  * 動作の不変条件:
+ *   - X の動画は、投稿者がダウンロードを許可したもの（投稿データの allow_download_status）だけにボタンを付ける。
+ *     許可の有無と MP4 の URL は、ページ側リーダー（x-media-grid-main.js）が X の取得済みデータから答える
  *   - top frame 限定（`window === window.top`）。iframe 内 image は対象外
  *   - サイズ閾値 ImageDownloader.MIN_SIZE_PX 未満の画像（avatar / アイコン）は除外
  *   - 非表示画像は除外。X が透明な img の代わりに表示する同一写真の背景画像は対象
@@ -54,7 +56,7 @@
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["src", "srcset", ...(host === ImageDownloader.HOSTS.X ? ["href", "inert", "data-testid", "role", "style", "class"] : [])],
+    attributeFilter: ["src", "srcset", ...(host === ImageDownloader.HOSTS.X ? ["poster", "href", "inert", "data-testid", "role", "style", "class"] : [])],
   };
   /** triggerBlobDownload で `<a>` を DOM から外す前の delay。Chrome がダウンロードを内部キューに
    *  載せるまでの猶予を確保し、`URL.revokeObjectURL` が早すぎて Blob が破棄される race を防ぐ。
@@ -64,8 +66,15 @@
    *  `AbortSignal.timeout` で打ち切る。画像取得は軽い確認用リクエストより重いので 10 秒を採用。AbortSignal.any は Chrome 116+ サポート、minimum_chrome_version 140 で問題なし。 */
   const FETCH_TIMEOUT_MS = 10_000;
 
+  /** 動画は大きいので全体の時間では打ち切らず、データがこの時間届かないときだけ失敗にする。 */
+  const VIDEO_STALL_TIMEOUT_MS = 30_000;
+  /** 受信した動画をこの大きさごとに Blob へまとめ、長い動画がページのメモリに溜まり続けないようにする。 */
+  const VIDEO_FLUSH_BYTES = 16 * 1024 * 1024;
+
   /** 同一画像への click 多重押下防止用の WeakSet（busy class とは独立） */
   const inFlightDownloads = new WeakSet();
+  /** 取得中の動画の URL。X は再生中に要素やボタンを作り直すので、要素ではなく動画ごとに管理する。 */
+  const inFlightVideos = new Set();
 
   let active = false;
   let mutationObserver = null;
@@ -74,6 +83,8 @@
   let abortController = null;
   /** 拡張機能リロード後の orphan content script 検出フラグ。一度 true になったら以後の処理は全て早期 return。 */
   let contextInvalidated = false;
+  // DOM が変わらないページでは失効に気づけないため、有効な間はページへ戻った時にも確かめる。
+  const syncInvalidationWatch = globalThis.CleanerCore?.watchInvalidation(() => checkContextInvalidated()) ?? (() => {});
 
   /**
    * 拡張機能がリロードされた直後、古い content script は DOM 上に残り続けるが
@@ -105,12 +116,19 @@
         abortController = null;
       }
       active = false;
+      syncInvalidationWatch(false);
       try { removeAllOverlays(); } catch {}
     }
     return contextInvalidated;
   }
 
   // === Site adapters: コンテンツ画像判定 + 最大解像度 URL 候補列挙 ===
+
+  /** X の画像ビューアー（拡大表示）。role=dialog は swipe-to-dismiss の外側にも付く。 */
+  const X_SLIDE_SELECTOR = '[data-testid="swipe-to-dismiss"]';
+  const X_VIEWER_SELECTOR = `${X_SLIDE_SELECTOR}, [role="dialog"]`;
+  /** 拡大表示の左上にある X の「閉じる」（12px から 36px 四方）を避けるための、スライド左上からの距離。 */
+  const X_VIEWER_CLOSE_CLEARANCE_PX = 60;
 
   /**
    * 各 adapter の責務:
@@ -134,10 +152,58 @@
       if (node.matches('[data-testid="tweetPhoto"], a[href*="/status/"][href*="/photo/"]')
         || node.querySelector(':scope > a[href*="/status/"][href*="/photo/"]')) return safeHost(node);
     }
-    if (!img.closest('[data-testid="swipe-to-dismiss"], [role="dialog"]') || img.closest("[inert]")) return null;
+    if (!img.closest(X_VIEWER_SELECTOR) || img.closest("[inert]")) return null;
     let parent = img.parentElement;
     while (parent && ["A", "SPAN", "PICTURE"].includes(parent.tagName)) parent = parent.parentElement;
     return parent ? safeHost(parent) : null;
+  }
+
+  // === X の動画（投稿者がダウンロードを許可したものだけ） ===
+
+  const X_PLAYER_SELECTOR = '[data-testid="videoPlayer"]';
+  const X_PAGE_CHANNEL = "__cpa_x_media_grid_v1";
+  /** 投稿データがまだ見つからない動画を問い合わせ直す上限。 */
+  const X_VIDEO_ASK_LIMIT = 3;
+  /** 表紙画像のパス → 保存用 URL（許可されていない動画は空文字）。 */
+  const xVideoUrls = new Map();
+  const xVideoAsks = new Map();
+  let xVideoRequestId = "";
+
+  /** 動画を投稿データと結び付ける、表紙画像のパス（拡張子なし）。 */
+  function xPosterPath(player) {
+    try {
+      const url = new URL(player.querySelector("video")?.poster || player.querySelector("img")?.src);
+      return url.hostname === "pbs.twimg.com" ? url.pathname.replace(/\.\w+$/, "") : "";
+    } catch { return ""; }
+  }
+
+  function findXVideoHost(player) {
+    const hostEl = player.closest('[data-testid="tweetPhoto"]') ?? player.parentElement;
+    if (!hostEl || ["BODY", "HTML", "MAIN", "ARTICLE"].includes(hostEl.tagName)) return null;
+    return hostEl.closest('a, button, [role="button"], [role="link"], [inert]') ? null : hostEl;
+  }
+
+  function askXVideos(posters) {
+    if (xVideoRequestId) return;
+    const asked = [...posters].filter((poster) => (xVideoAsks.get(poster) ?? 0) < X_VIDEO_ASK_LIMIT).slice(0, 20);
+    if (!asked.length) return;
+    for (const poster of asked) xVideoAsks.set(poster, (xVideoAsks.get(poster) ?? 0) + 1);
+    xVideoRequestId = crypto.randomUUID();
+    window.postMessage(JSON.stringify({ channel: X_PAGE_CHANNEL, type: "videos-request", id: xVideoRequestId, posters: asked }), location.origin);
+  }
+
+  function onXVideoMessage(event) {
+    if (!xVideoRequestId || event.source !== window || event.origin !== location.origin || typeof event.data !== "string") return;
+    if (!event.data.includes(X_PAGE_CHANNEL)) return;
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    if (data?.channel !== X_PAGE_CHANNEL || data.type !== "videos" || data.id !== xVideoRequestId) return;
+    xVideoRequestId = "";
+    for (const [poster, url] of Object.entries(data.videos ?? {})) {
+      // ページから届いた値なので、X の動画の配信元だけを受け付けて URL を組み直す。
+      if (xVideoAsks.has(poster)) xVideoUrls.set(poster, ImageDownloader.xVideoUrl(url) ?? "");
+    }
+    scheduleScan();
   }
 
   const adapters = {
@@ -202,6 +268,8 @@
 
   adapters.x = {
     isContentImage(img) {
+      // 動画の表紙に画像用のボタンを出すと、動画の保存と紛らわしい。
+      if (img.closest(X_PLAYER_SELECTOR)) return false;
       if (!ImageDownloader.xOriginalUrl(img.currentSrc || img.src)) return false;
       return Boolean(findXPhotoHost(img));
     },
@@ -270,7 +338,9 @@
   /** X は表示用の背景画像に透明な img を重ねる。背景も同一写真で可視の場合だけ対象にする。 */
   function hasVisibleXPhotoBackground(img) {
     if (host !== ImageDownloader.HOSTS.X || parseFloat(getComputedStyle(img).opacity) !== 0) return false;
-    const photo = img.closest('[data-testid="tweetPhoto"]');
+    // 拡大表示とプロフィールのメディア欄の写真は、構造が同じでも tweetPhoto の印が無い。
+    // その場合は img の直接の親を写真の枠とみなす（対象の場所かどうかは findXPhotoHost が決める）。
+    const photo = img.closest('[data-testid="tweetPhoto"]') || img.parentElement;
     const source = ImageDownloader.xOriginalUrl(img.currentSrc || img.src);
     if (!photo || !source) return false;
     // 非表示の投稿やカルーセルの画像を、背景画像の存在だけで復活させない。
@@ -508,24 +578,29 @@
     return region;
   }
 
-  /** 失敗 / 完了を数秒だけボタンに表示し、失敗は支援技術へも通知してから自動で元に戻す。 */
+  let announceTimer;
+
+  /** 失敗を支援技術へ通知し、数秒後に消す。ボタンが画面から外れた後でも伝わるよう、ボタンとは別に扱う。 */
+  function announceFailure(text) {
+    clearTimeout(announceTimer);
+    ensureLiveRegion().textContent = text;
+    announceTimer = setTimeout(() => {
+      const region = document.querySelector(`.${LIVE_CLASS}`);
+      if (region) region.textContent = "";
+    }, FAILED_RESET_MS);
+  }
+
+  /** 失敗 / 完了を数秒だけボタンに表示し、自動で元に戻す。 */
   function showResult(btn, kind) {
     const previous = resetTimers.get(btn);
     if (previous !== undefined) clearTimeout(previous);
     btn.classList.remove(FAILED_CLASS, DONE_CLASS);
     btn.classList.add(kind === "failed" ? FAILED_CLASS : DONE_CLASS);
     setButtonIcon(btn, kind);
-    if (kind === "failed") {
-      ensureLiveRegion().textContent = chrome.i18n.getMessage("imageDownloadFailed") || "Couldn't save the image";
-    }
     const timer = setTimeout(() => {
       resetTimers.delete(btn);
       btn.classList.remove(FAILED_CLASS, DONE_CLASS);
       if (btn.isConnected && !btn.classList.contains(ImageDownloader.BUSY_CLASS)) setButtonIcon(btn, "download");
-      if (kind === "failed") {
-        const region = document.querySelector(`.${LIVE_CLASS}`);
-        if (region) region.textContent = "";
-      }
     }, kind === "failed" ? FAILED_RESET_MS : DONE_RESET_MS);
     resetTimers.set(btn, timer);
   }
@@ -557,19 +632,31 @@
     if (imgRect.width <= 0 || imgRect.height <= 0) return;
 
     const padding = host === ImageDownloader.HOSTS.TIKTOK ? 24 : 16;
-    const top = imgRect.top - hostRect.top + padding;
+    let topPadding = padding;
+    // 画像が拡大表示の左上まで届くと X の「閉じる」と重なるため、その下へずらす。
+    // カルーセルの移動中も値が変わらないよう、画面ではなくスライドを基準に測る。
+    const slide = host === ImageDownloader.HOSTS.X ? img.closest(X_SLIDE_SELECTOR) : null;
+    if (slide) {
+      const slideRect = slide.getBoundingClientRect();
+      if (imgRect.left - slideRect.left + padding < X_VIEWER_CLOSE_CLEARANCE_PX) {
+        topPadding = Math.max(padding, X_VIEWER_CLOSE_CLEARANCE_PX - (imgRect.top - slideRect.top));
+      }
+    }
+    const top = imgRect.top - hostRect.top + topPadding;
     const left = imgRect.left - hostRect.left + padding;
     button.style.top = top + "px";
     button.style.left = left + "px";
     button.style.right = "auto";
   }
 
-  function buildButton(img) {
+  function buildButton(img, isVideo = false) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = ImageDownloader.BUTTON_CLASS;
-    const dlLabel = chrome.i18n.getMessage("imageDownloadButtonLabel") || "Download image";
-    btn.setAttribute("aria-label", buildLabel(img));
+    const dlLabel = isVideo
+      ? chrome.i18n.getMessage("videoDownloadButtonLabel") || "Download video"
+      : chrome.i18n.getMessage("imageDownloadButtonLabel") || "Download image";
+    btn.setAttribute("aria-label", isVideo ? dlLabel : buildLabel(img));
     btn.title = dlLabel;
     btn.appendChild(buildDownloadIcon());
     // 失敗通知用の領域は、最初の通知より前に DOM へ置いておく（後から追加した領域は読み上げられないため）
@@ -598,7 +685,60 @@
 
   // === ダウンロード処理 ===
 
+  function setBusy(btn, busy) {
+    if (busy) btn.classList.add(ImageDownloader.BUSY_CLASS);
+    else btn.classList.remove(ImageDownloader.BUSY_CLASS);
+    for (const name of ["aria-disabled", "aria-busy"]) {
+      if (busy) btn.setAttribute(name, "true");
+      else btn.removeAttribute(name);
+    }
+    if (busy) setButtonIcon(btn, "busy");
+  }
+
+  const buttonsOfVideo = (videoUrl) => [...decoratedImages].map((el) => overlayByImage.get(el))
+    .filter((overlay) => overlay?.videoUrl === videoUrl).map((overlay) => overlay.button);
+
+  async function onVideoDownloadClick(player, { videoUrl }) {
+    if (!active || inFlightVideos.has(videoUrl)) return;
+    // 動画が替わった直後は、ボタンがまだ前の動画を指している。
+    if (xVideoUrls.get(xPosterPath(player)) !== videoUrl) {
+      scheduleScan();
+      return;
+    }
+    inFlightVideos.add(videoUrl);
+    for (const button of buttonsOfVideo(videoUrl)) {
+      clearTimeout(resetTimers.get(button));
+      resetTimers.delete(button);
+      button.classList.remove(FAILED_CLASS, DONE_CLASS);
+      setBusy(button, true);
+    }
+    const signal = abortController?.signal;
+    let outcome = null;
+    try {
+      const blob = await fetchVideo(videoUrl, signal);
+      if (!active || signal?.aborted) return;
+      triggerBlobDownload(blob, ImageDownloader.buildFilename(host, blob.type));
+      outcome = "done";
+    } catch (err) {
+      if (signal?.aborted) return;
+      console.warn("[Vuora] video download failed:", err);
+      outcome = "failed";
+    } finally {
+      inFlightVideos.delete(videoUrl);
+      for (const button of buttonsOfVideo(videoUrl)) {
+        setBusy(button, false);
+        if (outcome && active) showResult(button, outcome);
+        else setButtonIcon(button, "download");
+      }
+      if (outcome === "failed" && active) {
+        announceFailure(chrome.i18n.getMessage("videoDownloadFailed") || "Couldn't save the video");
+      }
+    }
+  }
+
   async function onDownloadClick(btn, img) {
+    const overlay = overlayByImage.get(img);
+    if (overlay?.videoUrl) return onVideoDownloadClick(img, overlay);
     if (inFlightDownloads.has(img)) return;
     if (!active) return;
     inFlightDownloads.add(img);
@@ -626,6 +766,9 @@
       } else result = await fetchFirstAvailable(candidates, signal);
       if (!result) throw new Error("all candidates failed");
       if (host === ImageDownloader.HOSTS.X && !/^image\/(jpeg|png|webp)$/i.test(result.blob.type)) throw new Error("not an X image");
+      // エラーページなどを .jpg として保存しない。型が空や octet-stream の画像は CDN が返し得るので通す。
+      const { type } = result.blob;
+      if (type && type !== "application/octet-stream" && !/^image\//i.test(type)) throw new Error("not an image");
       // OFF 切替後の進行中 fetch は戻ってきても downloadトリガしない
       if (!active || (signal && signal.aborted)) return;
       const filename = ImageDownloader.buildFilename(host, result.blob.type);
@@ -640,6 +783,9 @@
       btn.removeAttribute("aria-disabled");
       btn.removeAttribute("aria-busy");
       inFlightDownloads.delete(img);
+      if (outcome === "failed" && active) {
+        announceFailure(chrome.i18n.getMessage("imageDownloadFailed") || "Couldn't save the image");
+      }
       if (outcome && active) showResult(btn, outcome);
       else setButtonIcon(btn, "download");
     }
@@ -741,6 +887,53 @@
           .finally(evaluate);
       });
     });
+  }
+
+  /** 許可された動画の MP4 を取得する。送信内容と URL の制限は fetchFirstAvailable と同じ。 */
+  async function fetchVideo(url, signal) {
+    if (!ImageDownloader.isAllowedFetchUrl(host, url)) throw new Error("not an X video");
+    const stall = new AbortController();
+    let timer = 0;
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stall.abort(new Error("stalled")), VIDEO_STALL_TIMEOUT_MS);
+    };
+    wait();
+    try {
+      const res = await fetch(url, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "manual",
+        signal: signal ? AbortSignal.any([stall.signal, signal]) : stall.signal,
+      });
+      const type = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+      if (!res.ok || type !== "video/mp4") throw new Error("not an X video: " + res.status);
+      const parts = [];
+      let pending = [];
+      let pendingBytes = 0;
+      const flush = () => {
+        if (pendingBytes) parts.push(new Blob(pending));
+        pending = [];
+        pendingBytes = 0;
+      };
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        wait();
+        pending.push(value);
+        pendingBytes += value.byteLength;
+        if (pendingBytes >= VIDEO_FLUSH_BYTES) flush();
+      }
+      flush();
+      const blob = new Blob(parts, { type });
+      if (blob.size === 0) throw new Error("empty blob");
+      return blob;
+    } finally {
+      clearTimeout(timer);
+      // 断った応答の本文を読まずに残すと、接続が開いたままになる。
+      stall.abort();
+    }
   }
 
   function triggerBlobDownload(blob, filename) {
@@ -849,6 +1042,31 @@
     img.dataset[ImageDownloader.SCANNED_SRC_DATASET_KEY] = currentSrc;
   }
 
+  /** X の動画 1 本を評価する。許可の有無がまだ分からなければ、問い合わせる表紙のパスを unknown へ足す。 */
+  function decorateXVideo(player, unknown) {
+    const poster = xPosterPath(player);
+    if (poster && !xVideoUrls.has(poster)) unknown.add(poster);
+    const videoUrl = xVideoUrls.get(poster);
+    const rect = player.getBoundingClientRect();
+    const hostEl = videoUrl && Math.max(rect.width, rect.height) >= ImageDownloader.MIN_SIZE_PX && isVisible(player)
+      ? findXVideoHost(player) : null;
+    const overlay = overlayByImage.get(player);
+    if (overlay && overlay.videoUrl === videoUrl && overlay.hostEl === hostEl && overlay.button.parentElement === hostEl) {
+      applyHostPositionClass(hostEl);
+      syncButtonPosition(overlay.button, player);
+      return;
+    }
+    detachOverlayForImage(player);
+    if (!hostEl) return;
+    applyHostPositionClass(hostEl);
+    const button = buildButton(player, true);
+    if (inFlightVideos.has(videoUrl)) setBusy(button, true);
+    hostEl.appendChild(button);
+    overlayByImage.set(player, { hostEl, button, src: poster, videoUrl, loadHandler: null });
+    decoratedImages.add(player);
+    syncButtonPosition(button, player);
+  }
+
   /**
    * 1 つの img に紐づく overlay (host class + button) を撤去する。
    * 同じ hostEl に複数 img があるケースを考慮し、画像ごとの所有 button だけを外す。
@@ -891,6 +1109,11 @@
       const imgs = document.querySelectorAll("img");
       for (const img of imgs) {
         decorateImage(img);
+      }
+      if (host === ImageDownloader.HOSTS.X) {
+        const unknown = new Set();
+        for (const player of document.querySelectorAll(X_PLAYER_SELECTOR)) decorateXVideo(player, unknown);
+        askXVideos(unknown);
       }
     } finally {
       if (active && observer && mutationObserver === observer && !checkContextInvalidated()) {
@@ -946,6 +1169,9 @@
       const img = event.target;
       if (img?.tagName === "IMG" && !overlayByImage.has(img)) scheduleScan();
     }, { capture: true, signal: abortController.signal });
+    // 窓の拡大で大きさの条件を満たす画像は、DOM が変わらず load も来ない。
+    window.addEventListener("resize", () => scheduleScan(), { signal: abortController.signal });
+    if (host === ImageDownloader.HOSTS.X) window.addEventListener("message", onXVideoMessage, { signal: abortController.signal });
     mutationObserver = new MutationObserver(() => scheduleScan());
     mutationObserver.observe(document.documentElement, OBSERVER_OPTIONS);
     scheduleScan();
@@ -960,6 +1186,9 @@
       abortController.abort();
       abortController = null;
     }
+    syncInvalidationWatch(false);
+    xVideoRequestId = "";
+    xVideoAsks.clear();
     removeAllOverlays();
   }
 
@@ -981,6 +1210,7 @@
     active = next;
     if (active) startObserver();
     else stopObserver();
+    syncInvalidationWatch(active);
   }
 
   // === 初期化 + storage / message 同期 ===

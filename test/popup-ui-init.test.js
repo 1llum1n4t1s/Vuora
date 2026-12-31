@@ -40,6 +40,55 @@ describe("the language setup", () => {
   });
 });
 
+describe("switching the display language", () => {
+  /** 起動し直して、言語選択に渡した onApplied を取り出し、NG ワードを未保存の状態にする。 */
+  const openWithDraft = async (setItem) => {
+    const popup = await runPopup();
+    let options;
+    popup.context.Localizer.mountLanguageSelect = (_select, given) => { options = given; };
+    await popup.document.listeners.find((l) => l.type === "DOMContentLoaded").fn();
+    const log = [];
+    popup.context.sessionStorage.setItem = (key, value) => { setItem?.(); log.push(["keep", value]); };
+    popup.context.location = { reload: () => log.push(["reload"]) };
+    byId(popup, "ngWordsInput").value = "draft word";
+    return { options, log };
+  };
+
+  it("keeps the unsaved NG words before reloading", async () => {
+    const { options, log } = await openWithDraft();
+    await options.onApplied("de");
+    assert.deepEqual(log, [["keep", "draft word"], ["reload"]]);
+  });
+
+  it("reloads even when the draft cannot be kept", async () => {
+    const { options, log } = await openWithDraft(() => { throw new Error("quota"); });
+    await options.onApplied("de");
+    assert.deepEqual(log, [["reload"]]);
+  });
+});
+
+describe("the static switch rows", () => {
+  it("are named by their title and described by their description", async () => {
+    let input, name, desc;
+    await runPopup({ prepare: (doc) => {
+      const row = doc.createElement("label");
+      row.className = "toggle-row";
+      name = doc.createElement("span");
+      name.className = "tr-name";
+      desc = doc.createElement("span");
+      desc.className = "tr-desc";
+      input = doc.createElement("input");
+      input.id = "sampleToggle";
+      row.append(name, desc, input);
+      doc.body.append(row);
+    } });
+    assert.deepEqual(
+      [input.getAttribute("aria-labelledby"), name.id, input.getAttribute("aria-describedby"), desc.id],
+      ["sampleToggle-name", "sampleToggle-name", "sampleToggle-desc", "sampleToggle-desc"],
+    );
+  });
+});
+
 describe("the version label", () => {
   it("a manifest with a version", async () => {
     const popup = await runPopup({ manifest: { version: "1.2.3" } });
@@ -256,6 +305,11 @@ describe("the volume section while the booster is off", () => {
     );
   });
 
+  it("the folded rows carry no separate dimmed style", async () => {
+    const popup = await runPopup();
+    assert.equal(byId(popup, "volumeRow").classList.contains("volume-disabled"), false);
+  });
+
   it("the detail rows are shown and the note is hidden while it is on", async () => {
     const popup = await runPopup({ stored: { [K.VOLUME_BOOSTER_ENABLED]: true } });
     assert.deepEqual(
@@ -292,6 +346,10 @@ describe("the sub tab shown on open", () => {
 
 describe("the slider names in popup.html", () => {
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/popup/popup.html"), "utf8");
+
+  it("the hue slider stops before wrapping back to 0 degrees", () => {
+    assert.match(html, /id="paletteHue"\s+min="0" max="359"/);
+  });
 
   it("every named range points at an existing translated heading", () => {
     for (const id of ["volumeSlider", "loupeSizeSlider"]) {

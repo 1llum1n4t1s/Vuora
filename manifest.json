@@ -148,6 +148,13 @@
     },
     {
       "matches": ["*://x.com/*", "*://*.x.com/*", "*://twitter.com/*", "*://*.twitter.com/*"],
+      "js": ["src/content/x-media-grid-main.js"],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["*://x.com/*", "*://*.x.com/*", "*://twitter.com/*", "*://*.twitter.com/*"],
       "js": ["src/shared/ui-localizer.js", "src/lib/actions-core.js", "src/lib/actions.js", "src/lib/cleaner-core.js", "src/content/x-cleaner.js", "src/content/image-downloader.js"],
       "css": ["src/content/x-cleaner.css", "src/content/image-downloader.css"],
       "run_at": "document_idle",

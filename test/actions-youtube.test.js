@@ -335,6 +335,36 @@ describe("SearchFixer.normalizeBlockedChannels", () => {
 describe("SearchFixer.detectTextOrigin", () => {
   const origin = (text, lang) => SF.detectTextOrigin(text, lang);
 
+  const REGION_SCRIPTS = [
+    ["आज की खबर", "en", "IN"], ["اخبار امروز", "en", "IN"], ["اخبار امروز", "he", "IL"], ["Новости дня", "he", "IL"],
+    ["اخبار امروز", "en", "SG"], ["اخبار امروز", "zh", "CN"], ["한국어 뉴스", "en", "KR"], ["Новости дня", "en", "KZ"],
+    ["Новости дня", "lv", "LV"], ["ゆっくり実況", "en", "JP"],
+    ["Новости дня", "ka", "GE"], ["Новости дня", "hy", "AM"], ["Новости дня", "sq", "XK"], ["Новости дня", "de", "DE"],
+    ["Новости дня", "pl", "PL"], ["Новости дня", "nb", "SJ"], ["आज की खबर", "dz", "BT"], ["اخبار امروز", "so", "SO"],
+    ["اخبار امروز", "mn", "MN"], ["اخبار امروز", "th", "TH"], ["اخبار امروز", "en", "MU"], ["اخبار امروز", "tr", "TR"],
+    ["اخبار امروز", "fr", "YT"],
+  ];
+  for (const [text, lang, homeRegion] of REGION_SCRIPTS) {
+    it(`${homeRegion} で使う文字（${text}）は文字だけでは foreign にしない`, () => {
+      assert.equal(SF.detectTextOrigin(text, lang, homeRegion), "unknown");
+    });
+  }
+  it("自国の地域で使わない文字は foreign のまま", () => {
+    assert.equal(SF.detectTextOrigin("한국어 뉴스", "en", "US"), "foreign");
+  });
+
+  const SCRIPT_USERS = {
+    "Новости дня": ["bg", "sr", "mk", "be", "kk", "mn", "ky", "tg", "uz", "tt", "ba", "bs"],
+    "اخبار امروز": ["fa", "ur", "ps", "ckb", "ug", "sd", "pa", "ks", "ms"],
+    "आज की खबर": ["mr", "ne", "sa", "kok", "mai", "bho", "doi", "sd"],
+    "חדשות היום": ["yi", "iw"],
+  };
+  for (const [text, langs] of Object.entries(SCRIPT_USERS)) {
+    it(`${text} はその文字体系を使う言語なら home`, () => {
+      assert.deepEqual(langs.filter((lang) => origin(text, lang) !== "home"), []);
+    });
+  }
+
   describe("home", () => {
     it("ja: 平仮名を含む", () => { assert.equal(origin("ゆっくり実況プレイ", "ja"), "home"); });
     it("ja: 片仮名を含む", () => { assert.equal(origin("カタカナタイトル", "ja"), "home"); });
@@ -366,6 +396,10 @@ describe("SearchFixer.detectTextOrigin", () => {
   });
 
   describe("unknown", () => {
+    for (const text of ["(´・ω・`)", "(ﾟДﾟ)", "α7 IV", "μ's", "(๑•̀ㅂ•́)و"]) {
+      it(`ja: 1 文字だけの記号使い ${text} は海外と即断しない`, () => { assert.equal(origin(text, "ja"), "unknown"); });
+    }
+    it("ja: 結合記号を挟んで 2 文字続けば foreign", () => { assert.equal(origin("กิน", "ja"), "foreign"); });
     it("ja: ラテン文字だけ", () => { assert.equal(origin("Lofi hip hop radio", "ja"), "unknown"); });
     it("ja: 漢字だけ", () => { assert.equal(origin("最新科学解説", "ja"), "unknown"); });
     it("ja: 数字と記号だけ", () => { assert.equal(origin("2026 / 07 - 26", "ja"), "unknown"); });
@@ -382,15 +416,26 @@ describe("SearchFixer.detectTextOrigin", () => {
 describe("SearchFixer.resolveHomeRegion", () => {
   const region = (languages) => SF.resolveHomeRegion(languages);
 
+  it("variant 付きのタグの地域を読む", () => { assert.equal(region(["en-GB-oxendict"]), "GB"); });
+  it("地域の無い簡体字は、繁体字側の地域で補わない", () => { assert.equal(region(["zh-Hans", "zh-TW"]), "CN"); });
+  it("地域の無い繁体字中国語は特定しない", () => { assert.equal(region(["zh-Hant"]), null); });
+  it("先頭が数字の地域なら後ろの同じ言語の地域を見ない", () => { assert.equal(region(["es-419", "es-ES"]), null); });
+  it("先頭が地域の無い繁体字なら後ろの同じ言語の地域を見ない", () => { assert.equal(region(["zh-Hant", "zh-CN"]), null); });
+
   it("地域付きの言語タグが先頭", () => { assert.equal(region(["ja-JP", "ja", "en-US"]), "JP"); });
-  it("地域付きの言語タグは後ろにあっても優先", () => { assert.equal(region(["ja", "en-US"]), "US"); });
+  it("後ろの別言語の地域より、先頭の言語の既定地域を採る", () => { assert.equal(region(["ja", "en-US"]), "JP"); });
+  it("先頭の言語と違う地域付きタグが複数あっても先頭の言語", () => { assert.equal(region(["ja", "en-US", "en"]), "JP"); });
+  it("ドイツ語の利用者は DE", () => { assert.equal(region(["de", "en-US", "en"]), "DE"); });
+  it("同じ言語の地域付きタグは後ろにあっても使う", () => { assert.equal(region(["en", "fr", "en-GB"]), "GB"); });
+  it("数字の地域は国を特定できないので null", () => { assert.equal(region(["es-419", "es", "en-US"]), null); });
+  it("en-GB は GB", () => { assert.equal(region(["en-GB"]), "GB"); });
   it("script サブタグ入りの地域", () => { assert.equal(region(["zh-Hant-TW"]), "TW"); });
   it("小文字の地域は大文字にする", () => { assert.equal(region(["en-gb"]), "GB"); });
   it("地域が無ければ言語から推定（ja）", () => { assert.equal(region(["ja"]), "JP"); });
   it("地域が無ければ言語から推定（en）", () => { assert.equal(region(["en"]), "US"); });
   it("地域が無ければ言語から推定（pt）", () => { assert.equal(region(["pt"]), "BR"); });
   it("形式に合わない拡張付きのタグは言語から推定", () => { assert.equal(region(["ja-JP-x"]), "JP"); });
-  it("未知の言語の後ろに既知の言語", () => { assert.equal(region(["xx", "de"]), "DE"); });
+  it("先頭の言語で決まらなければ次の言語へ進まない", () => { assert.equal(region(["xx", "de"]), null); });
   it("空文字と文字列でない要素は読み飛ばす", () => { assert.equal(region(["", 5, "ja"]), "JP"); });
   it("未知の言語だけ", () => { assert.equal(region(["xx"]), null); });
   it("空配列", () => { assert.equal(region([]), null); });

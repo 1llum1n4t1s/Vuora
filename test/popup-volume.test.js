@@ -55,6 +55,14 @@ describe("formatVolumeError", () => {
     });
   }
 
+  it("a tab that another capture already holds", () => {
+    assert.equal(setup().context.formatVolumeError("Cannot capture a tab with an active stream."), "volumeErrorInvalidStream");
+  });
+
+  it("a tab closed while the booster was starting", () => {
+    assert.equal(setup().context.formatVolumeError("tab-closed-during-init"), "volumeErrorTabClosed");
+  });
+
   it("a number zero is treated as no error", () => {
     assert.equal(setup().context.formatVolumeError(0), "volumeErrorUnsupportedPage");
   });
@@ -145,7 +153,9 @@ describe("pushVolumeNow", () => {
   const setup = ({ mes = false, master = true, connected = true, tab = { id: 7 }, send = async () => ({ ok: true }), save = async () => {} } = {}) => {
     const log = { saved: [], messages: [], hints: [], logged: [], tabLookups: 0 };
     const body = { isConnected: connected };
-    const context = loadPopupFunctions(["pushVolumeNow", "formatVolumeError", "i18n"], {
+    const context = loadPopupFunctions(["pushVolumeNow", "savePopupSetting", "formatVolumeError", "i18n"], {
+      settingOperations: new Map(), volumeDragging: false,
+      restoreFailedSettings: async () => false, notifyApplyError() {}, resolveApplyError() {},
       StorageKeys: K, Actions: G.Actions, VolumeBooster: G.VolumeBooster, VOLUME_BOOSTER_VIA_MES: mes,
       document: { body },
       chrome: {

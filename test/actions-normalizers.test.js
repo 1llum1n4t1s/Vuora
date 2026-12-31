@@ -4,7 +4,7 @@
  * src/lib/actions.js の保存値の正規化まわりの、cognitive complexity が高い（または正規表現を持つ）純粋関数のテスト。
  *
  * 対象: mergeBooleanFeatures（InstagramCleaner / TikTokCleaner / XCleaner の mergeFeatures 経由。
- * 関数自体は非公開）、XCleaner.isHomePath・mediaRowShares、WikipediaReader.normalizeAppearance、PopupTabs.normalizeSubTabs。
+ * 関数自体は非公開）、XCleaner.isHomePath・mediaLayout、WikipediaReader.normalizeAppearance、PopupTabs.normalizeSubTabs。
  *
  * 実行: `bun test ./test/actions-normalizers.test.js`
  */
@@ -21,7 +21,7 @@ const INSTAGRAM_DEFAULTS = {
 const X_DEFAULTS = {
   hideRightPane: false, hideTrends: false, hideWhoToFollow: false, hideMessagesDock: false, hidePromoted: false,
   hidePremiumUpsell: false, hideGrok: false, hideEngagementCounts: false, hideReplies: false, followingTabDefault: false,
-  mediaAspectRatio: false, imageDownload: false,
+  mediaExpand: false, mediaAspectRatio: false, imageDownload: false,
 };
 
 // 公開経路で観測できる既定値はすべて false のため、`stored[key] === false` で false を採る分岐は
@@ -132,18 +132,51 @@ describe("XCleaner.isHomePath", () => {
   }
 });
 
-describe("XCleaner.mediaRowShares", () => {
-  const cases = [
-    ["列数がそろった行は、縦横比に比例して幅を使い切る", [2, 1, 1], [0.5, 0.25, 0.25]],
-    ["縦長だけの行も幅を使い切る", [0.5, 0.5, 0.5], [1 / 3, 1 / 3, 1 / 3]],
-    ["枚数が足りない行の縦長の 1 枚は、右側を空ける", [0.5], [0.25]],
-    ["枚数が足りなくても、横長で合計が足りれば幅を使い切る", [2, 2], [0.5, 0.5]],
-    ["縦横比の分からない画像があれば null", [1, 0, 1], null],
-    ["画像が無ければ null", [], null],
+describe("XCleaner.mediaLayout", () => {
+  const layout = (ratios) => G.XCleaner.mediaLayout(ratios, 3);
+  const linesOf = (cells) => {
+    const lines = [];
+    for (let i = 0; i < cells.length; i += cells[i].gaps + 1) lines.push(cells[i].gaps + 1);
+    return lines;
+  };
+  const splits = [
+    ["正方形 3 枚は X と同じ 1 段", [1, 1, 1], [3]],
+    ["縦長 3 枚は 1 段", [2 / 3, 2 / 3, 2 / 3], [3]],
+    ["横長 3 枚は 1 段だと低くなるので分ける", [1.5, 1.5, 1.5], [1, 2]],
+    ["細長い 1 枚は、隣を小さくしないよう別の段にする", [4, 2 / 3, 2 / 3], [1, 2]],
+    ["正方形 4 枚は 2 + 2", [1, 1, 1, 1], [2, 2]],
   ];
-  for (const [name, ratios, expected] of cases) {
-    it(name, () => assert.deepEqual(G.XCleaner.mediaRowShares(ratios, 3), expected));
-  }
+  for (const [name, ratios, expected] of splits) it(name, () => assert.deepEqual(linesOf(layout(ratios)), expected));
+
+  it("どの組み合わせでも大きさの上限と下限を守り、段の幅をちょうど使い、極端な縦長は切り抜かない", () => {
+    const kinds = [0.1, 0.4, 0.5, 0.7, 1, 1.5, 8];
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    const isBad = (ratios) => {
+      const cells = layout(ratios);
+      const sized = cells.every(({ share, ratio }, index) => {
+        const height = share / ratio;
+        const width = ratios[index] < 0.5 ? near(ratio, ratios[index]) : share > 1 / 3 - 1e-9;
+        return width && height > 1 / 3 - 1e-9 && height < 2 / 3 + 1e-9;
+      });
+      let used = 0;
+      for (const { share, rest } of cells) used += share + rest;
+      return cells.length !== ratios.length || !sized || !near(used, linesOf(cells).length);
+    };
+    const bad = [];
+    const walk = (ratios) => {
+      if (ratios.length && isBad(ratios)) bad.push(ratios);
+      if (ratios.length < 5) for (const kind of kinds) walk([...ratios, kind]);
+    };
+    walk([]);
+    assert.deepEqual(bad, []);
+  });
+
+  it("1 枚だけの縦長は、右側を空けて縦横比を守る", () => {
+    assert.deepEqual(layout([2 / 3]).map(({ share, ratio, rest }) => [share, ratio, rest].map((value) => value.toFixed(3))), [["0.444", "0.667", "0.556"]]);
+  });
+  it("画像が無いか、縦横比の分からない画像があれば null", () => {
+    assert.deepEqual([layout([]), layout([1, 0, 1])], [null, null]);
+  });
 });
 
 describe("XCleaner.classifyReplyCells", () => {

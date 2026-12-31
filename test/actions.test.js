@@ -1010,6 +1010,19 @@ describe("SenderCheck.isFromOffscreen", () => {
       assert.equal(G.SenderCheck.isFromOffscreen(input), expected);
     });
   }
+
+  for (const [name, input, expected] of [
+    ["the background script", { id: "extension-id", url: "chrome-extension://extension-id/src/background/background.js" }, true],
+    ["the Firefox generated background page", { id: "extension-id", url: "chrome-extension://extension-id/_generated_background_page.html" }, true],
+    ["the generated page of another extension id", { id: "other", url: "chrome-extension://extension-id/_generated_background_page.html" }, false],
+    ["the generated page opened in a tab", { id: "extension-id", url: "chrome-extension://extension-id/_generated_background_page.html", tab: { id: 1 } }, false],
+    ["the popup page", { id: "extension-id", url: "chrome-extension://extension-id/src/popup/popup.html" }, false],
+    ["a sender without a url", { id: "extension-id" }, false],
+  ]) {
+    it(`isFromBackground: ${name}`, () => {
+      assert.equal(G.SenderCheck.isFromBackground(input), expected);
+    });
+  }
 });
 
 // ---------- ImageDownloader ----------
@@ -1086,7 +1099,7 @@ describe("SearchFixer.DEFAULT_FEATURES imageDownload", () => {
 
 // 件数を増減した場合はこことドキュメントを同時更新する。
 describe("FEATURES counts (drift against the documents)", () => {
-  for (const [name, count] of [["SearchFixer", 42],["InstagramCleaner", 12], ["TikTokCleaner", 3], ["XCleaner", 12]]) {
+  for (const [name, count] of [["SearchFixer", 42],["InstagramCleaner", 12], ["TikTokCleaner", 3], ["XCleaner", 13]]) {
     it(`${name} has ${count}`, () => {
       assert.equal(G[name].FEATURES.length, count);
     });
@@ -1287,7 +1300,7 @@ describe("NotebookLm.normalizeNotebookId", () => {
   }
 });
 
-describe("NotebookLm.parseNotebookList", () => {
+describe("NotebookLm.normalizeNotebookList", () => {
   const rows = [
     ["My notes", [1, 2, 3], "id-1", "📗", null, [1]],
     ["", [], "id-2", "", null, [1]],
@@ -1298,7 +1311,7 @@ describe("NotebookLm.parseNotebookList", () => {
   const body = ")]}'\n\nX\n" + JSON.stringify([["wrb.fr", null, JSON.stringify([rows])]]);
 
   it("normalizes a batchexecute response and drops shared notebooks", () => {
-    assert.deepStrictEqual(G.NotebookLm.parseNotebookList(body).map((item) => ({ ...item })), [
+    assert.deepStrictEqual(G.NotebookLm.normalizeNotebookList(G.NotebookLm.parseBatchPayload(body)).map((item) => ({ ...item })), [
       { id: "id-1", name: "My notes", sources: 3, emoji: "📗" },
       { id: "id-2", name: "Untitled notebook", sources: 0, emoji: "📔" },
     ]);
@@ -1306,7 +1319,7 @@ describe("NotebookLm.parseNotebookList", () => {
 
   for (const input of ["garbage", "", null]) {
     it(`${show(input)} is an empty list`, () => {
-      assert.deepStrictEqual([...G.NotebookLm.parseNotebookList(input)], []);
+      assert.deepStrictEqual([...G.NotebookLm.normalizeNotebookList(G.NotebookLm.parseBatchPayload(input))], []);
     });
   }
 });

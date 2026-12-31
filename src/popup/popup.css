@@ -466,17 +466,6 @@ body {
   line-height: 1.6;
 }
 
-.tr-code {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  background: var(--bg-deep);
-  color: var(--ink-soft);
-  padding: 2px 4px;
-  border-radius: 0;
-  border: 1px solid var(--rule);
-  white-space: nowrap;
-}
-
 .switch {
   position: relative;
   width: 40px;
@@ -550,14 +539,12 @@ body {
   background: var(--switch-off);
 }
 .switch input:disabled:checked + .switch-track,
-.cleaner-disabled .switch input:checked + .switch-track,
-.sub-block.volume-disabled .switch input:checked + .switch-track {
+.cleaner-disabled .switch input:checked + .switch-track {
   background: color-mix(in srgb, var(--accent) 75%, var(--bg-card));
   border: 1px dashed var(--accent);
 }
 .switch input:disabled:checked + .switch-track::before,
-.cleaner-disabled .switch input:checked + .switch-track::before,
-.sub-block.volume-disabled .switch input:checked + .switch-track::before {
+.cleaner-disabled .switch input:checked + .switch-track::before {
   background: var(--on-accent);
 }
 .toggle-row:has(input:disabled:checked) {
@@ -582,21 +569,6 @@ body {
 
 .sub-block.hidden {
   display: none;
-}
-
-.sub-block.volume-disabled {
-  pointer-events: none;
-
-  /* 無効は透かさず、点線枠と --ink-soft の文字色で示す（.ghost-btn:disabled と同じ表現）。 */
-  opacity: 1;
-  filter: none;
-  border-style: dashed;
-  border-color: var(--rule-disabled);
-  color: var(--ink-soft);
-}
-
-.sub-block.volume-disabled :is(label, span, output, small, p, button, input, select) {
-  color: var(--ink-soft);
 }
 
 .sub-block .toggle-row--sub {
@@ -624,8 +596,7 @@ body {
   border: 0;
   border-top: 1px solid var(--accent);
 }
-.sub-block .toggle-row--sub:has(input:disabled:checked),
-.sub-block.volume-disabled .toggle-row--sub:has(input:checked) {
+.sub-block .toggle-row--sub:has(input:disabled:checked) {
   background: transparent;
   border-top-color: var(--rule);
 }
@@ -985,9 +956,7 @@ body {
   text-align: right;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .volume-hint.error {
@@ -1013,16 +982,6 @@ body {
   color: var(--ink-soft);
 }
 
-.cleaner-hint code {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  background: var(--bg-card);
-  padding: 2px 4px;
-  border-radius: 0;
-  color: var(--ink);
-  border: 1px solid var(--rule);
-}
-
 /* ============================================================
  * Category sub-tabs
  * ============================================================ */
@@ -1031,10 +990,6 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-bottom: 16px;
-}
-
-.cat-subtabs--tune {
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .cat-subtab {
@@ -1097,10 +1052,6 @@ body {
 .cat-subtab:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
-}
-
-.cat-panel[hidden] {
-  display: none;
 }
 
 .tune-section-hidden {
@@ -2290,12 +2241,12 @@ body {
   font: 400 12px/18px var(--font-mono);
   color: var(--ink);
   background: var(--bg-card);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control);
   border-radius: var(--radius-md);
 }
 
 .ng-words-input[aria-invalid="true"] {
-  border-color: var(--accent);
+  border-color: var(--warn);
 }
 
 .ng-words-help,
@@ -2312,7 +2263,7 @@ body {
 }
 
 .ng-words-status.is-error {
-  color: var(--accent);
+  color: var(--warn);
 }
 
 .ng-words-save {
@@ -2333,7 +2284,8 @@ body {
 }
 
 .ng-words-save:disabled {
-  opacity: 0.5;
+  color: var(--ink-soft);
+  border: 1px dashed var(--rule-disabled);
   cursor: default;
 }
 
@@ -2502,8 +2454,10 @@ kagayoi-support-footer {
 .wikipedia-features > summary { margin-bottom: 8px; }
 .wikipedia-reset:hover, .wikipedia-features > summary:hover { border-color: var(--rule-strong); color: var(--ink); }
 .wikipedia-reset:focus-visible, .wikipedia-features > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wikipedia-option input:disabled { opacity: 0.5; cursor: default; }
-.wikipedia-presets button:disabled { opacity: 0.5; cursor: default; }
+.wikipedia-option input:disabled { color: var(--ink-soft); cursor: default; }
+.wikipedia-option select:disabled,
+.wikipedia-segment input:disabled + span,
+.wikipedia-presets button:disabled { border: 1px dashed var(--rule-disabled); color: var(--ink-soft); cursor: default; }
 
 /* 説明・ヒント文の末尾 1 語（1 文字）だけが次の行に回らないようにする。非対応のブラウザーでは無視される。
  * 日本語は auto-phrase で文節単位に折る。 */
@@ -2546,16 +2500,24 @@ kagayoi-support-footer {
   .switch input:disabled + .switch-track { border-color: GrayText; }
   .switch input:disabled + .switch-track::before { background: GrayText; }
   .switch input:disabled:checked + .switch-track,
-  .cleaner-disabled .switch input:checked + .switch-track,
-  .sub-block.volume-disabled .switch input:checked + .switch-track { background: GrayText; border-color: GrayText; }
+  .cleaner-disabled .switch input:checked + .switch-track { background: GrayText; border-color: GrayText; }
   .switch input:disabled:checked + .switch-track::before,
-  .cleaner-disabled .switch input:checked + .switch-track::before,
-  .sub-block.volume-disabled .switch input:checked + .switch-track::before { background: Canvas; }
+  .cleaner-disabled .switch input:checked + .switch-track::before { background: Canvas; }
+
+  /* 色そのものを見せる部品は、背景色を残す。 */
+  .specimen-swatch, .history-chip { forced-color-adjust: none; }
+  .history-chip:focus-visible { outline: 2px solid CanvasText; }
+  /* 稼働中の点と既定形式の帯（背景色だけの印）。 */
+  .category-rail-btn.has-status::after { forced-color-adjust: none; background: CanvasText; }
+  .category-rail-btn.is-active.has-status::after { background: HighlightText; }
+  .category-rail-btn.is-active::before { forced-color-adjust: auto; }
+  .value-row[data-default="true"]::before { forced-color-adjust: none; background: Highlight; }
 
   /* 選択中の部品。文字の下敷きで読めなくならないよう自動調整を切り、子の色も揃える。 */
   .loupe-zoom-segment .seg-btn.is-active,
   .fill-mode-segment .seg-btn.is-active,
   .cat-subtab.is-active,
+  .category-rail-btn.is-active,
   .fmt-chip input:checked + .fmt-chip-text,
   .wikipedia-segment input:checked + span,
   .wikipedia-presets button[aria-pressed="true"],
@@ -2567,12 +2529,14 @@ kagayoi-support-footer {
   }
   .cat-subtab.is-active *,
   .cat-subtab.is-active .cat-subtab-icon,
+  .category-rail-btn.is-active *,
   .fmt-chip input:checked + .fmt-chip-text *,
   .fmt-chip input:checked + .fmt-chip-text .fmt-chip-name { color: inherit; }
   /* 自動調整を切った部品は透明の outline が置き換わらないので、フォーカス色を明示する。 */
   .loupe-zoom-segment .seg-btn:focus-visible,
   .fill-mode-segment .seg-btn:focus-visible,
   .cat-subtab:focus-visible,
+  .category-rail-btn:focus-visible,
   .fmt-chip input:focus-visible + .fmt-chip-text,
   .wikipedia-segment input:focus-visible + span,
   .wikipedia-presets button:focus-visible,

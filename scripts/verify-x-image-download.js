@@ -1,5 +1,5 @@
 "use strict";
-/* global chrome, document, location */
+/* global chrome, document, getComputedStyle, location */
 // 未使用の絶対パス VUORA_BROWSER_TEST_DIR に専用プロファイルと保存画像を作る。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -45,6 +45,7 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     <div data-testid="tweetPhoto"><img width="300" height="195" src="https://pbs.twimg.com/ext_tw_video_thumb/1/poster.jpg"></div>
     <div data-testid="card.wrapper"><img width="300" height="195" src="${src("Link_Card")}"></div></article>`;
   const page = await browser.newPage(); await page.setViewport({ width: 1200, height: 850 });
+  const videoUrl = "https://video.twimg.com/amplify_video/1/vid/avc1/720x720/Movie_1.mp4?tag=29", videoRequests = [];
   const errors = [], requests = [], held = []; let mode = "fallback";
   page.on("pageerror", error => errors.push(error.message));
   await page.setRequestInterception(true);
@@ -52,6 +53,10 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     const url = new URL(request.url());
     try {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) return await request.respond({ status: 200, contentType: "text/html", body: fixture });
+      if (url.href === videoUrl) {
+        videoRequests.push(request.headers());
+        return await request.respond({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "video/mp4", body: "movie" });
+      }
       if (url.hostname !== "pbs.twimg.com") return await request.respond({ status: 404, body: "" });
       if (process.env.VUORA_LIVE_CDN === "1" && url.pathname === "/media/" + livePhotoId) {
         if (url.searchParams.get("name") === "orig") requests.push({ url: request.url(), headers: request.headers() });
@@ -152,14 +157,47 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     await page.evaluate(url => {
       const dialog = document.createElement("div"); dialog.id = "viewer";
       dialog.setAttribute("role", "dialog"); dialog.dataset.testid = "swipe-to-dismiss";
-      dialog.innerHTML = '<div class="photo"><img alt="Full size photo"></div>';
+      // 実際の拡大表示と同じく、tweetPhoto の印が無い枠に背景写真と透明な img を重ね、左上に「閉じる」を置く。
+      dialog.style.cssText = "position:fixed;inset:0;z-index:20;background:#000";
+      dialog.innerHTML = '<div class="photo" style="overflow:hidden;width:600px;height:390px"><div style="position:absolute;inset:0;background:center/cover"></div><img alt="Full size photo" style="position:absolute;inset:0;opacity:0"></div><button id="viewer-close" style="position:absolute;left:12px;top:12px;width:36px;height:36px;z-index:1">x</button>';
+      dialog.querySelector(".photo > div").style.backgroundImage = `url("${url}")`;
       dialog.querySelector("img").src = url; document.body.append(dialog);
     }, src("Image_Viewer"));
     await page.waitForSelector("#viewer " + button);
-    await download("#viewer");
+    const overlap = await page.evaluate(selector => {
+      const a = document.querySelector("#viewer " + selector).getBoundingClientRect();
+      const b = document.querySelector("#viewer-close").getBoundingClientRect();
+      return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }, button);
+    assert.equal(overlap, false, "X の「閉じる」と重ならない");
+    await download("#viewer .photo");
     assert.equal(await page.$$eval("a .__cpa-img-dl-button, [inert] .__cpa-img-dl-button", els => els.length), 0);
     await page.$eval("#viewer", el => el.remove()); await settle();
     assert.equal(await page.$$eval(button, els => els.length), 3);
+  });
+  await t.test("投稿者が許可した動画だけにボタンを付け、MP4 を保存", async () => {
+    await page.evaluate(url => {
+      const media = (name, allow) => ({ type: "video", media_url_https: `https://pbs.twimg.com/amplify_video_thumb/1/img/${name}.jpg`,
+        ...(allow ? { allow_download_status: { allow_download: true } } : {}), video_info: { variants: [{ content_type: "video/mp4", bitrate: 1, url }] } });
+      const state = { entities: { tweets: { entities: { 1: { extended_entities: { media: [media("yes", true), media("no", false)] } } } } } };
+      for (const name of ["yes", "no"]) {
+        const host = document.createElement("div"); host.id = "video-" + name; host.className = "photo"; host.dataset.testid = "tweetPhoto";
+        host.innerHTML = `<div data-testid="videoPlayer" style="width:100%;height:100%"><video style="width:100%;height:100%" poster="https://pbs.twimg.com/amplify_video_thumb/1/img/${name}.jpg"></video></div>`;
+        host.firstElementChild.__reactFiber$test = { memoizedProps: { store: { getState: () => state } } };
+        document.body.append(host);
+      }
+    }, videoUrl);
+    await page.waitForSelector("#video-yes " + button); await settle();
+    assert.equal(await page.$("#video-no " + button), null);
+    const count = completed.length; await click("#video-yes");
+    const deadline = Date.now() + 10000;
+    while (completed.length === count && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(completed.length, count + 1);
+    const record = downloads.find(item => item.guid === completed.at(-1));
+    assert.match(record.suggestedFilename, /^x_\d{8}_\d{6}\.mp4$/);
+    assert.equal(fs.readFileSync(path.join(downloadsDir, completed.at(-1)), "utf8"), "movie");
+    assert.ok(!videoRequests[0].cookie); assert.ok(!videoRequests[0].referer);
+    await page.evaluate(() => document.querySelectorAll('[id^="video-"]').forEach(el => el.remove())); await settle();
   });
   if (process.env.VUORA_LIVE_CDN === "1") await t.test("実CDN: Xオリジンのボタンから原寸画像を保存", async () => {
     await page.evaluate(id => {
@@ -234,6 +272,20 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     const image = await sharp(fs.readFileSync(path.join(downloadsDir, completed.at(-1)))).metadata();
     assert.ok(image.width >= 1000 || image.height >= 1000);
     console.log(`実Xの原寸保存: ${image.width}×${image.height} / ${image.format}`);
+    // 拡大表示: 画像の上にホバーするとボタンが現れ、最前面で押せる。
+    await live.goto("https://x.com/Wikipedia/status/1871522274555404722/photo/1", { waitUntil: "domcontentloaded", timeout: 30000 });
+    const viewerButton = '[data-testid="swipe-to-dismiss"] ' + button;
+    await live.waitForSelector(viewerButton, { timeout: 20000 });
+    await live.hover('[data-testid="swipe-to-dismiss"] img');
+    await live.waitForFunction(selector => {
+      const el = document.querySelector(selector), r = el.getBoundingClientRect();
+      return getComputedStyle(el).opacity === "1" && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }, { timeout: 5000 }, viewerButton);
+    await live.screenshot({ path: path.join(output, "x-live-viewer.png") });
+    const viewerCount = completed.length; await live.click(viewerButton);
+    const viewerDeadline = Date.now() + 15000;
+    while (completed.length === viewerCount && Date.now() < viewerDeadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(completed.length, viewerCount + 1);
     await update({ xCleanerEnabled: false }); await live.waitForSelector(button, { hidden: true });
     await live.close();
   });

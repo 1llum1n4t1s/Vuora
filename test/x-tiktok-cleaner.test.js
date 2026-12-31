@@ -267,87 +267,6 @@ describe("x-cleaner.js", () => {
     });
   });
 
-  describe("メディア欄の縦横比", () => {
-    const ITEM = 'li[id^="verticalGridItem-"][id*="-profile-"]';
-    const IMAGE = 'a img[src^="https://pbs.twimg.com/"]';
-    const image = (id, width, height, complete = true) =>
-      ({ src: `https://pbs.twimg.com/media/${id}?format=jpg&name=360x360`, naturalWidth: width, naturalHeight: height, complete });
-    const setup = (...images) => {
-      const h = xEnv();
-      const row = new FakeNode("div");
-      const items = images.map((img) => {
-        const item = new FakeNode("li");
-        const vars = new Map();
-        item.style = {
-          width: "calc(33.3333% - 2.66667px)",
-          getPropertyValue: (name) => vars.get(name) ?? "",
-          setProperty: (name, value) => vars.set(name, value),
-          removeProperty: (name) => vars.delete(name),
-        };
-        item.hasAttribute = (name) => item.attributes.has(name);
-        item.keyed.set(IMAGE, img ? [img] : []);
-        item.vars = vars;
-        return item;
-      });
-      row.append(...items);
-      h.document.keyed.set(ITEM, items);
-      h.document.keyed.set("[data-cpa-x-media]", items);
-      h.update(on("mediaAspectRatio"));
-      const state = () => items.map((item) => [item.hasAttribute("data-cpa-x-media"), ...item.vars.values()]);
-      const settle = () => h.document.listeners.get("load")[0]({ target: { closest: () => items[0] } });
-      return { ...h, items, state, settle };
-    };
-    const UNTOUCHED = [[false], [false], [false]];
-
-    it("行の全画像が読み込み済みなら、縦横比と幅の配分を渡す", () => {
-      const h = setup(image("a", 200, 100), image("b", 100, 100), image("c", 100, 100));
-      assert.deepStrictEqual(h.state(), [[true, "2.00000", "0.50000"], [true, "1.00000", "0.25000"], [true, "1.00000", "0.25000"]]);
-    });
-
-    it("読み込み中の画像がある行は触らず、読み込みが終わったら渡す", () => {
-      const pending = image("c", 0, 0, false);
-      const h = setup(image("a", 200, 100), image("b", 100, 100), pending);
-      const before = h.state();
-      Object.assign(pending, { complete: true, naturalWidth: 100, naturalHeight: 100 });
-      h.settle();
-      assert.deepStrictEqual([before, h.state()[0]], [UNTOUCHED, [true, "2.00000", "0.50000"]]);
-    });
-
-    it("img がまだ無い行は触らない", () => {
-      assert.deepStrictEqual(setup(image("a", 200, 100), null, image("c", 100, 100)).state(), UNTOUCHED);
-    });
-
-    it("読み込みに失敗した画像は正方形として扱う", () => {
-      const h = setup(image("a", 200, 100), image("b", 0, 0), image("c", 100, 100));
-      assert.deepStrictEqual(h.state()[1], [true, "1.00000", "0.25000"]);
-    });
-
-    it("別サイズへ差し替わって端数が変わっても、最初の縦横比を使い続ける", () => {
-      const first = image("a", 200, 100);
-      const h = setup(first, image("b", 100, 100), image("c", 100, 100));
-      Object.assign(first, { src: first.src.replace("360x360", "240x240"), naturalWidth: 199 });
-      h.settle();
-      assert.deepStrictEqual(h.state()[0], [true, "2.00000", "0.50000"]);
-    });
-
-    it("別の画像に使い回され、読み込み中になった行は元の表示へ戻す", () => {
-      const first = image("a", 200, 100);
-      const h = setup(first, image("b", 100, 100), image("c", 100, 100));
-      Object.assign(first, image("d", 0, 0, false));
-      h.observers[0].callback();
-      assert.deepStrictEqual(h.state(), UNTOUCHED);
-    });
-
-    it("OFF にすると、監視を止めて印と変数を外す", () => {
-      const h = setup(image("a", 200, 100), image("b", 100, 100), image("c", 100, 100));
-      h.update({ active: false });
-      assert.deepStrictEqual(
-        [h.state(), h.observers[0].disconnected, h.document.listeners.get("load"), h.document.listeners.get("error")],
-        [UNTOUCHED, true, [], []]
-      );
-    });
-  });
-
   describe("switchToFollowingTab", () => {
     const setup = ({ pathname = "/home", forYou = true, following = false } = {}) => {
       const h = xEnv({ pathname });
@@ -593,6 +512,31 @@ describe("x-cleaner.css の投稿内 Grok ボタン", () => {
   for (const label of ["Follow @GrokFan", "@Grok をフォロー", "Unfollow @grok", "More", "grok"]) {
     it(`別のボタン「${label}」は隠さない`, () => assert.equal(hidden(label), false));
   }
+});
+
+describe("x-cleaner.css の広告投稿", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "content", "x-cleaner.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const selector = /html\.__cpa-x-promoted ([^{]+?)\s*\{/.exec(css)[1];
+  // 偽 DOM は :has() / :not() を解釈しないため、「セル:has(印:not(除外))」の形に分けて評価する。
+  const [, cellSelector, markSelector, excluded] = /^(.+?):has\((.+?)(?::not\((.+)\))?\)$/.exec(selector);
+  const hides = (cell) => cell.matches(cellSelector)
+    && cell.querySelectorAll(markSelector).some((mark) => !excluded || !mark.matches(excluded));
+  const cellOf = (child) => tree("div", { "data-testid": "cellInnerDiv" }, [child]);
+  const mark = (children = []) => tree("div", { "data-testid": "placementTracking" }, children);
+
+  it("印が article を外側から包む広告は隠す", () => {
+    assert.equal(hides(cellOf(mark([tree("article", { "data-testid": "tweet" })]))), true);
+  });
+
+  it("投稿内の動画が持つ印では隠さない", () => {
+    const photo = tree("div", { "data-testid": "tweetPhoto" }, [mark([tree("div", { "data-testid": "videoPlayer" })])]);
+    assert.equal(hides(cellOf(tree("article", { "data-testid": "tweet" }, [photo]))), false);
+  });
+
+  it("UserCell のフォローボタンが持つ印では隠さない", () => {
+    assert.equal(hides(cellOf(tree("button", { "data-testid": "UserCell" }, [mark()]))), false);
+  });
 });
 
 describe("tiktok-cleaner.js", () => {

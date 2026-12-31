@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "Ajuste el diámetro de la lente entre 150 y 1000 px."
   },
-  "loupeErrorInvalidTab": {
-    "message": "No se puede leer la pestaña"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "La lupa no está disponible en esta página"
-  },
-  "loupeErrorPermission": {
-    "message": "Error de permisos"
-  },
-  "loupeErrorQuota": {
-    "message": "Límite de capturas superado"
-  },
-  "loupeErrorUnknown": {
-    "message": "No se pudo iniciar la lupa"
-  },
   "amazonDeliveryMaster": {
     "message": "Total de Suscríbete y ahorra por entrega"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "Error al enviar a Gemini Notebook"
   },
+  "nlmErrorAccountChanged": {
+    "message": "No se pudo confirmar la cuenta de Google seleccionada. Vuelve a elegir el destino."
+  },
   "tuneSubtabsAria": {
     "message": "Categorías de Ajustar"
   },
@@ -936,7 +924,7 @@
     "message": "Cursos"
   },
   "feat_sf_course_desc": {
-    "message": "Elimina las tarjetas de contenido educativo con la insignia «Curso» (.yt-lockup-view-model--wrapper)."
+    "message": "Elimina las tarjetas de contenido educativo con la insignia «Curso»."
   },
   "feat_sf_channel_label": {
     "message": "Tarjeta de presentación del canal"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space: reproducir / pausar" },
   "imageDownloadFailed": { "message": "No se pudo guardar la imagen" },
+  "videoDownloadButtonLabel": { "message": "Descargar vídeo" },
+  "videoDownloadFailed": { "message": "No se pudo guardar el vídeo" },
   "imageDownloadButtonNamed": { "message": "Descargar imagen: $NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Vídeo bloqueado por Vuora" },
   "instagramBlockedPlay": { "message": "Reproducir este vídeo" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "Extras"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "Mostrar todas las fotos de un post en Multimedia"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "En la pestaña Multimedia de los perfiles, los posts con varias fotos las muestran todas seguidas, no solo la primera. Las filas con más fotos ocupan más líneas y, al hacer clic en una foto, se abre esa misma foto."
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "Mostrar la pestaña Multimedia en su proporción original"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "En la pestaña Multimedia de los perfiles, muestra las imágenes sin recortar, con su proporción original. El orden y el número de imágenes por fila no cambian."
+    "message": "En la pestaña Multimedia de los perfiles, muestra las imágenes con su proporción original en lugar de cuadradas, en el mismo orden. Son al menos tan grandes como el cuadrado original y las que no caben pasan a otra línea. Las extremadamente anchas se recortan y las extremadamente altas se ven enteras y más estrechas."
   },
   "feat_x_imageDownload_label": {
-    "message": "Mostrar botón de descarga en imágenes"
+    "message": "Mostrar botón de descarga en imágenes y vídeos"
   },
   "feat_x_imageDownload_desc": {
-    "message": "Pase el cursor sobre la imagen de una publicación para mostrar un botón en su esquina superior izquierda; haga clic para guardarla en calidad original."
+    "message": "Pase el cursor sobre la imagen o el vídeo de una publicación para mostrar un botón en su esquina superior izquierda; haga clic para guardarlo con la mejor calidad. En los vídeos solo aparece si el autor permite la descarga."
   },
   "feat_x_hideRightPane_label": {
     "message": "Ocultar el panel derecho"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "Álbumes con elementos que no se pudieron comprobar: $1. Es posible que esos elementos se traten como si no estuvieran en un álbum." },
   "gphotosStorageSplit": { "message": "Google Fotos: $1 / Gmail, Drive y otros: $2" },
   "gphotosConfirmProtected": { "message": "Se incluyen favoritos ($1) y elementos en álbumes ($2)." },
+  "gphotosArchived": { "message": "Archivada" },
+  "gphotosConfirmArchived": { "message": "Se incluyen elementos archivados ($1)." },
   "gphotosUnsure": { "message": "En el traslado anterior se desconoce el resultado de algunos elementos ($1 como máximo). Revise la papelera." },
   "gphotosUndo": { "message": "Deshacer" },
   "gphotosOpenTrash": { "message": "Abrir la papelera" },

@@ -83,13 +83,7 @@ describe("renderTemplate", () => {
     assert.throws(() => renderTemplate("{{{a}}}", {}), { message: "テンプレートの値が未指定: a" });
   });
 
-  it("a raw value that contains another placeholder is expanded again (current behaviour)", () => {
-    assert.equal(renderTemplate("{{{r}}}", { r: "{{e}}", e: "<" }), "&lt;");
-  });
-
-  // 不具合の疑い: 差し込み済みの生 HTML（利用者の文言を含む）の中の {{key}} まで再展開される。
-  // 直すなら、2 種の置換を 1 回の走査にまとめる。本体は変更しない方針のため、上の固定テストと対にして skip にしてある。
-  it("a raw value that contains another placeholder stays as written (desired behaviour)", { skip: "不具合の疑い: 生 HTML の値の中の {{key}} が再展開される。src の修正は別作業（上の current behaviour テストが現状を固定）" }, () => {
+  it("a raw value that contains another placeholder stays as written", () => {
     assert.equal(renderTemplate("{{{r}}}", { r: "{{e}}", e: "<" }), "{{e}}");
   });
 });

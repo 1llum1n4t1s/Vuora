@@ -77,7 +77,9 @@ const SenderCheck = Object.freeze({
   isFromBackground(sender) {
     if (!sender || sender.id !== chrome.runtime.id) return false;
     if (sender.tab) return false;
-    return sender.url === chrome.runtime.getURL(ExtensionPaths.BACKGROUND);
+    // Firefox は background.scripts を自動生成ページで動かし、sender.url もそのページになる。
+    return sender.url === chrome.runtime.getURL(ExtensionPaths.BACKGROUND) ||
+      sender.url === chrome.runtime.getURL("_generated_background_page.html");
   },
   /** sender が popup 由来か（background から呼ぶ）。 */
   isFromPopup(sender) {

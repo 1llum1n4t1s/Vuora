@@ -126,4 +126,17 @@ module.exports = [
     },
     rules: COMMON_RULES,
   },
+  {
+    // scripts/ の CommonJS
+    files: ["scripts/**/*.cjs"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "commonjs",
+      globals: {
+        ...globals.node,
+        ...globals.bunBuiltin,
+      },
+    },
+    rules: COMMON_RULES,
+  },
 ];

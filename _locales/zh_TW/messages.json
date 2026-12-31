@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "在 150 至 1000 px 之間調整鏡片直徑。"
   },
-  "loupeErrorInvalidTab": {
-    "message": "無法讀取分頁"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "此頁面無法使用放大鏡"
-  },
-  "loupeErrorPermission": {
-    "message": "權限錯誤"
-  },
-  "loupeErrorQuota": {
-    "message": "已超過擷取頻率上限"
-  },
-  "loupeErrorUnknown": {
-    "message": "無法啟動放大鏡"
-  },
   "amazonDeliveryMaster": {
     "message": "定期配送每次配送合計"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "傳送至 Gemini Notebook 失敗"
   },
+  "nlmErrorAccountChanged": {
+    "message": "無法確認所選的 Google 帳戶。請重新選擇傳送目的地。"
+  },
   "tuneSubtabsAria": {
     "message": "調整類別"
   },
@@ -936,7 +924,7 @@
     "message": "課程"
   },
   "feat_sf_course_desc": {
-    "message": "移除帶有「課程」標章的學習內容卡片（.yt-lockup-view-model--wrapper）。"
+    "message": "移除帶有「課程」標章的學習內容卡片。"
   },
   "feat_sf_channel_label": {
     "message": "頻道簡介卡片"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space：播放 / 暫停" },
   "imageDownloadFailed": { "message": "無法儲存圖片" },
+  "videoDownloadButtonLabel": { "message": "下載影片" },
+  "videoDownloadFailed": { "message": "無法儲存影片" },
   "imageDownloadButtonNamed": { "message": "下載圖片：$NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Vuora 已封鎖此影片" },
   "instagramBlockedPlay": { "message": "播放此影片" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "其他"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "在媒體欄中顯示貼文的全部圖片"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "在個人檔案的媒體分頁中，含多張圖片的貼文會依序顯示全部圖片，而不只是第一張。圖片較多的列會增加排數，點選圖片即可放大檢視該圖片。"
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "以原始長寬比顯示媒體欄"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "在個人檔案的媒體分頁中，圖片不再裁切成正方形，而是以原始長寬比顯示。排列順序與每列張數維持不變。"
+    "message": "在個人檔案的媒體分頁中，圖片以原始長寬比顯示，而不是正方形，排列順序不變。圖片不會小於原本的正方形，放不下的會換到下一排。過寬的圖片會裁掉邊緣，過高的圖片則完整顯示、寬度變窄。"
   },
   "feat_x_imageDownload_label": {
-    "message": "在圖片上顯示下載按鈕"
+    "message": "在圖片和影片上顯示下載按鈕"
   },
   "feat_x_imageDownload_desc": {
-    "message": "滑鼠移到貼文圖片上時，左上角會顯示按鈕；按一下即可以原始畫質儲存。"
+    "message": "滑鼠移到貼文的圖片或影片上時，左上角會顯示按鈕；按一下即可以最佳畫質儲存。影片僅在發布者允許下載時顯示按鈕。"
   },
   "feat_x_hideRightPane_label": {
     "message": "隱藏右側欄"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "有 $1 本相簿的部分內容無法確認，這些內容可能會被視為不在相簿中。" },
   "gphotosStorageSplit": { "message": "Google 相簿：$1 / Gmail、雲端硬碟等：$2" },
   "gphotosConfirmProtected": { "message": "其中包含收藏（$1 個）和相簿中的項目（$2 個）。" },
+  "gphotosArchived": { "message": "已封存" },
+  "gphotosConfirmArchived": { "message": "其中包含已封存的項目（$1 個）。" },
   "gphotosUnsure": { "message": "在先前的移動中，最多有 $1 個項目的結果無法確認，請檢查垃圾桶。" },
   "gphotosUndo": { "message": "復原" },
   "gphotosOpenTrash": { "message": "開啟垃圾桶" },

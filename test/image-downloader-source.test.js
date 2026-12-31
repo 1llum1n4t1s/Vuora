@@ -208,9 +208,16 @@ describe("image-downloader.js image eligibility", () => {
       assert.equal(env.api.hasVisibleXPhotoBackground(img), false);
     });
 
-    it("an image outside a tweet photo does not qualify", () => {
+    it("a photo without the tweetPhoto mark qualifies by its direct parent", () => {
       const { env, img, frame } = photo();
       frame.setAttribute("data-testid", "other");
+      assert.equal(env.api.hasVisibleXPhotoBackground(img), true);
+    });
+
+    it("an enlarged photo whose background is a different photo does not qualify", () => {
+      const { env, img, frame } = photo({ background: 'url("https://pbs.twimg.com/media/OTHER?format=jpg&name=large")' });
+      frame.removeAttribute("data-testid");
+      env.element("div", { attrs: { role: "dialog" } }).appendChild(frame);
       assert.equal(env.api.hasVisibleXPhotoBackground(img), false);
     });
 

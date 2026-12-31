@@ -154,8 +154,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 更新後に辞書が古い版のままなら、ここで作り直してから描画する（選んだ言語と標準の言語を混ぜない）。
   await Localizer.ensureFresh();
   Localizer.localizeDocument();
+  // 静的な切り替え行は、説明まで読み上げ名にならないように名前と説明を分ける（動的な機能行と同じ）。
+  for (const row of document.querySelectorAll(".toggle-row")) {
+    const input = row.querySelector("input");
+    const name = row.querySelector(".tr-name");
+    const desc = row.querySelector(".tr-desc");
+    name.id = `${input.id}-name`;
+    desc.id = `${input.id}-desc`;
+    input.setAttribute("aria-labelledby", name.id);
+    input.setAttribute("aria-describedby", desc.id);
+  }
   // 言語選択はヘッダーの <select id="uiLanguage">。選んだ言語を storage に保存し、ポップアップを再読み込みして反映する。
-  Localizer.mountLanguageSelect(document.getElementById("uiLanguage"));
+  Localizer.mountLanguageSelect(document.getElementById("uiLanguage"), {
+    onApplied: () => {
+      try { keepNgWordsDraft(); } catch { /* 控えられなくても言語は切り替える */ }
+      location.reload();
+    },
+  });
 
   // ----- 観測性: 拡張バージョンを footer に表示 (I-7) -----
   // サポート対応時の「バージョンを教えてください」コストを削るため、popup を開けば常時見える形で提示。
@@ -238,6 +253,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let statusTimer = null;
   let applySeq = 0;
   let applyErrorSeq = 0;
+  // 表示中の失敗通知が popup の保存だけに由来するときの、未保存の項目（それ以外は null）。
+  let unsavedFields = null;
   const settingOperations = new Map();
   const pendingSettingsOperations = new Set();
   const settingNotifications = new Map();
@@ -1017,29 +1034,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!btn || !$loupeZoomSegment.contains(btn)) return;
     const zoom = Loupe.validateZoom(btn.dataset.zoom);
     updateLoupeZoomSegment(zoom);
-    savePopupStorage({ [StorageKeys.LOUPE_ZOOM]: zoom }).catch(logStorageError("loupe-zoom"));
+    savePopupSetting({ [StorageKeys.LOUPE_ZOOM]: zoom }, "loupe-zoom");
     // 保存された zoom 変更は storage.onChanged 経由で content script に届くので apply() は不要。
   });
 
   // ルーペ: サイズスライダー
   $loupeSizeSlider.addEventListener("input", () => {
+    invalidateSettingOperation(StorageKeys.LOUPE_SIZE);
     updateLoupeSizeLabel(Loupe.clampSize(Number($loupeSizeSlider.value)));
   });
   $loupeSizeSlider.addEventListener("change", () => {
     const size = Loupe.clampSize(Number($loupeSizeSlider.value));
     $loupeSizeSlider.value = String(size);
     updateLoupeSizeLabel(size);
-    savePopupStorage({ [StorageKeys.LOUPE_SIZE]: size }).catch(logStorageError("loupe-size"));
+    savePopupSetting({ [StorageKeys.LOUPE_SIZE]: size }, "loupe-size");
   });
 
   // 音量ブースター: マスタートグル
   $volumeBoosterToggle.addEventListener("change", () => {
     const on = $volumeBoosterToggle.checked;
-    savePopupStorage({ [StorageKeys.VOLUME_BOOSTER_ENABLED]: on }).catch(logStorageError("volume-master"));
+    const saving = savePopupSetting({ [StorageKeys.VOLUME_BOOSTER_ENABLED]: on }, "volume-master");
     updateVolumeBoosterDimState();
     if (on) {
       const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-      pushVolumeNow(v).catch(logVolumeError("master-on"));
+      const pushed = pushVolumeNow(v).catch(logVolumeError("master-on"));
+      // 解放は増幅の送信より後にする。Firefox は保存値が OFF のままなので送らない。
+      saving.then(async (failed) => {
+        if (!failed || VOLUME_BOOSTER_VIA_MES) return;
+        await pushed;
+        if (!$volumeBoosterToggle.checked) await releaseVolumeBooster();
+      });
     }
   });
 
@@ -1079,7 +1103,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   function bindVolumeSubToggle(toggleEl, storageKey) {
     toggleEl.addEventListener("change", () => {
       cancelVolumePush();
-      savePopupStorage({ [storageKey]: toggleEl.checked }).catch(logStorageError(`volume-sub-${storageKey}`));
+      savePopupSetting({ [storageKey]: toggleEl.checked }, `volume-sub-${storageKey}`, { restore: VOLUME_BOOSTER_VIA_MES });
       applyCompressorTogglePush();
     });
   }
@@ -1095,9 +1119,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     cancelVolumePush();
     volumeMuted = !volumeMuted;
     updateMuteBtnVisual();
-    savePopupStorage({
+    savePopupSetting({
       [StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED]: volumeMuted,
-    }).catch(logStorageError("volume-mute"));
+    }, "volume-mute", { restore: VOLUME_BOOSTER_VIA_MES });
     const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
     pushVolumeNow(v).catch(logVolumeError("mute-toggle"));
   });
@@ -1214,12 +1238,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   /** EQ 4 キーを storage に永続化 (master 状態に関係なく保存し、次回 master ON 時に復元できるように)。 */
   function persistEq() {
-    savePopupStorage({
+    savePopupSetting({
       [StorageKeys.VOLUME_BOOSTER_EQ_ENABLED]: $volumeEqToggle.checked,
       [StorageKeys.VOLUME_BOOSTER_EQ_GAINS]: eqGains.slice(),
       [StorageKeys.VOLUME_BOOSTER_EQ_PREAMP]: eqPreamp,
       [StorageKeys.VOLUME_BOOSTER_EQ_PRESET]: eqPreset,
-    }).catch(logStorageError("volume-eq"));
+    }, "volume-eq", { restore: VOLUME_BOOSTER_VIA_MES });
   }
 
   /** master ON かつ EQ ON のときのみパネルを操作可能にし、それ以外は dim + disabled にする。 */
@@ -1442,6 +1466,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       // 書き込み失敗時はローカル state を楽観更新しない: storage 上はブロックが残ったまま
       // 一覧から消えると「解除できたのに検索結果でフィルタされ続ける」不整合になる。
       logStorageError("blocked-channels-remove")(err);
+      notifyApplyError();
     }
     renderBlockedChannels();
   }
@@ -1847,7 +1872,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!$master.checked || guidedMasters.has($master.id)) return;
     for (const input of inputMap.values()) if (input.checked) return;
     guidedMasters.add($master.id);
-    $target.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    $target.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   }
 
   function updateCleanerDim($categories, $toggle) {
@@ -2218,6 +2244,74 @@ document.addEventListener("DOMContentLoaded", async () => {
     return fields.some(isCurrent);
   }
 
+  // popup が直接保存する設定。APPLY_SETTINGS と同じ世代管理に載せ、失敗は通知して保存値へ戻す。
+  // restore: false は、音が保存と別の経路で変わり、表示を戻すと食い違う項目。
+  // 返り値は「保存に失敗し、後続の操作も無い」。
+  async function savePopupSetting(data, context, { restore = true } = {}) {
+    const token = Symbol(context);
+    const fields = Object.keys(data).map((key) => [key, null]);
+    for (const field of fields) settingOperations.set(JSON.stringify(field), token);
+    try {
+      await savePopupStorage(data);
+      resolveApplyError(fields, token);
+      return false;
+    } catch (err) {
+      logStorageError(context)(err);
+      // 音量のドラッグ中は、change の保存結果に任せる。
+      if (volumeDragging && StorageKeys.VOLUME_BOOSTER_LAST_GAIN in data) return false;
+      const current = restore
+        ? await restoreFailedSettings(fields, token)
+        : fields.some((field) => settingOperations.get(JSON.stringify(field)) === token);
+      if (current) {
+        notifyApplyError(fields.map((field) => JSON.stringify(field))
+          .filter((field) => settingOperations.get(field) === token));
+      }
+      return current;
+    }
+  }
+
+  /**
+   * 保存失敗の通知。同じ文は書き直さない（連続した失敗で読み上げをくり返さない）。
+   * failed は後の保存成功で解消できる項目。省くと、成功しても通知を消さない。
+   */
+  function notifyApplyError(failed = null) {
+    applyErrorSeq = applySeq;
+    const message = i18n("applyError");
+    if ($status.textContent !== message) {
+      showStatus(message, "error");
+      if (failed) unsavedFields = new Set(failed);
+    } else if (failed) {
+      for (const field of failed) unsavedFields?.add(field);
+    } else unsavedFields = null;
+  }
+
+  /** 通知の原因の項目がすべて保存できたら、その通知を消す。 */
+  function resolveApplyError(fields, token) {
+    if (!unsavedFields) return;
+    for (const field of fields.map((f) => JSON.stringify(f))) {
+      if (settingOperations.get(field) === token) unsavedFields.delete(field);
+    }
+    if (unsavedFields.size > 0 || $status.textContent !== i18n("applyError")) return;
+    // showStatus は文が空でも成功の帯（✓）を出すので使わない。
+    unsavedFields = null;
+    $status.textContent = "";
+    $status.className = "footer-status";
+  }
+
+  /** 音量ブースターの ON を保存できなかったとき、増幅中のタブを中立の設定で 1 回だけ解放する。 */
+  async function releaseVolumeBooster() {
+    const tab = await getActiveHttpTab();
+    if (!tab) return;
+    await chrome.runtime.sendMessage({
+      action: Actions.VOLUME_BOOSTER_SET_GAIN,
+      data: {
+        tabId: tab.id, gain: VolumeBooster.DEFAULT,
+        antiClip: false, nightMode: false, bassCut: false, muted: false, eqEnabled: false,
+        eqGains: VolumeBooster.clampEqGains(), eqPreamp: VolumeBooster.EQ_PREAMP_DEFAULT,
+      },
+    }).catch(logVolumeError("release"));
+  }
+
   function restoreSettingUi(key, value, child) {
     const masters = {
       searchFixerEnabled: $searchFixerToggle, amazonDeliveryTotalEnabled: $amazonDeliveryToggle,
@@ -2248,6 +2342,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     else if (key === "videoFillMode") {
       videoFillMode = VideoFill.normalizeMode(value); updateVideoFillModeSegment(videoFillMode);
     } else if (key === "videoFillTarget") $videoFillTargetSelect.value = VideoFill.normalizeTarget(value);
+    else restorePopupSettingUi(key, value);
     updateCleanerCountBadge(); updateCleanerDimState();
     updateIgCleanerCountBadge(); updateIgCleanerDimState();
     updateTtCleanerCountBadge(); updateTtCleanerDimState();
@@ -2257,6 +2352,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     refreshCategoryStatus();
   }
 
+
+  /** popup が直接保存する設定の表示を保存値へ戻す。 */
+  function restorePopupSettingUi(key, value) {
+    if (key === StorageKeys.LOUPE_ZOOM) updateLoupeZoomSegment(Loupe.validateZoom(value));
+    else if (key === StorageKeys.LOUPE_SIZE) {
+      const size = Loupe.clampSize(value);
+      $loupeSizeSlider.value = String(size);
+      updateLoupeSizeLabel(size);
+    } else if (key === StorageKeys.COLOR_PICKER_DEFAULT_FORMAT) {
+      defaultFormat = ColorPicker.normalizeFormat(value);
+      for (const radio of $fmtRadios) radio.checked = radio.value === defaultFormat;
+      applyDefaultFormatHighlight();
+    } else if (key === StorageKeys.COLOR_PICKER_HEX_HASH) {
+      hexIncludeHash = value !== false;
+      $hexHashCheck.checked = hexIncludeHash;
+    } else if (key === StorageKeys.VOLUME_BOOSTER_ENABLED) {
+      $volumeBoosterToggle.checked = value === true;
+      updateVolumeBoosterDimState();
+    } else if (key === StorageKeys.VOLUME_BOOSTER_LAST_GAIN) {
+      const gain = Number.isFinite(value) ? VolumeBooster.clampValue(value) : VolumeBooster.DEFAULT;
+      $volumeSlider.value = String(VolumeBooster.percentToSliderPosition(gain));
+      updateVolumeLabel(gain);
+      updateVolumeStepButtons(gain);
+    } else if (key === StorageKeys.VOLUME_BOOSTER_ANTI_CLIP_ENABLED) $volumeAntiClipToggle.checked = value === true;
+    else if (key === StorageKeys.VOLUME_BOOSTER_NIGHT_MODE_ENABLED) $volumeNightModeToggle.checked = value === true;
+    else if (key === StorageKeys.VOLUME_BOOSTER_BASS_CUT_ENABLED) $volumeBassCutToggle.checked = value === true;
+    else if (key === StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED) {
+      volumeMuted = value === true;
+      updateMuteBtnVisual();
+    } else if (key === StorageKeys.VOLUME_BOOSTER_EQ_ENABLED) {
+      $volumeEqToggle.checked = value === true;
+      updateEqPanelState();
+    } else if (key === StorageKeys.VOLUME_BOOSTER_EQ_GAINS) {
+      eqGains = VolumeBooster.clampEqGains(value);
+      syncEqUi();
+    } else if (key === StorageKeys.VOLUME_BOOSTER_EQ_PREAMP) {
+      eqPreamp = VolumeBooster.clampEqPreamp(value);
+      syncEqUi();
+    } else if (key === StorageKeys.VOLUME_BOOSTER_EQ_PRESET) {
+      // ゲインは別のキーで戻すので、ここではプリセット名だけを戻す。
+      eqPreset = VolumeBooster.normalizeEqPreset(value);
+      syncEqUi();
+    }
+  }
 
   function buildOkMessage() {
     const parts = [];
@@ -2376,7 +2515,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function setVolumeHint(text, isError = false) {
-    $volumeHint.textContent = text ?? "";
+    // role="status" なので、同じ文は書き直さない（読み上げをくり返さない）。
+    if ($volumeHint.textContent !== (text ?? "")) $volumeHint.textContent = text ?? "";
     $volumeHint.className = isError ? "volume-hint error" : "volume-hint";
   }
 
@@ -2385,7 +2525,17 @@ document.addEventListener("DOMContentLoaded", async () => {
    * スライダー連続ドラッグ時の getMediaStreamId 連打を抑制する。
    */
   let volumePushTimer = null;
+  // input 経由の送信から、確定する操作（cancelVolumePush）までの間。
+  let volumeDragging = false;
   function scheduleVolumePush(value) {
+    volumeDragging = true;
+    // 復元は Firefox だけ。保存値の読取中の復元が、ドラッグ中の値を巻き戻さないようにする。
+    // Chrome は通知だけなので、失効させると別の項目の失敗を知らせ損ねる。
+    if (VOLUME_BOOSTER_VIA_MES) {
+      for (const key of [StorageKeys.VOLUME_BOOSTER_LAST_GAIN, StorageKeys.VOLUME_BOOSTER_EQ_ENABLED,
+        StorageKeys.VOLUME_BOOSTER_EQ_GAINS, StorageKeys.VOLUME_BOOSTER_EQ_PREAMP,
+        StorageKeys.VOLUME_BOOSTER_EQ_PRESET]) invalidateSettingOperation(key);
+    }
     if (volumePushTimer) clearTimeout(volumePushTimer);
     volumePushTimer = setTimeout(() => {
       volumePushTimer = null;
@@ -2394,6 +2544,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function cancelVolumePush() {
+    volumeDragging = false;
     if (!volumePushTimer) return;
     clearTimeout(volumePushTimer);
     volumePushTimer = null;
@@ -2443,7 +2594,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       volumeRecord[StorageKeys.VOLUME_BOOSTER_EQ_PRESET] = eqPreset;
     }
     // 保存完了は待たず、tabCapture の user gesture を伴う送信を続ける。
-    savePopupStorage(volumeRecord).catch(logStorageError("volume-pushVolumeNow"));
+    savePopupSetting(volumeRecord, "volume-pushVolumeNow", { restore: VOLUME_BOOSTER_VIA_MES });
 
     if (VOLUME_BOOSTER_VIA_MES) {
       // Firefox MES 経路: storage 書き込みが唯一のトリガー。全タブの volume-booster-mes.js が
@@ -2499,11 +2650,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (s.includes("invalid-stream-id")) return i18n("volumeErrorInvalidStream");
     // B1-B2 対策: getVolumeBoosterGain の await 中にタブが閉じられた race で
     // 「No tab with id」「Cannot find tab」等が返るケースを明示的に翻訳する。
-    if (/no tab|cannot find.*tab|tab.*not found|invalid.*tab/i.test(s)) {
+    if (/no tab|cannot find.*tab|tab.*not found|invalid.*tab|tab-closed/i.test(s)) {
       return i18n("volumeErrorTabClosed");
     }
     if (/Tab capture not granted|user gesture/i.test(s)) {
       return i18n("volumeErrorUserGesture");
+    }
+    // 「Cannot capture a tab with an active stream.」は使えないページではなく、別のキャプチャとの競合。
+    if (/active stream/i.test(s)) {
+      return i18n("volumeErrorInvalidStream");
     }
     if (/cannot capture|chrome:|edge:/i.test(s)) {
       return i18n("volumeErrorUnsupportedPage");
@@ -2522,7 +2677,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     // OFF のあいだは詳細設定を畳み、代わりに 1 行の案内を出す（#videoFillRow と同じ .hidden 方式）。
     $volumeRow.classList.toggle("hidden", off);
     $volumeOffNote.hidden = !off;
-    $volumeRow.classList.toggle("volume-disabled", off);
     $volumeSlider.disabled = off;
     $volumeAntiClipToggle.disabled = off;
     $volumeNightModeToggle.disabled = off;
@@ -2570,6 +2724,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function showStatus(msg, type) {
+    // 別の通知に置き換わったら、保存の成功では消さない（同じ文の APPLY_SETTINGS の失敗も含む）。
+    unsavedFields = null;
     $status.textContent = msg;
     // CSS が描くのは ok / error の 2 種だけ。それ以外は不可視になるので見た目をここで寄せる。
     const tone = { warn: "error", "": "ok" }[type] ?? type;
@@ -2761,14 +2917,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!ColorPicker.isValidFormat(next)) return;
     defaultFormat = next;
     applyDefaultFormatHighlight();
-    await savePopupStorage({ [StorageKeys.COLOR_PICKER_DEFAULT_FORMAT]: defaultFormat })
-      .catch(logStorageError("picker-default-format"));
+    await savePopupSetting({ [StorageKeys.COLOR_PICKER_DEFAULT_FORMAT]: defaultFormat }, "picker-default-format");
   }
 
   async function onHexHashChange() {
     hexIncludeHash = $hexHashCheck.checked;
-    await savePopupStorage({ [StorageKeys.COLOR_PICKER_HEX_HASH]: hexIncludeHash })
-      .catch(logStorageError("picker-hex-hash"));
+    await savePopupSetting({ [StorageKeys.COLOR_PICKER_HEX_HASH]: hexIncludeHash }, "picker-hex-hash");
   }
 
   async function onCopyClick(ev) {

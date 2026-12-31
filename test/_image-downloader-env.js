@@ -218,7 +218,8 @@ const sizedImage = (image, { src, width = 300, height = 300, rect }) => {
  * @param {unknown} [options.localizer] globalThis.Localizer の値（未指定なら無し）
  * @param {typeof AbortController} [options.AbortControllerClass] OFF 切替の割り込み用に差し替える
  */
-const createEnv = ({ site = "tiktok", topFrame = true, running = false, localizer, AbortControllerClass = AbortController } = {}) => {
+const ORIGIN = "https://x.com";
+const createEnv = ({ site = "tiktok", topFrame = true, running = false, localizer, AbortControllerClass = AbortController, cleanerCore } = {}) => {
   const hostInfo = HOSTS[site];
   const documentElement = new FakeImageElement("html");
   documentElement.isRoot = true;
@@ -242,7 +243,13 @@ const createEnv = ({ site = "tiktok", topFrame = true, running = false, localize
   const windowListeners = [];
   const window = running ? { __cpaImageDownloaderRunning: true } : {};
   window.top = topFrame ? window : {};
-  window.addEventListener = (type, fn) => windowListeners.push({ type, fn });
+  const posted = [];
+  window.postMessage = (data) => posted.push(JSON.parse(data));
+  window.addEventListener = (type, fn, options) => {
+    const listener = { type, fn };
+    windowListeners.push(listener);
+    options?.signal?.addEventListener("abort", () => windowListeners.splice(windowListeners.indexOf(listener), 1));
+  };
 
   const observers = [];
   const timers = [];
@@ -274,14 +281,16 @@ const createEnv = ({ site = "tiktok", topFrame = true, running = false, localize
       if (response.error) throw response.error;
       // blob を指定しない応答（404 など）も中身のある blob を返し、状態判定だけで弾かれることを確かめられるようにする。
       const blob = "blob" in response ? response.blob : new Blob([url], { type: "image/jpeg" });
-      return { type: response.type ?? "basic", ok: response.ok ?? true, status: response.status ?? 200, blob: async () => blob };
+      return { type: response.type ?? "basic", ok: response.ok ?? true, status: response.status ?? 200, blob: async () => blob,
+        headers: new Headers({ "content-type": blob?.type ?? "" }), body: blob?.stream?.() };
     };
     if (fetchHolds.has(url)) return fetchHolds.get(url).promise.then(respond);
     return Promise.resolve().then(respond);
   };
 
   const seam = loadContentScript("image-downloader.js", {
-    window, document, location: { hostname: hostInfo.hostname }, chrome,
+    window, document, location: { hostname: hostInfo.hostname, origin: ORIGIN }, chrome,
+    crypto: { randomUUID: () => "request-id" },
     ImageDownloader: ID, StorageKeys: G.StorageKeys, Actions: G.Actions,
     SenderCheck: { isFromBackground: () => false },
     MutationObserver: createObserverClass(observers),
@@ -299,7 +308,7 @@ const createEnv = ({ site = "tiktok", topFrame = true, running = false, localize
       any: (signals) => AbortSignal.any(signals),
       timeout: (ms) => { timeoutDurations.push(ms); return new AbortController().signal; },
     },
-    globalThis: localizer === undefined ? {} : { Localizer: localizer },
+    globalThis: { ...(localizer === undefined ? {} : { Localizer: localizer }), ...(cleanerCore ? { CleanerCore: cleanerCore } : {}) },
   }, SEAM);
 
   const settings = (on = true, extra = {}) => ({ [hostInfo.master]: on, [hostInfo.features]: { imageDownload: true, ...extra } });
@@ -322,6 +331,12 @@ const createEnv = ({ site = "tiktok", topFrame = true, running = false, localize
     },
     enable: () => seam.applyState(settings(true)),
     disable: () => seam.applyState(settings(false)),
+    posted,
+    /** ページ側リーダーの応答を届ける。 */
+    reply: (data, event = {}) => {
+      const message = JSON.stringify({ channel: "__cpa_x_media_grid_v1", type: "videos", id: "request-id", ...data });
+      for (const l of [...windowListeners]) if (l.type === "message") l.fn({ source: window, origin: ORIGIN, data: message, ...event });
+    },
     /** 保留中のタイマーを1回だけ実行する（実行中に増えた分は残す）。 */
     runTimers: () => { const due = timers.splice(0); due.forEach((t) => t.fn()); return due; },
     /** URL ごとに応答を決める。未指定の URL は 200 の jpeg blob を返す。 */

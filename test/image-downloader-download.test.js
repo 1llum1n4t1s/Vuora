@@ -103,8 +103,7 @@ describe("image-downloader.js download", () => {
         live: region.getAttribute("aria-live"),
         icon: button.children[0].children[0].getAttribute("fill-rule"),
       };
-      const reset = env.timers.filter((t) => t.ms === 3000).at(-1);
-      reset.fn();
+      env.timers.filter((t) => t.ms === 3000).forEach((t) => t.fn());
       assert.deepStrictEqual(
         { failed, after: { cls: button.classList.contains("__cpa-img-dl-failed"), text: region.textContent, icon: button.children[0].children[0].getAttribute("fill-rule") } },
         { failed: { cls: true, text: "FAILED-TEXT", role: "status", live: "polite", icon: "evenodd" }, after: { cls: false, text: "", icon: null } }
@@ -237,12 +236,26 @@ describe("image-downloader.js download", () => {
       assert.deepStrictEqual({ warnings: env.warnings.length, downloads: env.blobUrls.length }, { warnings: 0, downloads: 0 });
     });
 
-    it("accepts a TikTok blob of any type", async () => {
-      const { env, img, button } = tiktok();
-      env.respondWith(U1, { blob: imageBlob(U1, "") });
-      await env.api.onDownloadClick(button, img);
-      assert.match(anchors(env)[0].download, /^tiktok_\d{8}_\d{6}\.jpg$/);
-    });
+    for (const type of ["", "application/octet-stream", "image/avif"]) {
+      it(`accepts a TikTok "${type}" blob`, async () => {
+        const { env, img, button } = tiktok();
+        env.respondWith(U1, { blob: imageBlob(U1, type) });
+        await env.api.onDownloadClick(button, img);
+        assert.equal(env.blobUrls.length, 1);
+      });
+    }
+
+    for (const type of ["text/html", "application/json", "video/mp4"]) {
+      it(`rejects a TikTok "${type}" blob`, async () => {
+        const { env, img, button } = tiktok();
+        env.respondWith(U1, { blob: imageBlob(U1, type) });
+        await env.api.onDownloadClick(button, img);
+        assert.deepStrictEqual(
+          { warnings: warned(env), downloads: env.blobUrls.length, failed: button.classList.contains("__cpa-img-dl-failed") },
+          { warnings: [[WARN_PREFIX, "not an image"]], downloads: 0, failed: true }
+        );
+      });
+    }
 
     it("clicking the button downloads that image's own URL", async () => {
       const env = createEnv();

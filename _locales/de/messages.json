@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "Linsendurchmesser zwischen 150 und 1000 px einstellen."
   },
-  "loupeErrorInvalidTab": {
-    "message": "Tab nicht lesbar"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "Lupe auf dieser Seite nicht verfügbar"
-  },
-  "loupeErrorPermission": {
-    "message": "Berechtigungsfehler"
-  },
-  "loupeErrorQuota": {
-    "message": "Aufnahmelimit überschritten"
-  },
-  "loupeErrorUnknown": {
-    "message": "Lupe konnte nicht gestartet werden"
-  },
   "amazonDeliveryMaster": {
     "message": "Sparabo-Summe je Lieferung"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "Senden an Gemini Notebook fehlgeschlagen"
   },
+  "nlmErrorAccountChanged": {
+    "message": "Das ausgewählte Google-Konto konnte nicht bestätigt werden. Wähle das Ziel erneut aus."
+  },
   "tuneSubtabsAria": {
     "message": "Kategorien von Anpassen"
   },
@@ -936,7 +924,7 @@
     "message": "Kurse"
   },
   "feat_sf_course_desc": {
-    "message": "Lerninhalts-Karten mit dem Badge „Kurs“ (.yt-lockup-view-model--wrapper) entfernen."
+    "message": "Lerninhalts-Karten mit dem Badge „Kurs“ entfernen."
   },
   "feat_sf_channel_label": {
     "message": "Kanal-Vorstellungskarte"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space: Wiedergabe / Pause" },
   "imageDownloadFailed": { "message": "Das Bild konnte nicht gespeichert werden" },
+  "videoDownloadButtonLabel": { "message": "Video herunterladen" },
+  "videoDownloadFailed": { "message": "Das Video konnte nicht gespeichert werden" },
   "imageDownloadButtonNamed": { "message": "Bild herunterladen: $NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Video von Vuora blockiert" },
   "instagramBlockedPlay": { "message": "Dieses Video abspielen" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "Extras"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "Alle Bilder eines Posts im Medien-Tab anzeigen"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "Zeigt im Medien-Tab von Profilen bei Posts mit mehreren Bildern alle Bilder nebeneinander statt nur das erste. Bei mehr Bildern erhält die Zeile zusätzliche Reihen, und ein Klick öffnet das jeweilige Bild."
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "Medien-Tab im Original-Seitenverhältnis anzeigen"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Zeigt Bilder im Medien-Tab von Profilen unbeschnitten im ursprünglichen Seitenverhältnis. Reihenfolge und Anzahl pro Zeile bleiben gleich."
+    "message": "Zeigt Bilder im Medien-Tab von Profilen im ursprünglichen Seitenverhältnis statt als Quadrate, in gleicher Reihenfolge. Bilder bleiben mindestens so groß wie das ursprüngliche Quadrat; was nicht passt, rückt in eine weitere Reihe. Extrem breite Bilder werden beschnitten, extrem hohe vollständig und schmaler gezeigt."
   },
   "feat_x_imageDownload_label": {
-    "message": "Download-Button auf Bildern anzeigen"
+    "message": "Download-Button auf Bildern und Videos anzeigen"
   },
   "feat_x_imageDownload_desc": {
-    "message": "Über einem Beitragsbild den Button in der oberen linken Ecke einblenden; per Klick in Originalqualität speichern."
+    "message": "Über einem Bild oder Video in einem Beitrag den Button in der oberen linken Ecke einblenden; per Klick in bester Qualität speichern. Bei Videos erscheint er nur, wenn der Verfasser das Herunterladen erlaubt."
   },
   "feat_x_hideRightPane_label": {
     "message": "Rechte Spalte ausblenden"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "Alben mit Elementen, die nicht geprüft werden konnten: $1. Diese Elemente gelten möglicherweise als nicht in einem Album." },
   "gphotosStorageSplit": { "message": "Google Fotos: $1 / Gmail, Drive und andere: $2" },
   "gphotosConfirmProtected": { "message": "Darunter sind Favoriten ($1) und Elemente in Alben ($2)." },
+  "gphotosArchived": { "message": "Archiviert" },
+  "gphotosConfirmArchived": { "message": "Darunter sind archivierte Elemente ($1)." },
   "gphotosUnsure": { "message": "Beim vorherigen Verschieben ist das Ergebnis für einige Elemente unbekannt (höchstens $1). Prüfen Sie den Papierkorb." },
   "gphotosUndo": { "message": "Rückgängig" },
   "gphotosOpenTrash": { "message": "Papierkorb öffnen" },

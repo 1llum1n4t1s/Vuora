@@ -307,7 +307,7 @@
                   data-i18n="volumeReset100Btn"
                   data-i18n-attr="aria-label:volumeReset100Aria"
                   aria-label="音量を 100% に戻す">100% に戻す</button>
-          <span class="volume-hint" id="volumeHint"></span>
+          <span class="volume-hint" id="volumeHint" role="status"></span>
         </div>
 
         <!-- 自動歪み防止 / ナイトモード / 壁ドン対策モード（オプトイン・デフォルト OFF） -->
@@ -609,7 +609,7 @@
 
     </div><!-- /panel.google-photos -->
 
-    <!-- ===== Panel: YouTube (機能拡張 42 機能 + ホーム列数。配信時刻表示は watch_page カテゴリの
+    <!-- ===== Panel: YouTube (機能拡張 + ホーム列数。配信時刻表示は watch_page カテゴリの
          サブ機能としてアコーディオン内に FEATURES 駆動で自動描画される) ===== -->
     <div class="panel panel--youtube" id="panelYoutube"
          role="region" aria-labelledby="tabYoutube" hidden>
@@ -645,7 +645,7 @@
 
     </div><!-- /panel.youtube -->
 
-    <!-- ===== Panel: X (クリーナー 10 機能) ===== -->
+    <!-- ===== Panel: X (クリーナー) ===== -->
     <div class="panel panel--x" id="panelX"
          role="region" aria-labelledby="tabX" hidden>
 
@@ -700,7 +700,7 @@
       </section>
     </div>
 
-    <!-- ===== Panel: Instagram (クリーナー 12 機能) ===== -->
+    <!-- ===== Panel: Instagram (クリーナー) ===== -->
     <div class="panel panel--instagram" id="panelInstagram"
          role="region" aria-labelledby="tabInstagram" hidden>
 
@@ -734,7 +734,7 @@
 
     </div><!-- /panel.instagram -->
 
-    <!-- ===== Panel: TikTok (クリーナー 3 機能) ===== -->
+    <!-- ===== Panel: TikTok (クリーナー) ===== -->
     <div class="panel panel--tiktok" id="panelTikTok"
          role="region" aria-labelledby="tabTikTok" hidden>
 
@@ -894,7 +894,7 @@
           <div class="palette-hue-row">
             <span class="palette-hue-label" data-i18n="paletteHueLabel">色あい</span>
             <input type="range" class="range palette-hue" id="paletteHue"
-                   min="0" max="360" step="1" value="0"
+                   min="0" max="359" step="1" value="0"
                    data-i18n-attr="aria-label:paletteHueAria" aria-label="色あい" />
             <output class="palette-value" id="paletteHueValue" for="paletteHue" aria-live="off"></output>
           </div>

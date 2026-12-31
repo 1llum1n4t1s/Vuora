@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "Ajuste o diâmetro da lente entre 150 e 1000 px."
   },
-  "loupeErrorInvalidTab": {
-    "message": "Não foi possível ler a aba"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "A lupa não está disponível nesta página"
-  },
-  "loupeErrorPermission": {
-    "message": "Erro de permissão"
-  },
-  "loupeErrorQuota": {
-    "message": "Limite de capturas excedido"
-  },
-  "loupeErrorUnknown": {
-    "message": "Falha ao iniciar a lupa"
-  },
   "amazonDeliveryMaster": {
     "message": "Total do Assine e Economize por entrega"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "Falha ao enviar para o Gemini Notebook"
   },
+  "nlmErrorAccountChanged": {
+    "message": "Não foi possível confirmar a conta do Google selecionada. Escolha o destino novamente."
+  },
   "tuneSubtabsAria": {
     "message": "Categorias de Ajustes"
   },
@@ -936,7 +924,7 @@
     "message": "Cursos"
   },
   "feat_sf_course_desc": {
-    "message": "Remove cartões de conteúdo de aprendizado com o selo \"Curso\" (.yt-lockup-view-model--wrapper)."
+    "message": "Remove cartões de conteúdo de aprendizado com o selo \"Curso\"."
   },
   "feat_sf_channel_label": {
     "message": "Cartão de apresentação do canal"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space: reproduzir / pausar" },
   "imageDownloadFailed": { "message": "Não foi possível salvar a imagem" },
+  "videoDownloadButtonLabel": { "message": "Baixar vídeo" },
+  "videoDownloadFailed": { "message": "Não foi possível salvar o vídeo" },
   "imageDownloadButtonNamed": { "message": "Baixar imagem: $NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Vídeo bloqueado pelo Vuora" },
   "instagramBlockedPlay": { "message": "Reproduzir este vídeo" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "Extras"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "Mostrar todas as fotos de um post na aba Mídia"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "Na aba Mídia dos perfis, os posts com várias fotos mostram todas lado a lado, e não só a primeira. As linhas com mais fotos ganham novas fileiras, e clicar em uma foto abre essa mesma foto."
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "Mostrar a aba Mídia na proporção original"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Na aba Mídia dos perfis, mostra as imagens sem corte, na proporção original. A ordem e o número de imagens por linha continuam os mesmos."
+    "message": "Na aba Mídia dos perfis, mostra as imagens na proporção original em vez de quadradas, na mesma ordem. Elas ficam no mínimo do tamanho do quadrado original, e as que não cabem vão para outra fileira. As extremamente largas são cortadas, e as extremamente altas aparecem inteiras e mais estreitas."
   },
   "feat_x_imageDownload_label": {
-    "message": "Mostrar botão de download nas imagens"
+    "message": "Mostrar botão de download nas imagens e nos vídeos"
   },
   "feat_x_imageDownload_desc": {
-    "message": "Passe o mouse sobre a imagem de uma publicação para mostrar um botão no canto superior esquerdo; clique para salvá-la na qualidade original."
+    "message": "Passe o mouse sobre a imagem ou o vídeo de uma publicação para mostrar um botão no canto superior esquerdo; clique para salvar na melhor qualidade. Nos vídeos, ele só aparece quando o autor permite o download."
   },
   "feat_x_hideRightPane_label": {
     "message": "Ocultar o painel direito"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "Álbuns com itens que não puderam ser verificados: $1. Esses itens podem ser tratados como fora de álbuns." },
   "gphotosStorageSplit": { "message": "Google Fotos: $1 / Gmail, Drive e outros: $2" },
   "gphotosConfirmProtected": { "message": "A seleção inclui favoritos ($1) e itens em álbuns ($2)." },
+  "gphotosArchived": { "message": "Arquivada" },
+  "gphotosConfirmArchived": { "message": "A seleção inclui itens arquivados ($1)." },
   "gphotosUnsure": { "message": "Na movimentação anterior, o resultado de alguns itens é desconhecido (até $1). Confira a lixeira." },
   "gphotosUndo": { "message": "Desfazer" },
   "gphotosOpenTrash": { "message": "Abrir a lixeira" },

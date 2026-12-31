@@ -14,7 +14,7 @@
  *   - トレンド         … 右ペイン内の section:has([data-testid="trend"])
  *   - おすすめユーザー … 右ペイン内の aside:has([data-testid="UserCell"])
  *   - プレミアム勧誘   … 右ペイン内の aside:not(:has([data-testid="UserCell"]))
- *   - 広告投稿         … [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"])
+ *   - 広告投稿         … article の外側に [data-testid="placementTracking"] を持つ [data-testid="cellInnerDiv"]
  *   - Grok             … [data-testid="GrokDrawer"] / 左ナビ a[href^="/i/grok"]
  *   - チャットドック   … [data-testid="chat-drawer-root"]（旧 DMDrawer も併記）
  *
@@ -91,8 +91,9 @@ html.__cpa-x-grok article button[aria-label*="Grok"]:not([aria-label*="@"]) {
 }
 
 /* ---------- プロモーション（広告）投稿 ----------
-   広告ツイートは placementTracking を内包する。セル単位で消さないと余白が残る。 */
-html.__cpa-x-promoted [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) {
+   広告は article の外側に placementTracking が付く。投稿内の動画や UserCell のフォローボタンも
+   同じ印を持つので、その中の印は数えない。セル単位で消さないと余白が残る。 */
+html.__cpa-x-promoted [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]:not(article *, [data-testid="UserCell"] *)) {
   display: none !important;
 }
 
@@ -126,17 +127,60 @@ html.__cpa-x-replies [data-cpa-x-reply-list] {
   min-height: var(--cpa-x-reply-list-height, 0) !important;
 }
 
-/* ---------- プロフィールのメディア欄を元の縦横比で表示 ----------
-   x-cleaner.js が、行内の全画像の縦横比が分かった行にだけ印と変数を付ける。幅を縦横比に比例させるので、
-   切り抜きも余白もなく行内の高さがそろう。正方形は X が置く padding-bottom: 100% の要素で作られている。 */
-html.__cpa-x-media-ratio li[data-cpa-x-media] {
-  flex: var(--cpa-x-media-share) 1 0 !important;
+/* ---------- プロフィールのメディア欄（元の縦横比で表示・複数枚の投稿を全部並べる） ----------
+   x-cleaner.js が、並べ方の決まった行に data-cpa-x-media-row、各画像に data-cpa-x-media と変数を付け、
+   2 枚目以降を data-cpa-x-media-extra の li として 1 枚目の直後へ足す。
+   端数で 1 枚が次の段へ落ちないよう、幅を 0.1px だけ狭める。 */
+[data-cpa-x-media-row] {
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+}
+
+[data-cpa-x-media-row] > li[data-cpa-x-media] {
+  flex: 0 0 calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-share) - 0.1px) !important;
+  /* 段の右側を空けるときに、次の画像が上がってこないようにする */
+  margin-inline-end: calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-rest)) !important;
   width: auto !important;
   min-width: 0 !important;
 }
 
-html.__cpa-x-media-ratio li[data-cpa-x-media] a [style*="padding-bottom: 100%"] {
+/* 正方形は X が置く padding-bottom: 100% の要素で作られている */
+[data-cpa-x-media-row] > li[data-cpa-x-media] a [style*="padding-bottom: 100%"] {
   padding-bottom: calc(100% / var(--cpa-x-media-ratio)) !important;
+}
+
+/* 複数枚の印は、全部見えている行では要らない */
+[data-cpa-x-media-expanded] a > svg {
+  display: none !important;
+}
+
+li[data-cpa-x-media-extra] {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li[data-cpa-x-media-extra] > a {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding-bottom: calc(100% / var(--cpa-x-media-ratio, 1));
+}
+
+li[data-cpa-x-media-extra] > a > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+li[data-cpa-x-media-extra] > a:focus-visible {
+  outline: 2px solid #1d9bf0;
+  outline-offset: -2px;
 }
 
 /* ---------- 右下のメッセージ / チャットドック ---------- */

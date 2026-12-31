@@ -362,7 +362,7 @@ describe("restoreSettingUi", () => {
     for (const name of REFRESHES) globals[name] = () => calls.push([name]);
     element("wikipediaToggle", { checked: true });
     element("wikipediaOptions", { disabled: true });
-    const context = loadPopupFunctions(["restoreSettingUi"], globals);
+    const context = loadPopupFunctions(["restoreSettingUi", "restorePopupSettingUi"], { ...globals, StorageKeys: G.StorageKeys });
     return { context, calls, elements, element };
   };
 

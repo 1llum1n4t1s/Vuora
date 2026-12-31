@@ -284,21 +284,6 @@
   "loupeSizeDesc": {
     "message": "Ajustez le diamètre de la lentille entre 150 et 1000 px."
   },
-  "loupeErrorInvalidTab": {
-    "message": "Onglet illisible"
-  },
-  "loupeErrorUnsupportedPage": {
-    "message": "Loupe indisponible sur cette page"
-  },
-  "loupeErrorPermission": {
-    "message": "Erreur d’autorisation"
-  },
-  "loupeErrorQuota": {
-    "message": "Limite de captures dépassée"
-  },
-  "loupeErrorUnknown": {
-    "message": "Impossible de lancer la loupe"
-  },
   "amazonDeliveryMaster": {
     "message": "Total Abonnez-vous et économisez par livraison"
   },
@@ -731,6 +716,9 @@
   "nlmErrorUnknown": {
     "message": "Échec de l’envoi vers Gemini Notebook"
   },
+  "nlmErrorAccountChanged": {
+    "message": "Impossible de confirmer le compte Google sélectionné. Choisissez à nouveau la destination."
+  },
   "tuneSubtabsAria": {
     "message": "Catégories des réglages"
   },
@@ -936,7 +924,7 @@
     "message": "Cours"
   },
   "feat_sf_course_desc": {
-    "message": "Supprime les cartes de contenu éducatif avec le badge « Cours » (.yt-lockup-view-model--wrapper)."
+    "message": "Supprime les cartes de contenu éducatif avec le badge « Cours »."
   },
   "feat_sf_channel_label": {
     "message": "Carte de présentation de chaîne"
@@ -1305,6 +1293,8 @@
   },
   "instagramVideoControlsHint": { "message": "Space : lecture / pause" },
   "imageDownloadFailed": { "message": "Impossible d'enregistrer l'image" },
+  "videoDownloadButtonLabel": { "message": "Télécharger la vidéo" },
+  "videoDownloadFailed": { "message": "Impossible d'enregistrer la vidéo" },
   "imageDownloadButtonNamed": { "message": "Télécharger l'image : $NAME$", "placeholders": {"name":{"content":"$1"}} },
   "instagramBlockedLabel": { "message": "Vidéo bloquée par Vuora" },
   "instagramBlockedPlay": { "message": "Lire cette vidéo" },
@@ -1335,17 +1325,23 @@
   "categoryXExtra": {
     "message": "Extras"
   },
+  "feat_x_mediaExpand_label": {
+    "message": "Afficher toutes les photos d’un post dans Médias"
+  },
+  "feat_x_mediaExpand_desc": {
+    "message": "Dans l’onglet Médias des profils, les posts à plusieurs photos les affichent toutes côte à côte, et pas seulement la première. Les lignes plus fournies s’étendent sur plusieurs rangées, et un clic ouvre la photo choisie."
+  },
   "feat_x_mediaAspectRatio_label": {
     "message": "Afficher l’onglet Médias aux proportions d’origine"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Dans l’onglet Médias des profils, affiche les images sans recadrage, dans leurs proportions d’origine. L’ordre et le nombre d’images par ligne ne changent pas."
+    "message": "Dans l’onglet Médias des profils, affiche les images dans leurs proportions d’origine au lieu de carrés, dans le même ordre. Elles restent au moins aussi grandes que le carré d’origine, et celles qui ne tiennent pas passent sur une autre rangée. Les images extrêmement larges sont recadrées, les extrêmement hautes sont affichées en entier et plus étroites."
   },
   "feat_x_imageDownload_label": {
-    "message": "Afficher un bouton de téléchargement sur les images"
+    "message": "Afficher un bouton de téléchargement sur les images et les vidéos"
   },
   "feat_x_imageDownload_desc": {
-    "message": "Survolez l’image d’un post pour afficher un bouton dans son coin supérieur gauche ; cliquez pour l’enregistrer en qualité d’origine."
+    "message": "Survolez l’image ou la vidéo d’un post pour afficher un bouton dans son coin supérieur gauche ; cliquez pour l’enregistrer dans la meilleure qualité. Pour les vidéos, il n’apparaît que si l’auteur autorise le téléchargement."
   },
   "feat_x_hideRightPane_label": {
     "message": "Masquer la colonne de droite"
@@ -2041,6 +2037,8 @@
   "gphotosAlbumsShort": { "message": "Albums dont certains éléments n’ont pas pu être vérifiés : $1. Ces éléments peuvent être traités comme hors album." },
   "gphotosStorageSplit": { "message": "Google Photos : $1 / Gmail, Drive et autres : $2" },
   "gphotosConfirmProtected": { "message": "La sélection comprend des favoris ($1) et des éléments présents dans des albums ($2)." },
+  "gphotosArchived": { "message": "Archivé" },
+  "gphotosConfirmArchived": { "message": "La sélection comprend des éléments archivés ($1)." },
   "gphotosUnsure": { "message": "Lors du déplacement précédent, le résultat est inconnu pour certains éléments ($1 au maximum). Vérifiez la corbeille." },
   "gphotosUndo": { "message": "Annuler l’opération" },
   "gphotosOpenTrash": { "message": "Ouvrir la corbeille" },

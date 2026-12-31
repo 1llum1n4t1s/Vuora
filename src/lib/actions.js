@@ -248,21 +248,75 @@ const SearchFixerScriptTests = Object.freeze([
 ]);
 
 /**
+ * 海外側の根拠は、その文字体系の文字が 2 文字以上続くこと（間の結合記号は許す）。
+ * 顔文字や「α7」「μ's」のような 1 文字の記号使いで自国チャンネルを消さないため。
+ */
+const SearchFixerForeignRunTests = Object.freeze(
+  SearchFixerScriptTests.map(({ id, re }) => Object.freeze({
+    id,
+    re: new RegExp(`(?=\\p{L})${re.source}\\p{M}*(?=\\p{L})${re.source}`, "u"),
+  }))
+);
+
+/**
  * 言語 → 「その言語圏に固有」と見なせるスクリプト。ここに載るスクリプトが本文にあれば home 確定。
  * 載っていない言語（en / de / fr 等のラテン文字圏）は home 確定に使える固有スクリプトが無いので
- * 空配列 = 常に unknown 経由で about fetch に回る。
+ * 常に unknown 経由で about fetch に回る。
+ *
+ * 載せ漏れは自分の言語のチャンネルを海外扱いで消すので、併用や一部地域だけの表記も含める。
  */
-const SearchFixerHomeScripts = Object.freeze({
-  ja: Object.freeze(["hiragana", "katakana"]),
-  ko: Object.freeze(["hangul"]),
-  th: Object.freeze(["thai"]),
-  ru: Object.freeze(["cyrillic"]),
-  uk: Object.freeze(["cyrillic"]),
-  ar: Object.freeze(["arabic"]),
-  he: Object.freeze(["hebrew"]),
-  hi: Object.freeze(["devanagari"]),
-  el: Object.freeze(["greek"]),
+const SearchFixerHomeScripts = (() => {
+  const languagesByScript = {
+    hiragana: "ja ain ryu",
+    katakana: "ja ain ryu",
+    hangul: "ko",
+    thai: "th nod tts sou",
+    cyrillic: "ru uk be bg sr mk bs cnr sh kk ky tg mn uz az tk tt ba cv ce os ab av kv koi mhr mrj chm " +
+      "myv mdf udm sah tyv alt krc kbd ady lez dar lbe inh bua xal rue cu ug ku",
+    arabic: "ar arz ary apc acm afb aeb arq fa prs ur ps ckb ku ug sd ks pa pnb skr bal brh haz lrc mzn " +
+      "glk azb az uz tg kk ky ms",
+    hebrew: "he iw yi ji lad",
+    devanagari: "hi mr ne sa kok mai bho awa mag hne bgc raj doi brx ks sd new anp sat",
+    greek: "el grc pnt",
+  };
+  const table = {};
+  for (const [script, languages] of Object.entries(languagesByScript)) {
+    for (const language of languages.split(" ")) (table[language] ??= []).push(script);
+  }
+  Object.values(table).forEach(Object.freeze);
+  return Object.freeze(table);
+})();
+
+/**
+ * 地域の主な文字（`Intl.Locale#maximize`）のほかに、その地域で使われる文字。
+ * CLDR の territoryInfo で公用・地域公用か話者がおおむね 5% 以上の言語の文字と、歴史的な併用を載せる。
+ */
+const SearchFixerExtraRegionScripts = (() => {
+  const regionsByScript = {
+    arabic: "IN IL SG MY BN ID CN NG NE TD DJ ER SO MN TH MU TR YT",
+    cyrillic: "IL RS ME BA MD UZ AZ TM KZ KG TJ LV LT EE GE AM XK DE PL SJ",
+    devanagari: "FJ MU BT",
+    hangul: "CN",
+  };
+  const table = {};
+  for (const [script, regions] of Object.entries(regionsByScript)) {
+    for (const region of regions.split(" ")) (table[region] ??= []).push(script);
+  }
+  return Object.freeze(table);
+})();
+
+const SearchFixerScriptsByIsoCode = Object.freeze({
+  Jpan: ["hiragana", "katakana"], Kore: ["hangul"], Cyrl: ["cyrillic"], Arab: ["arabic"],
+  Hebr: ["hebrew"], Thai: ["thai"], Deva: ["devanagari"], Grek: ["greek"],
 });
+
+/** 自国の地域で使う文字の id。地域が不明なら空。 */
+function searchFixerRegionScripts(region) {
+  if (!region) return [];
+  let primary;
+  try { primary = new Intl.Locale(`und-${region}`).maximize().script; } catch {}
+  return [...(SearchFixerScriptsByIsoCode[primary] ?? []), ...(SearchFixerExtraRegionScripts[region] ?? [])];
+}
 
 /** 地域サブタグを持たない言語コードから既定の地域を推定するフォールバック表。 */
 const SearchFixerDefaultRegions = Object.freeze({
@@ -873,7 +927,7 @@ const SearchFixer = Object.freeze({
   // ---------- 海外チャンネル除外 (hideForeignChannels) ----------
 
   /** チャンネル国キャッシュ (sessionStorage) の prefix。判定ロジックを変えたら version を上げる。 */
-  FOREIGN_CACHE_PREFIX: "__cpa_ch_country_v1::",
+  FOREIGN_CACHE_PREFIX: "__cpa_ch_country_v2::",
   /** チャンネル国キャッシュの有効期間。チャンネルの所在国はほぼ変わらないので長め。 */
   FOREIGN_CACHE_TTL_MS: 7 * 24 * 60 * 60 * 1000,
   /** about ページ取得の同時実行数。1 ページ 1〜3 MB あるので絞る。 */
@@ -899,12 +953,17 @@ const SearchFixer = Object.freeze({
    *  一覧キャッシュの鍵に使い、五十音順ではない扱い（配信中の取得を行う）にする。 */
   GUIDE_SORT_UNKNOWN: "GUIDE_SORT_UNKNOWN",
 
+  /** about 取得に失敗したチャンネルを再投入しない時間と、そのページで打ち切る失敗回数。 */
+  FOREIGN_FETCH_RETRY_MS: 60000,
+  FOREIGN_FETCH_FAILURE_MAX: 2,
+
   /**
    * タイトル / チャンネル名の文字種から、そのカードが自国コンテンツか判定する（純粋関数）。
    *
    *   - 自国固有スクリプト（`SearchFixerHomeScripts`、日本語なら仮名）を含む → "home"
-   *   - 自国固有ではない非ラテンスクリプト（ハングル / キリル / アラビア等）を含む → "foreign"
-   *   - どちらでもない（ラテン文字のみ / 漢字のみ / 記号・数字のみ / 空）→ "unknown"
+   *   - 自国の地域で使う文字（en-IN のデーヴァナーガリー等）を含む → "unknown"
+   *   - それ以外の非ラテンスクリプト（ハングル / キリル / アラビア等）の文字が 2 文字以上続く → "foreign"
+   *   - どちらでもない（ラテン文字のみ / 漢字のみ / 記号・数字のみ / 1 文字だけ / 空）→ "unknown"
    *
    * 漢字とラテン文字を決め手にしないのが要点。漢字は日中で共有され、ラテン文字は
    * 「英語タイトルを付けた自国チャンネル」と区別できないため、誤除外を避けて unknown に倒し、
@@ -912,29 +971,31 @@ const SearchFixer = Object.freeze({
    *
    * @param {string|null|undefined} text 判定対象（タイトル + チャンネル名を連結したもの）
    * @param {string|null|undefined} homeLang 自分の言語（"ja" / "ja-JP" どちらでも可）
+   * @param {string|null} [homeRegion] 自国の国コード
    * @returns {"home"|"foreign"|"unknown"}
    */
-  detectTextOrigin(text, homeLang) {
+  detectTextOrigin(text, homeLang, homeRegion) {
     if (typeof text !== "string" || text.trim() === "") return "unknown";
     const lang = typeof homeLang === "string" ? homeLang.toLowerCase().split("-")[0] : "";
     // 自分の言語が不明なら「自国のスクリプト」を定義できないので、全部 unknown に倒す（fail-open）。
     if (lang === "") return "unknown";
     const homeScripts = SearchFixerHomeScripts[lang] ?? [];
-    let sawForeign = false;
-    for (const test of SearchFixerScriptTests) {
-      if (!test.re.test(text)) continue;
-      if (homeScripts.includes(test.id)) return "home";
-      sawForeign = true;
-    }
-    return sawForeign ? "foreign" : "unknown";
+    if (SearchFixerScriptTests.some((test) => homeScripts.includes(test.id) && test.re.test(text))) return "home";
+    const regionScripts = searchFixerRegionScripts(homeRegion);
+    if (SearchFixerScriptTests.some((test) => regionScripts.includes(test.id) && test.re.test(text))) return "unknown";
+    return SearchFixerForeignRunTests.some((test) => !homeScripts.includes(test.id) && test.re.test(text))
+      ? "foreign" : "unknown";
   },
 
   /**
    * ブラウザの言語設定から自分の国コード（ISO 3166-1 alpha-2）を推定する（純粋関数）。
    *
-   *   1. 地域サブタグ付きのタグ（"ja-JP"）があれば、その地域を最優先で採用
-   *   2. 無ければ言語コードから `SearchFixerDefaultRegions` でフォールバック（"ja" → "JP"）
-   *   3. どちらも取れなければ null（呼び出し側は機能を no-op にする）
+   * 先頭の言語だけで、次の手順で決める（UI が日本語なら後ろの "en-US" より日本を採る）。
+   *
+   *   1. 同じ基底言語で地域サブタグ付きのタグ（"ja-JP"）があれば、その地域
+   *   2. 無ければ言語コードから `SearchFixerDefaultRegions` の既定地域（"ja" → "JP"）。
+   *      ただし "es-419" のような数字地域は国を特定できないので null
+   *   3. 既定表にも無ければ、次の言語へは進まず null（呼び出し側は機能を no-op にする）
    *
    * @param {ReadonlyArray<string>|null|undefined} languages `navigator.languages` 相当
    * @returns {string|null} 大文字 2 文字の国コード、または null
@@ -942,15 +1003,25 @@ const SearchFixer = Object.freeze({
   resolveHomeRegion(languages) {
     if (!Array.isArray(languages)) return null;
     const tags = languages.filter((t) => typeof t === "string" && t !== "");
-    for (const tag of tags) {
-      const m = tag.match(/^[a-z]{2,3}-(?:[A-Za-z]{4}-)?([A-Za-z]{2})$/i);
-      if (m) return m[1].toUpperCase();
-    }
-    for (const tag of tags) {
-      const base = tag.toLowerCase().split("-")[0];
-      if (SearchFixerDefaultRegions[base]) return SearchFixerDefaultRegions[base];
-    }
-    return null;
+    if (tags.length === 0) return null;
+    const baseOf = (tag) => tag.toLowerCase().split("-")[0];
+    const base = baseOf(tags[0]);
+    const same = tags.filter((t) => baseOf(t) === base);
+    const parse = (tag) => {
+      try { return [new Intl.Locale(tag)]; } catch { return []; }
+    };
+    // 先頭のタグ自体が国を特定しない指定なら、後ろの同じ言語のタグで補わない。
+    const [first] = parse(tags[0]);
+    if (first && (/^\d{3}$/.test(first.region ?? "") || (base === "zh" && !first.region && first.script === "Hant"))) return null;
+    let locales = same.flatMap(parse);
+    // 簡体字の指定は、繁体字の地域（zh-TW 等）で補わない。
+    if (first && !first.region && first.script === "Hans") locales = locales.filter((locale) => locale.maximize().script === "Hans");
+    const country = locales.find((locale) => /^[A-Z]{2}$/.test(locale.region ?? ""));
+    if (country) return country.region;
+    if (locales.some((locale) => locale.region)) return null;
+    // 繁体字は台湾・香港などで、"zh" の既定地域（CN）にすると自国を海外扱いにする。
+    if (base === "zh" && locales.some((locale) => locale.script === "Hant")) return null;
+    return SearchFixerDefaultRegions[base] ?? null;
   },
 
   /**
@@ -1594,7 +1665,7 @@ const TikTokCleaner = Object.freeze({
  *   - トレンド       … 右ペイン内の `section:has([data-testid="trend"])`
  *   - おすすめユーザー … 右ペイン内の `aside:has([data-testid="UserCell"])`
  *   - プレミアム勧誘  … 右ペイン内の `aside:not(:has([data-testid="UserCell"]))`
- *   - 広告投稿       … `[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"])`
+ *   - 広告投稿       … `[data-testid="placementTracking"]` が投稿（article）の外側にあるセル。投稿内の動画も同じ印を持つ
  *   - ホームのタブ    … `[role="tablist"] [role="tab"]` の index 0 = おすすめ / 1 = フォロー中
  */
 const XCleanerFeatures = Object.freeze([
@@ -1609,6 +1680,7 @@ const XCleanerFeatures = Object.freeze([
   Object.freeze({ key: "hideEngagementCounts", category: "x_noise" }),
   Object.freeze({ key: "hideReplies", category: "x_noise" }),
   Object.freeze({ key: "followingTabDefault", category: "x_timeline" }),
+  Object.freeze({ key: "mediaExpand", category: "x_extra" }),
   Object.freeze({ key: "mediaAspectRatio", category: "x_extra" }),
   Object.freeze({ key: "imageDownload", category: "x_extra" }),
 ]);
@@ -1616,6 +1688,49 @@ const XCleanerFeatures = Object.freeze([
 const XCleanerDefaultFeatures = Object.freeze(
   Object.fromEntries(XCleanerFeatures.map((feature) => [feature.key, false]))
 );
+
+/** 段の幅 room を縦横比に比例して分ける。minOf より狭くなる画像はその幅に固定し、残りをほかの画像で分ける。 */
+function fillMediaWidths(ratios, room, minOf) {
+  let free = ratios;
+  for (;;) {
+    const fixed = ratios.filter((ratio) => !free.includes(ratio)).reduce((sum, ratio) => sum + minOf(ratio), 0);
+    const height = (room - fixed) / free.reduce((sum, ratio) => sum + ratio, 0);
+    const wide = free.filter((ratio) => ratio * height >= minOf(ratio));
+    if (wide.length === free.length || wide.length === 0) {
+      return { height, widths: ratios.map((ratio) => Math.max(minOf(ratio), ratio * height)) };
+    }
+    free = wide;
+  }
+}
+
+/** XCleaner.mediaLayout の 1 段分。段の幅を 1、標準の正方形の 1 辺を unit とする。 */
+function mediaLine(ratios, unit) {
+  // 高さが上限（正方形 2 つ分）でも正方形より細くなる、極端な縦長。切り抜かず、細いまま全体を見せる。
+  const isTall = (ratio) => ratio < 0.5;
+  const natural = fillMediaWidths(ratios, 1, (ratio) => (isTall(ratio) ? 0 : unit)).height;
+  const height = Math.min(2 * unit, Math.max(unit, natural));
+  const others = ratios.filter((ratio) => !isTall(ratio));
+  const room = 1 - ratios.reduce((sum, ratio) => sum + (isTall(ratio) ? ratio * height : 0), 0);
+  if (room < others.length * unit - 1e-9) return { cost: Infinity, cells: [] };
+
+  // 段を埋めると大きく切り抜くことになるなら、右側を空けて縦横比を守る。
+  const filled = natural > height * 1.25
+    ? others.map((ratio) => Math.max(unit, ratio * height))
+    : fillMediaWidths(others, room, () => unit).widths;
+  const shares = ratios.map((ratio) => (isTall(ratio) ? ratio * height : filled.shift()));
+  const rest = Math.max(0, 1 - shares.reduce((sum, share) => sum + share, 0));
+  const cropped = ratios.reduce((sum, ratio, index) => {
+    const shown = shares[index] / height;
+    return sum + 1 - Math.min(ratio, shown) / Math.max(ratio, shown);
+  }, 0);
+  const shrunk = (ratios.length - others.length) * 0.3 * (1 - height / (2 * unit));
+  return {
+    cost: cropped + shrunk + rest + 0.05 + 0.1 * (height / unit - 1),
+    cells: shares.map((share, index) => ({
+      share, gaps: ratios.length - 1, ratio: share / height, rest: index === ratios.length - 1 ? rest : 0,
+    })),
+  };
+}
 
 const XCleaner = Object.freeze({
   FEATURES: XCleanerFeatures,
@@ -1642,6 +1757,7 @@ const XCleaner = Object.freeze({
     hideEngagementCounts: "__cpa-x-counts",
     hideReplies: "__cpa-x-replies",
     mediaAspectRatio: "__cpa-x-media-ratio",
+    mediaExpand: "__cpa-x-media-expand",
     // followingTabDefault は CSS ではなく JS（タブ選択）なので BODY_CLASS を持たない。
   }),
 
@@ -1697,20 +1813,32 @@ const XCleaner = Object.freeze({
   },
 
   /**
-   * プロフィールのメディア欄の 1 行について、各画像の幅の配分（行の幅に対する割合）を決める（純粋関数）。
+   * メディア欄の 1 行分の画像を、どこで段に分け、どの大きさで並べるか決める（純粋関数）。
    *
-   * 幅を縦横比に比例させると、切り抜きなしで行内の高さがそろう。枚数が列数に満たない最後の行は、
-   * 縦長の 1 枚が行の幅いっぱいに広がって巨大にならないよう、右側を空けて高さを抑える。
+   * 画像の幅と高さを X の標準の正方形（行の幅 ÷ 列数）より小さくせず、高さは正方形 2 つ分までにする。
+   * 縦横比が 2.5 を超える横長は切り抜く。0.5 未満の縦長だけは、切り抜かず正方形より細く表示する。
+   * そのうえで、切り抜きと段の数と余白が少ない分け方を選ぶ。
    *
-   * @param {number[]} ratios 各画像の 幅 / 高さ。未読み込みは 0
+   * @param {number[]} ratios 各画像の 幅 / 高さ
    * @param {number} columns 一覧の列数
-   * @returns {number[] | null} 縦横比の分からない画像があれば null（X の表示のままにする）
+   * @returns {{share: number, gaps: number, ratio: number, rest: number}[] | null}
+   *   段の幅に対する割合、その段のすき間の数、表示する枠の縦横比、右側に空ける割合（段の最後の画像だけ）。
+   *   縦横比の分からない画像があれば null
    */
-  mediaRowShares(ratios, columns) {
+  mediaLayout(ratios, columns) {
     if (ratios.length === 0 || !ratios.every((ratio) => ratio > 0)) return null;
-    const sum = ratios.reduce((total, ratio) => total + ratio, 0);
-    const total = ratios.length < columns ? Math.max(sum, 2) : sum;
-    return ratios.map((ratio) => ratio / total);
+    const wanted = ratios.map((ratio) => Math.min(2.5, ratio));
+    // best[i] = 先頭から i 枚を並べた最良の結果
+    const best = [{ cost: 0, cells: [] }];
+    for (let end = 1; end <= wanted.length; end++) {
+      best[end] = { cost: Infinity, cells: [] };
+      for (let start = 0; start < end; start++) {
+        const line = mediaLine(wanted.slice(start, end), 1 / columns);
+        const cost = best[start].cost + line.cost;
+        if (cost < best[end].cost - 1e-9) best[end] = { cost, cells: [...best[start].cells, ...line.cells] };
+      }
+    }
+    return best[wanted.length].cells;
   },
 
   mergeFeatures(stored) {
@@ -1844,6 +1972,18 @@ const ImageDownloader = Object.freeze({
     } catch { return null; }
   },
 
+  /** X の動画 CDN の MP4 だけを、取得に要る tag 以外のクエリを除いた URL にする。 */
+  xVideoUrl(value) {
+    if (typeof value !== "string") return null;
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:" || url.hostname !== "video.twimg.com" || url.port || url.username || url.password) return null;
+      if (!/^\/(?:amplify_video|ext_tw_video)\/\d+\/(?:pu\/)?vid\/(?:[a-z0-9]+\/)?\d+x\d+\/[\w-]+\.mp4$/.test(url.pathname)) return null;
+      const tag = url.searchParams.get("tag");
+      return `https://video.twimg.com${url.pathname}${/^\d+$/.test(tag ?? "") ? `?tag=${tag}` : ""}`;
+    } catch { return null; }
+  },
+
   /**
    * `{host}_{YYYYMMDD_HHMMSS}.{ext}` 形式のファイル名を生成。
    * ext は MIME タイプから抽出（`image/jpeg` → `jpg`、`image/webp` → `webp`、`image/png` → `png`）。
@@ -1875,7 +2015,7 @@ const ImageDownloader = Object.freeze({
   isAllowedFetchUrl(host, url) {
     if (!ImageDownloader._isValidHost(host)) return false;
     if (typeof url !== "string" || !url) return false;
-    if (host === ImageDownloader.HOSTS.X) return ImageDownloader.xOriginalUrl(url) === url;
+    if (host === ImageDownloader.HOSTS.X) return ImageDownloader.xOriginalUrl(url) === url || ImageDownloader.xVideoUrl(url) === url;
     let hostname;
     try {
       const u = new URL(url);
@@ -1905,6 +2045,8 @@ const ImageDownloader = Object.freeze({
     if (m === "image/webp") return "webp";
     if (m === "image/gif") return "gif";
     if (m === "image/heic") return "heic";
+    if (m === "image/avif") return "avif";
+    if (m === "video/mp4") return "mp4";
     return "jpg";
   },
 });
@@ -1937,7 +2079,7 @@ const BroadcastClock = Object.freeze({
 
   /** 配信情報（startMs / endMs / isLiveNow）の sessionStorage cache prefix（videoId 単位）。
    *  HTML fetch を動画ごと 1 回に抑える。負例（通常動画＝配信由来でない）も `{ none: true }` で cache する */
-  CACHE_PREFIX: "__cpa_bc_info_v1::",
+  CACHE_PREFIX: "__cpa_bc_info_v2::",
 
   /** HUD 再描画の最小間隔（時刻表示は秒粒度なので 250ms で十分） */
   RENDER_THROTTLE_MS: 250,
@@ -2073,7 +2215,7 @@ const NotebookLm = Object.freeze({
   /**
    * ログイン中アカウントのメールアドレスが入っている WIZ キー（実機で確認）。
    * `extractToken(html, ACCOUNT_EMAIL_KEY)` で 1 件だけ取れる。取れなくなったら
-   * 「アカウント N」という番号だけの表示にフォールバックする（機能は止めない）。
+   * 「アカウント N」という番号だけの表示にし、確かめられない番号 1 以上への送信は止める（番号 0 は続けられる）。
    */
   ACCOUNT_EMAIL_KEY: "oPEP7c",
   /**
@@ -2176,18 +2318,8 @@ const NotebookLm = Object.freeze({
   },
 
   /**
-   * ノートブック一覧の応答を `{id, name, sources, emoji}` の配列に正規化する（純粋関数）。
+   * 解析済み batchexecute payload をノートブック一覧に正規化する（純粋関数）。
    * 6 番目の要素が `[3, ...]` のエントリは自分のノートブックではない（共有・お手本）ので除外する。
-   *
-   * @param {string|null|undefined} text 応答ボディ
-   * @returns {Array<{id: string, name: string, sources: number, emoji: string}>}
-   */
-  parseNotebookList(text) {
-    return NotebookLm.normalizeNotebookList(NotebookLm.parseBatchPayload(text));
-  },
-
-  /**
-   * 解析済み batchexecute payload をノートブック一覧に正規化する。
    * @param {unknown[]|null} payload
    * @returns {Array<{id: string, name: string, sources: number, emoji: string}>}
    */

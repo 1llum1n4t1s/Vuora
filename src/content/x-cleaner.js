@@ -6,13 +6,14 @@
  * 設定は `chrome.storage.local` の `xCleanerEnabled` (master) と `xCleanerFeatures`
  * (オブジェクト) の 2 キーで管理する。TikTok クリーナーと同じ body クラス駆動 CSS が基本で、
  * `followingTabDefault`（タブのクリック）・`hideReplies`（返信セルの印付け）・
- * `mediaAspectRatio`（画像の縦横比の読み取り）だけ JS の処理が要る。
+ * `mediaAspectRatio`（画像の縦横比の読み取り）・`mediaExpand`（画像の追加）だけ JS の処理が要る。
  *
  * 役割:
  *   - master + features に応じて `<html>` にクラスを付け外しし、CSS 側の表示制御を駆動
  *   - followingTabDefault ON のとき、ホームで「おすすめ」が選ばれていたら「フォロー中」へ切り替える
  *   - hideReplies ON のとき、投稿ページと画像の拡大表示で、返信と投稿者本人の連投を見分けて印を付ける
  *   - mediaAspectRatio ON のとき、プロフィールのメディア欄の各画像に縦横比と幅の配分を渡す
+ *   - mediaExpand ON のとき、複数枚の投稿の 2 枚目以降をメディア欄へ足す（一覧は x-media-grid-main.js から受け取る）
  *
  * 設計方針:
  *   - セレクタは `data-testid` + `:has()` の**構造マッチのみ**。X の `aria-label` は UI 言語で
@@ -356,21 +357,41 @@
     if (list.style.getPropertyValue(REPLY_HEIGHT_VAR) !== value) list.style.setProperty(REPLY_HEIGHT_VAR, value);
   }
 
-  // ---------- mediaAspectRatio（メディア欄を元の縦横比で表示） ----------
+  // ---------- mediaAspectRatio / mediaExpand（プロフィールのメディア欄） ----------
 
   /** プロフィールのメディア欄の 1 枚。拡大表示中は URL が変わるので、パスではなく id で見分ける */
   const MEDIA_ITEM_SELECTOR = 'li[id^="verticalGridItem-"][id*="-profile-"]';
   const MEDIA_ATTR = "data-cpa-x-media";
+  const MEDIA_ROW_ATTR = "data-cpa-x-media-row";
+  const MEDIA_EXPANDED_ATTR = "data-cpa-x-media-expanded";
+  /** 足した 2 枚目以降。値は「投稿 ID/番号」 */
+  const MEDIA_EXTRA_ATTR = "data-cpa-x-media-extra";
   const MEDIA_RATIO_VAR = "--cpa-x-media-ratio";
   const MEDIA_SHARE_VAR = "--cpa-x-media-share";
+  const MEDIA_GAPS_VAR = "--cpa-x-media-gaps";
+  const MEDIA_REST_VAR = "--cpa-x-media-rest";
+  const MEDIA_CHANNEL = "__cpa_x_media_grid_v1";
+  /** 一覧のリンク先。動画から始まる投稿は /video/1 になる */
+  const MEDIA_LINK_PATH = /^(\/\w+\/status\/(\d+))\/(?:photo|video)\/(\d+)$/;
+  const MEDIA_URL = /^https:\/\/pbs\.twimg\.com\/media\/([\w-]+)\.(jpg|png|webp)$/;
+  /** 投稿データが見つからないときに問い合わせ直す上限 */
+  const MEDIA_REQUEST_LIMIT = 3;
 
   /** @type {MutationObserver | null} */
   let mediaObserver = null;
   /** @type {Map<string, number>} 画像の URL（サイズ指定を除く）→ 縦横比。描き直された行を最初から正しい高さにする */
   const mediaRatios = new Map();
+  /** @type {Map<string, {n: number, total: number, src: string, ratio: number, alt: string}[]>} 投稿 ID → 写真。描き直された行をすぐ展開する */
+  const mediaPhotos = new Map();
+  /** @type {Map<string, number>} 投稿 ID → 問い合わせた回数 */
+  const mediaRequests = new Map();
+  /** 返事待ちの問い合わせ。返事が来るまで次を送らない */
+  let mediaRequestId = "";
+
+  const mediaGridOn = () => f("mediaAspectRatio") || f("mediaExpand");
 
   function syncMediaWatcher() {
-    if (!f("mediaAspectRatio") || !chrome.runtime?.id) {
+    if (!mediaGridOn() || !chrome.runtime?.id) {
       detachMediaWatcher();
       return;
     }
@@ -381,6 +402,7 @@
       // load / error は伝播しないので capture で受ける。
       document.addEventListener("load", onMediaImageSettled, true);
       document.addEventListener("error", onMediaImageSettled, true);
+      window.addEventListener("message", onMediaMessage);
     }
     scanMediaGrid();
   }
@@ -389,9 +411,12 @@
     if (!mediaObserver) return;
     mediaObserver.disconnect();
     mediaObserver = null;
+    mediaRequestId = "";
+    mediaRequests.clear();
     document.removeEventListener("load", onMediaImageSettled, true);
     document.removeEventListener("error", onMediaImageSettled, true);
-    for (const item of document.querySelectorAll(`[${MEDIA_ATTR}]`)) clearMediaItem(item);
+    window.removeEventListener("message", onMediaMessage);
+    for (const row of document.querySelectorAll(`[${MEDIA_ROW_ATTR}]`)) collapseMediaRow(row);
   }
 
   function onMediaImageSettled(event) {
@@ -402,6 +427,8 @@
     item.removeAttribute(MEDIA_ATTR);
     item.style.removeProperty(MEDIA_RATIO_VAR);
     item.style.removeProperty(MEDIA_SHARE_VAR);
+    item.style.removeProperty(MEDIA_GAPS_VAR);
+    item.style.removeProperty(MEDIA_REST_VAR);
   }
 
   /** @returns {number} 幅 / 高さ。まだ分からなければ 0 */
@@ -427,7 +454,7 @@
       onSettingsChanged();
       return;
     }
-    if (!f("mediaAspectRatio")) return;
+    if (!mediaGridOn()) return;
 
     const rows = new Map();
     for (const item of document.querySelectorAll(MEDIA_ITEM_SELECTOR)) {
@@ -435,26 +462,163 @@
       if (items) items.push(item);
       else rows.set(item.parentElement, [item]);
     }
-    for (const items of rows.values()) {
-      const ratios = items.map(readMediaRatio);
-      // X は列数を `width: calc(33.3333% - …)` の割合で表す。
-      const percent = Number(/([\d.]+)%/.exec(items[0].style.width)?.[1] ?? 100);
-      const shares = XCleaner.mediaRowShares(ratios, Math.round(100 / percent));
-      items.forEach((item, index) => {
-        if (!shares) {
-          if (item.hasAttribute(MEDIA_ATTR)) clearMediaItem(item);
-          return;
-        }
-        setMediaVar(item, MEDIA_RATIO_VAR, ratios[index]);
-        setMediaVar(item, MEDIA_SHARE_VAR, shares[index]);
-        if (!item.hasAttribute(MEDIA_ATTR)) item.setAttribute(MEDIA_ATTR, "");
-      });
+    const unknown = new Set();
+    for (const [row, items] of rows) scanMediaRow(row, items, unknown);
+    requestMediaPhotos(unknown);
+  }
+
+  function scanMediaRow(row, items, unknown) {
+    // X は列数を `width: calc(33.3333% - …)` の割合で表す。
+    const percent = Number(/([\d.]+)%/.exec(items[0].style.width)?.[1] ?? 100);
+    const columns = Math.round(100 / percent);
+    const keepRatio = f("mediaAspectRatio");
+    const ratios = items.map(keepRatio ? readMediaRatio : () => 1);
+    const extras = items.map((item) => (f("mediaExpand") ? extraPhotos(item, unknown) : []));
+
+    const all = items.flatMap((item, index) =>
+      [ratios[index], ...extras[index].map((photo) => (keepRatio ? photo.ratio : 1))]);
+    const cells = keepRatio || all.length > items.length ? XCleaner.mediaLayout(all, columns) : null;
+    if (!cells) {
+      if (row.hasAttribute(MEDIA_ROW_ATTR)) collapseMediaRow(row);
+      return;
     }
+    expandMediaRow(row, items, extras).forEach((cell, index) => placeMediaCell(cell, cells[index]));
+  }
+
+  function placeMediaCell(cell, { ratio, share, gaps, rest }) {
+    setMediaVar(cell, MEDIA_RATIO_VAR, ratio);
+    setMediaVar(cell, MEDIA_SHARE_VAR, share);
+    setMediaVar(cell, MEDIA_GAPS_VAR, gaps);
+    setMediaVar(cell, MEDIA_REST_VAR, rest);
+    if (!cell.hasAttribute(MEDIA_ATTR)) cell.setAttribute(MEDIA_ATTR, "");
   }
 
   function setMediaVar(item, name, number) {
     const value = number.toFixed(5);
     if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
+  }
+
+  // ---------- mediaExpand（複数枚の投稿を全部並べる） ----------
+
+  /** 1 枚目に続けて並べる写真。データがまだ無い投稿は unknown へ入れ、X の表示のままにする。 */
+  function extraPhotos(item, unknown) {
+    const link = item.querySelector("a");
+    const [, post, id, shown] = MEDIA_LINK_PATH.exec(link?.getAttribute("href") ?? "") ?? [];
+    if (!id) return [];
+    const photos = mediaPhotos.get(id);
+    if (!photos) {
+      unknown.add(id);
+      return [];
+    }
+    const rest = photos.filter((photo) => photo.n !== Number(shown));
+    if (rest.length === 0 || isMediaCovered(item)) return [];
+    return rest.map((photo) => ({ ...photo, id, href: `${post}/photo/${photo.n}` }));
+  }
+
+  /**
+   * X が閲覧注意などで 1 枚目を隠しているか。隠れている投稿の残りを見せてしまわないよう、展開しない。
+   * X は警告付きの画像を、上の枠に filter: blur(30px) を当てるか、img を描かずに隠す。
+   */
+  function isMediaCovered(item) {
+    const img = item.querySelector("a img");
+    if (!img) return true;
+    for (let node = img; node && node !== item; node = node.parentElement) {
+      if (getComputedStyle(node).filter.includes("blur")) return true;
+    }
+    return false;
+  }
+
+  /** 足りない写真を差し込み、行の全部の枠を並び順で返す。並びが同じなら DOM に触らない。 */
+  function expandMediaRow(row, items, extras) {
+    const current = [...row.querySelectorAll(`[${MEDIA_EXTRA_ATTR}]`)];
+    const keyOf = (photo) => `${photo.id}/${photo.n}`;
+    const wanted = extras.flat().map(keyOf);
+    const children = [...row.children];
+    const inPlace = current.length === wanted.length
+      && current.every((cell, index) => cell.getAttribute(MEDIA_EXTRA_ATTR) === wanted[index])
+      && items.every((item, index) => extras[index].every((photo, offset) =>
+        children[children.indexOf(item) + offset + 1]?.getAttribute(MEDIA_EXTRA_ATTR) === keyOf(photo)));
+    if (!inPlace) {
+      for (const cell of current) cell.remove();
+      items.forEach((item, index) => item.after(...extras[index].map((photo) => buildMediaExtra(photo, keyOf(photo)))));
+    }
+    // 動画が混ざった投稿は全部は並ばないので、複数枚の印を残す。
+    items.forEach((item, index) => item.toggleAttribute(MEDIA_EXPANDED_ATTR, extras[index].length > 0 && extras[index].length + 1 === extras[index][0].total));
+    if (!row.hasAttribute(MEDIA_ROW_ATTR)) row.setAttribute(MEDIA_ROW_ATTR, "");
+    return [...row.children].filter((cell) => items.includes(cell) || cell.hasAttribute(MEDIA_EXTRA_ATTR));
+  }
+
+  function collapseMediaRow(row) {
+    row.removeAttribute(MEDIA_ROW_ATTR);
+    for (const cell of row.querySelectorAll(`[${MEDIA_EXTRA_ATTR}]`)) cell.remove();
+    for (const item of row.querySelectorAll(`[${MEDIA_EXPANDED_ATTR}]`)) item.removeAttribute(MEDIA_EXPANDED_ATTR);
+    for (const item of row.querySelectorAll(`[${MEDIA_ATTR}]`)) clearMediaItem(item);
+  }
+
+  function buildMediaExtra(photo, key) {
+    const cell = document.createElement("li");
+    cell.setAttribute(MEDIA_EXTRA_ATTR, key);
+    const link = document.createElement("a");
+    link.href = photo.href;
+    const img = document.createElement("img");
+    img.alt = photo.alt || `${photo.n}/${photo.total}`;
+    // 画像の取得では Cookie とリファラを送らない（docs/privacy-policy.md の例外 1）。src より先に設定する。
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.src = photo.src;
+    link.append(img);
+    link.addEventListener("click", openMediaExtra);
+    cell.append(link);
+    return cell;
+  }
+
+  /** ふつうのクリックは X の拡大表示で開く。新しいタブで開く操作などはブラウザに任せる。 */
+  function openMediaExtra(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !chrome.runtime?.id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    postMediaMessage({ type: "open", path: event.currentTarget.getAttribute("href") });
+  }
+
+  function postMediaMessage(message) {
+    window.postMessage(JSON.stringify({ channel: MEDIA_CHANNEL, ...message }), location.origin);
+  }
+
+  /** 写真の一覧は X が取得済みの投稿データにだけあるので、ページ側の x-media-grid-main.js へ問い合わせる。 */
+  function requestMediaPhotos(unknown) {
+    if (mediaRequestId) return;
+    const ids = [...unknown].filter((id) => (mediaRequests.get(id) ?? 0) < MEDIA_REQUEST_LIMIT).slice(0, 200);
+    if (ids.length === 0) return;
+    for (const id of ids) mediaRequests.set(id, (mediaRequests.get(id) ?? 0) + 1);
+    mediaRequestId = crypto.randomUUID();
+    postMediaMessage({ type: "request", id: mediaRequestId, ids });
+  }
+
+  function onMediaMessage(event) {
+    if (!mediaRequestId || event.source !== window || event.origin !== location.origin || typeof event.data !== "string") return;
+    if (!event.data.includes(MEDIA_CHANNEL)) return;
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    if (data?.channel !== MEDIA_CHANNEL || data.type !== "media" || data.id !== mediaRequestId) return;
+    mediaRequestId = "";
+    for (const [id, photos] of Object.entries(data.media ?? {})) {
+      if (mediaRequests.has(id) && Array.isArray(photos)) mediaPhotos.set(id, photos.flatMap(readMediaPhoto));
+    }
+    scanMediaGrid();
+  }
+
+  /** ページから届いた値なので、X の画像の配信元だけを受け付けて URL を組み直す。 */
+  function readMediaPhoto(photo) {
+    const match = MEDIA_URL.exec(photo?.url);
+    if (!match || !Number.isInteger(photo.n) || photo.n < 1) return [];
+    const ratio = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 1;
+    return [{
+      n: photo.n,
+      total: Number(photo.total) || 0,
+      src: `https://pbs.twimg.com/media/${match[1]}?format=${match[2]}&name=small`,
+      ratio,
+      alt: typeof photo.alt === "string" ? photo.alt : "",
+    }];
   }
 
   // SPA 遷移（pushState / popstate）でも走査する。X は history API で画面遷移するため、
