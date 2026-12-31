@@ -11,12 +11,14 @@
     K.VOLUME_BOOSTER_NIGHT_MODE_ENABLED, K.VOLUME_BOOSTER_BASS_CUT_ENABLED,
     K.VOLUME_BOOSTER_MUTED_ENABLED, K.VOLUME_BOOSTER_EQ_ENABLED);
   for (const key of booleanKeys) add(key, false, (v) => typeof v === "boolean");
+  // 廃止済みの SearchFixer 機能キー。旧バックアップ・旧保存値は受け付け、正規化時にその項目だけ落とす。
+  const retiredSearchFixerKeys = new Set(["connectionMonitor", "removeShorts", "centerTitle",
+    "fullWidthDesc", "removeTopicsSection", "removeBreakingNewsSection"]);
   for (const [key, spec] of [[K.SEARCH_FIXER_FEATURES, SearchFixer],
     [K.INSTAGRAM_CLEANER_FEATURES, InstagramCleaner], [K.TIKTOK_CLEANER_FEATURES, TikTokCleaner],
     [K.X_CLEANER_FEATURES, XCleaner], [K.WIKIPEDIA_FEATURES, WikipediaReader]]) {
     add(key, spec.DEFAULT_FEATURES, (v) => object(v) && Object.entries(v).every(([k, x]) =>
-      // 廃止済みの接続モニターを含む旧バックアップも読み込み、正規化時にその項目だけ落とす。
-      (Object.hasOwn(spec.DEFAULT_FEATURES, k) || (key === K.SEARCH_FIXER_FEATURES && k === "connectionMonitor")) &&
+      (Object.hasOwn(spec.DEFAULT_FEATURES, k) || (key === K.SEARCH_FIXER_FEATURES && retiredSearchFixerKeys.has(k))) &&
       typeof x === "boolean"), (v) => spec.mergeFeatures(v));
   }
   add(K.WIKIPEDIA_APPEARANCE, WikipediaReader.DEFAULT_APPEARANCE,
@@ -121,7 +123,11 @@
   function stringify(stored, extensionVersion) {
     const settings = {};
     for (const [key, rule] of rules) {
-      const value = Object.hasOwn(stored, key) ? stored[key] : rule.fallback;
+      let value = Object.hasOwn(stored, key) ? stored[key] : rule.fallback;
+      // 旧上限 600 の時代に保存された音量だけ現上限へ丸める（parse の検証は緩めない）。
+      if (key === K.VOLUME_BOOSTER_LAST_GAIN && Number.isFinite(value) && value > VolumeBooster.MAX && value <= 600) {
+        value = VolumeBooster.clampValue(value);
+      }
       if (!rule.validate(value)) return fail();
       settings[key] = rule.normalize(value);
     }

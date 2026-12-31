@@ -10,6 +10,7 @@ const G = require("./_load-actions");
 const { loadBackground } = require("./_background-harness");
 const K = G.StorageKeys;
 const PREFIX = "vuora.settings.v2.";
+const JOIN_COUNT_BASE = 8640000000000000;
 // 毎テストの再コンパイルを避けるため、ファイル単位でコンパイル済みの Script を使い回す（評価は新しい context で行う）。
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/background/settings-sync.js"), "utf8"));
 const copy = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -21,6 +22,7 @@ const host = (local = {}, remote = {}, options = {}) => {
   const timers = new Map();
   const delays = [];
   const warnings = [];
+  const removed = [];
   let id = 0;
   let uuid = 0;
   let now = options.now || 1000;
@@ -67,6 +69,7 @@ const host = (local = {}, remote = {}, options = {}) => {
       set(name, data);
     },
     async remove(keys) {
+      if (name === "local") removed.push(...(Array.isArray(keys) ? keys : [keys]));
       const changes = {};
       for (const key of Array.isArray(keys) ? keys : [keys]) {
         if (!(key in state[name])) continue;
@@ -94,7 +97,7 @@ const host = (local = {}, remote = {}, options = {}) => {
     const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach((fn) => fn());
     await settle();
   };
-  return { state, storage, tick, delays, warnings, reads: () => reads, writes: () => writes,
+  return { state, storage, tick, delays, warnings, removed, reads: () => reads, writes: () => writes,
     enqueueWrite: (operation) => sandbox.enqueueSettingsWrite(operation), pendingTimers: () => timers.size,
     now: (value) => { now = value; }, receive: async (values) => { set("sync", values); await settle(); },
     edit: async (values) => { await storage.local.set(values); await settle(); },
@@ -222,6 +225,21 @@ describe("SettingsSync", () => {
       assert.ok((bucket + JSON.stringify(a.state.sync[bucket])).length <= 8192);
       assert.ok(Object.keys(a.state.sync[bucket].items).some((id) => id.includes("/later")));
     });
+
+    it("measure the quota in bytes after a non-ASCII value was copied", async () => {
+      const many = Object.fromEntries(Array.from({ length: 32 }, (_, i) =>
+        [`${K.X_CLEANER_FEATURES}/later${String(i).padStart(59, "0")}`, { value: true, stamp: [3000, 0, "N"] }]));
+      const a = await withUnknown({ [knownId]: { value: "長".repeat(1900), stamp: [3000, 0, "N"] } });
+      Object.assign(a.state.sync[bucket].items, many);
+      const other = Object.keys(G.XCleaner.DEFAULT_FEATURES)[1];
+      a.now(5000);
+      await a.edit({ loupeSize: 480, [K.X_CLEANER_FEATURES]: { ...a.state.local[K.X_CLEANER_FEATURES], [other]: !a.state.local[K.X_CLEANER_FEATURES][other] } });
+      await a.tick();
+
+      assert.equal(a.state.local[K.SETTINGS_SYNC_STATUS], "ready");
+      assert.equal(a.state.sync[PREFIX + "loupeSize"].items.loupeSize.value, 480);
+      assert.ok(Buffer.byteLength(bucket + JSON.stringify(a.state.sync[bucket])) <= 8192);
+    });
   });
 
   describe("NG words", () => {
@@ -317,6 +335,315 @@ describe("SettingsSync", () => {
 
       assert.equal(h.state.local.loupeSize, undefined);
     });
+  });
+
+  describe("joining with a device that never set a value", () => {
+    const channel = { key: "@kept", name: "Kept" };
+    const values = { loupeSize: 450, [K.SEARCH_FIXER_NG_WORDS]: ["apex"], searchFixerBlockedChannels: [channel] };
+    const assertKept = (hs) => {
+      for (const h of hs) {
+        assert.equal(h.state.local.loupeSize, 450);
+        assert.deepEqual(h.state.local[K.SEARCH_FIXER_NG_WORDS], ["apex"]);
+        assert.deepEqual(h.state.local.searchFixerBlockedChannels, [channel]);
+      }
+    };
+    const assertSettled = async (a, b) => {
+      const writes = [a.writes(), b.writes()];
+      await exchange(a, b); await exchange(a, b);
+      assert.deepEqual([a.writes(), b.writes()], writes);
+    };
+    const phantom = (id, device) => entryIn(id, id, { deleted: true, stamp: [0, 0, device] });
+    const joinedAt = (now, device = "A-1") => [0, JOIN_COUNT_BASE - now, device];
+
+    it("values of a device that joins second are kept and reach the first device", async () => {
+      const a = host({ settingsSyncEnabled: true }, {}, { device: "A" }); await a.tick();
+      const b = host({ settingsSyncEnabled: true, ...values }, a.state.sync, { device: "B" }); await b.tick();
+
+      await exchange(a, b);
+
+      assertKept([a, b]);
+      await assertSettled(a, b);
+    });
+
+    for (const [unset, filled] of [["A", "B"], ["B", "A"]]) {
+      it(`simultaneous joins keep the values (unset ${unset}, filled ${filled})`, async () => {
+        const a = host({ settingsSyncEnabled: true }, {}, { device: unset });
+        const b = host({ settingsSyncEnabled: true, ...values }, {}, { device: filled });
+        await a.tick(); await b.tick();
+
+        await exchange(a, b);
+
+        assertKept([a, b]);
+        await assertSettled(a, b);
+      });
+    }
+
+    it("a removal made after joining still reaches the other device", async () => {
+      const a = host({ settingsSyncEnabled: true }, {}, { device: "A" }); await a.tick();
+      const b = host({ settingsSyncEnabled: true, ...values }, a.state.sync, { device: "B" }); await b.tick();
+      await exchange(a, b);
+
+      a.now(5000); await a.storage.local.remove("loupeSize"); await a.edit({ searchFixerBlockedChannels: [] }); await a.tick();
+      await exchange(a, b);
+
+      for (const h of [a, b]) {
+        assert.equal(h.state.local.loupeSize, undefined);
+        assert.deepEqual(h.state.local.searchFixerBlockedChannels, []);
+      }
+      await assertSettled(a, b);
+    });
+
+    it("a time-zero deletion already in the cloud does not remove the joining device's value", async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 450 }, phantom("loupeSize", "Z"));
+      await h.tick();
+
+      assert.equal(h.state.local.loupeSize, 450);
+      assert.deepEqual(h.state.sync[PREFIX + "loupeSize"].items.loupeSize, { value: 450, stamp: joinedAt(1000) });
+    });
+
+    it("a time-zero deletion received after joining is answered once with a newer value", async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 450 }); await h.tick();
+
+      await h.receive(phantom("loupeSize", "Z")); await h.tick();
+
+      assert.equal(h.state.local.loupeSize, 450);
+      assert.deepEqual(h.state.sync[PREFIX + "loupeSize"].items.loupeSize, { value: 450, stamp: joinedAt(1000) });
+      const writes = h.writes();
+      await h.receive(h.state.sync); await h.tick();
+      assert.equal(h.writes(), writes);
+    });
+
+    it("a time-zero value wins over a time-zero deletion this device already holds", async () => {
+      const h = host({ settingsSyncEnabled: true }, phantom("loupeSize", "Z")); await h.tick();
+
+      await h.receive(entry("loupeSize", 450, [0, 0, "0"])); await h.tick();
+
+      assert.equal(h.state.local.loupeSize, 450);
+      assert.deepEqual(h.state.sync[PREFIX + "loupeSize"].items.loupeSize, { value: 450, stamp: joinedAt(0, "0") });
+    });
+
+    it("an edit after answering a time-zero deletion is stamped with the current time", async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 450 }, phantom("loupeSize", "Z")); await h.tick();
+
+      h.now(2000); await h.edit({ loupeSize: 500 });
+
+      assert.deepEqual(records(h).loupeSize.stamp, [2000, 0, "A-1"]);
+    });
+
+    describe("YouTube player groups", () => {
+      const KEY = K.YOUTUBE_PLAYER_SETTINGS;
+      const defaults = G.SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS;
+      const custom = copy(defaults);
+      custom.latency.playbackRate = 1.25;
+      custom.quality.enabled[1] = true;
+      custom.rate.enabled[0] = true;
+      custom.volume.enabled[0] = true;
+      // 旧版が未設定の端末から送る、時刻0の既定値。
+      const oldDefaults = (device) => Object.assign({}, ...Object.keys(defaults).map((group) =>
+        entry(`${KEY}/${group}`, copy(defaults[group]), [0, 0, device])));
+      const assertCustom = async (a, b) => {
+        await exchange(a, b);
+        for (const h of [a, b]) assert.deepEqual(h.state.local[KEY], custom);
+        await assertSettled(a, b);
+      };
+
+      for (const [unset, filled] of [["A", "B"], ["B", "A"]]) {
+        for (const order of ["unset first", "filled first", "together"]) {
+          it(`user values survive (${order}, unset ${unset}, filled ${filled})`, async () => {
+            const join = async (device, values, from) => {
+              const h = host({ settingsSyncEnabled: true, ...values }, from?.state.sync, { device });
+              if (order !== "together") await h.tick();
+              return h;
+            };
+            let a, b;
+            if (order === "filled first") {
+              b = await join(filled, { [KEY]: custom }); a = await join(unset, {}, b);
+            } else {
+              a = await join(unset, {}); b = await join(filled, { [KEY]: custom }, order === "together" ? undefined : a);
+            }
+            if (order === "together") { await a.tick(); await b.tick(); }
+
+            await assertCustom(a, b);
+          });
+        }
+      }
+
+      for (const device of ["0", "z"]) {
+        it(`time-zero defaults from an older version (${device}) lose to user values on join`, async () => {
+          const h = host({ settingsSyncEnabled: true, [KEY]: custom }, oldDefaults(device)); await h.tick();
+
+          assert.deepEqual(h.state.local[KEY], custom);
+          for (const group of Object.keys(defaults)) {
+            assert.deepEqual(h.state.sync[`${PREFIX}${KEY}/${group}`].items[`${KEY}/${group}`].value, custom[group]);
+          }
+          const writes = h.writes();
+          await h.receive(oldDefaults(device)); await h.tick();
+          await h.receive(h.state.sync); await h.tick();
+          assert.deepEqual(h.state.local[KEY], custom);
+          assert.equal(h.writes(), writes + 1);
+        });
+      }
+
+      it("two devices with only defaults do not keep writing", async () => {
+        const [a, b] = await peers({ [KEY]: defaults });
+        const c = host({ settingsSyncEnabled: true }, oldDefaults("z"), { device: "C" }); await c.tick();
+
+        // 偽の端末ごとのクラウドを、3台の内容がそろうまで行き来させる。
+        await exchange(a, b); await exchange(b, c); await exchange(a, b);
+
+        await assertSettled(a, b);
+        await assertSettled(b, c);
+      });
+    });
+  });
+
+  describe("joining while the cloud holds a time-zero record that this version cannot read", () => {
+    const defaults = G.SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS;
+    const feature = Object.keys(G.XCleaner.DEFAULT_FEATURES)[0];
+    const latency = { ...copy(defaults.latency), playbackRate: 1.25 };
+    const channel = { key: "@kept", name: "Kept" };
+    const channelRecordId = `${K.SEARCH_FIXER_BLOCKED_CHANNELS}/${encodeURIComponent(channel.key)}`;
+    // 固定32分割の保存先は、一度同期した内容から調べる。
+    const channelBucket = async () => {
+      const h = host({ settingsSyncEnabled: true, [K.SEARCH_FIXER_BLOCKED_CHANNELS]: [channel] }); await h.tick();
+      return Object.keys(h.state.sync).find((key) => key.startsWith(`${PREFIX}channels.`)).slice(PREFIX.length);
+    };
+    const cases = [
+      ["a scalar", "loupeSize", "loupeSize", 5000, { loupeSize: 450 }, { loupeSize: 500 },
+        (l) => l.loupeSize],
+      ["a sub-feature", K.X_CLEANER_FEATURES, `${K.X_CLEANER_FEATURES}/${feature}`, "mode",
+        { [K.X_CLEANER_FEATURES]: { [feature]: true } }, { [K.X_CLEANER_FEATURES]: { [feature]: false } },
+        (l) => l[K.X_CLEANER_FEATURES][feature]],
+      ["the equalizer", "equalizer", "equalizer", { newer: 1 },
+        { [K.VOLUME_BOOSTER_EQ_ENABLED]: true }, { [K.VOLUME_BOOSTER_EQ_ENABLED]: false },
+        (l) => l[K.VOLUME_BOOSTER_EQ_ENABLED]],
+      ["a player group", `${K.YOUTUBE_PLAYER_SETTINGS}/latency`, `${K.YOUTUBE_PLAYER_SETTINGS}/latency`, { newer: 1 },
+        { [K.YOUTUBE_PLAYER_SETTINGS]: { ...defaults, latency } },
+        { [K.YOUTUBE_PLAYER_SETTINGS]: { ...defaults, latency: { ...latency, playbackRate: 1.5 } } },
+        (l) => l[K.YOUTUBE_PLAYER_SETTINGS].latency],
+      ["an excluded channel", null, channelRecordId, { ...channel, newer: 1 },
+        { [K.SEARCH_FIXER_BLOCKED_CHANNELS]: [channel] },
+        { [K.SEARCH_FIXER_BLOCKED_CHANNELS]: [{ ...channel, name: "Renamed" }] },
+        (l) => l[K.SEARCH_FIXER_BLOCKED_CHANNELS]],
+    ];
+    for (const [name, fixedBucket, id, value, local, edit, read] of cases) {
+      for (const device of ["0", "z"]) {
+        const record = { value, stamp: [0, 0, device] };
+        const assertProtected = async (h, bucket) => {
+          assert.deepEqual(read(h.state.local), read(local));
+          assert.deepEqual(h.state.sync[PREFIX + bucket].items[id], record);
+          const writes = h.writes();
+          await h.receive(h.state.sync); await h.tick();
+          assert.equal(h.writes(), writes);
+        };
+
+        it(`${name} from device ${device} stays until this device edits it`, async () => {
+          const bucket = fixedBucket || await channelBucket();
+          const h = host({ settingsSyncEnabled: true, ...local }, entryIn(bucket, id, record)); await h.tick();
+
+          await assertProtected(h, bucket);
+          h.now(2000); await h.edit(edit); await h.tick();
+
+          assert.equal(h.state.sync[PREFIX + bucket].items[id].stamp[0], 2000);
+          assert.deepEqual(read(h.state.local), read(edit));
+        });
+
+        it(`${name} from device ${device} is kept on both sides when joining again`, async () => {
+          const bucket = fixedBucket || await channelBucket();
+          const h = host({ settingsSyncEnabled: true, ...local }); await h.tick();
+          await h.edit({ settingsSyncEnabled: false }); await h.tick();
+          await h.receive(entryIn(bucket, id, record));
+
+          await h.edit({ settingsSyncEnabled: true }); await h.tick();
+
+          await assertProtected(h, bucket);
+        });
+
+        it(`a time-zero deletion after ${name} from device ${device} does not remove the value`, async () => {
+          const bucket = fixedBucket || await channelBucket();
+          const h = host({ settingsSyncEnabled: true, ...local }, entryIn(bucket, id, record)); await h.tick();
+
+          await h.receive(entryIn(bucket, id, { deleted: true, stamp: [0, 0, device] })); await h.tick();
+
+          assert.deepEqual(read(h.state.local), read(local));
+          assert.equal("value" in h.state.sync[PREFIX + bucket].items[id], true);
+          h.now(2000); await h.edit(edit); await h.tick();
+          assert.equal(h.state.sync[PREFIX + bucket].items[id].stamp[0], 2000);
+          assert.deepEqual(read(h.state.local), read(edit));
+        });
+      }
+    }
+  });
+
+  describe("values from a newer version that this version cannot read", () => {
+    const newer = { value: 5000, stamp: [3000, 0, "N"] };
+    const receiveNewer = async () => {
+      const h = host({ settingsSyncEnabled: true, loupeSize: 220 }); await h.tick();
+      await h.receive(entryIn("loupeSize", "loupeSize", newer)); await h.tick();
+      return h;
+    };
+
+    it("are left in the cloud without repeated writes or a local change", async () => {
+      const h = await receiveNewer();
+      const writes = h.writes();
+
+      for (let i = 0; i < 3; i++) { await h.receive(h.state.sync); await h.tick(); }
+
+      assert.deepEqual(h.state.sync[PREFIX + "loupeSize"].items.loupeSize, newer);
+      assert.equal(h.state.local.loupeSize, 220);
+      assert.equal(h.writes(), writes);
+    });
+
+    it("lose to a later edit on this device even when its wall clock is behind", async () => {
+      const h = await receiveNewer();
+
+      h.now(2000); await h.edit({ loupeSize: 400 }); await h.tick();
+
+      assert.deepEqual(h.state.sync[PREFIX + "loupeSize"].items.loupeSize, { value: 400, stamp: [3000, 1, "A-1"] });
+    });
+
+    it("survive an edit to another record in the same bucket", async () => {
+      const [one, two] = Object.keys(G.XCleaner.DEFAULT_FEATURES);
+      const bucket = K.X_CLEANER_FEATURES;
+      const record = { value: "mode", stamp: [3000, 0, "N"] };
+      const h = host({ settingsSyncEnabled: true }); await h.tick();
+      const remote = copy(h.state.sync);
+      remote[PREFIX + bucket].items[`${bucket}/${one}`] = record;
+      await h.receive(remote); await h.tick();
+
+      h.now(5000); await h.edit({ [bucket]: { ...h.state.local[bucket], [two]: !h.state.local[bucket][two] } }); await h.tick();
+
+      assert.deepEqual(h.state.sync[PREFIX + bucket].items[`${bucket}/${one}`], record);
+      assert.equal(h.state.sync[PREFIX + bucket].items[`${bucket}/${two}`].stamp[0], 5000);
+    });
+
+    for (const [name, record] of [
+      ["an oversized value", { value: "長".repeat(3000), stamp: [3000, 0, "N"] }],
+      ["a broken stamp", { value: 5000, stamp: [3000, "0", "N"] }],
+    ]) {
+      it(`${name} is not copied`, async () => {
+        const h = host({ settingsSyncEnabled: true, loupeSize: 220 }); await h.tick();
+        await h.receive(entryIn("loupeSize", "loupeSize", record)); await h.tick();
+
+        assert.equal(h.state.sync[PREFIX + "loupeSize"].items.loupeSize.value, 220);
+      });
+    }
+  });
+
+  describe("startup writes", () => {
+    for (const enabled of [false, true]) {
+      it(`an unchanged saved state is not written again while sync is ${enabled ? "on" : "off"}`, async () => {
+        const first = host({ settingsSyncEnabled: enabled, loupeSize: 220 }); await first.tick(); await first.tick();
+        const h = host(first.state.local, first.state.sync);
+        const written = [];
+        h.beforeLocalSet(async (data) => { written.push(...Object.keys(data)); });
+
+        await settle();
+
+        assert.equal(written.includes(K.SETTINGS_SYNC_STATE), false);
+        assert.deepEqual(h.removed, []);
+      });
+    }
   });
 
   describe("last writer wins", () => {
@@ -584,8 +911,8 @@ describe("SettingsSync", () => {
     });
 
     it("a received group value that normalization would change is ignored", async () => {
-      const h = host({ settingsSyncEnabled: true }); await h.tick();
-      const bad = { ...copy(G.SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS.latency), playbackRate: 99 };
+      const h = host({ settingsSyncEnabled: true, youtubePlayerSettings: withPlaybackRate(1.25) }); await h.tick();
+      const bad ={ ...copy(G.SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS.latency), playbackRate: 99 };
 
       await h.receive(entryIn(K.YOUTUBE_PLAYER_SETTINGS + "/latency", K.YOUTUBE_PLAYER_SETTINGS + "/latency", { value: bad, stamp: [9000, 0, "B"] }));
       await h.tick();
@@ -1156,6 +1483,52 @@ describe("SettingsSync", () => {
       const { h } = await refused(entryIn("channels.0", id, { value: { key: "@a", name: "A" }, stamp: STAMP_OK }));
 
       assert.deepEqual(h.state.local.searchFixerBlockedChannels ?? [], []);
+    });
+  });
+
+  // 新しい PC のブラウザがクラウドの記録をまだ受け取っていないうちに参加すると、参加時の値どうしがぶつかる。
+  describe("joining before the cloud records have arrived", () => {
+    for (const [first, second] of [["A", "B"], ["B", "A"]]) {
+      it(`the settings of the PC that joined first win (first ${first})`, async () => {
+        const mine = { loupeSize: 450, searchFixerEnabled: true, videoGammaEnabled: false, searchFixerFeatures: { hideComments: true } };
+        const a = host({ settingsSyncEnabled: true, ...mine }, {}, { device: first, now: 1000 }); await a.tick();
+        const b = host({ settingsSyncEnabled: true, loupeSize: 220, searchFixerEnabled: false, videoGammaEnabled: true, searchFixerFeatures: {} },
+          {}, { device: second, now: 2000 });
+        await b.tick();
+        await exchange(a, b);
+        for (const h of [a, b]) {
+          assert.deepEqual([h.state.local.loupeSize, h.state.local.searchFixerEnabled, h.state.local.videoGammaEnabled,
+            h.state.local.searchFixerFeatures.hideComments], [450, true, false, true]);
+        }
+        const writes = [a.writes(), b.writes()];
+        await exchange(a, b);
+        assert.deepEqual([a.writes(), b.writes()], writes);
+      });
+
+      it(`the settings of a PC that joined with an older version win (${first})`, async () => {
+        const a = host({ settingsSyncEnabled: true, loupeSize: 450, [K.SETTINGS_SYNC_STATE]: { device: first, clock: [0, 0], joined: true,
+          view: { loupeSize: 450 }, records: { loupeSize: { value: 450, stamp: [0, 0, first] } } } }, entry("loupeSize", 450, [0, 0, first]));
+        await a.tick();
+        const b = host({ settingsSyncEnabled: true, loupeSize: 220 }, {}, { device: second, now: 2000 }); await b.tick();
+        await exchange(a, b);
+        assert.deepEqual([a.state.local.loupeSize, b.state.local.loupeSize], [450, 450]);
+      });
+    }
+
+    for (const device of ["0", "Z"]) {
+      it(`the settings of a PC that still runs an older version win (${device})`, async () => {
+        const b = host({ settingsSyncEnabled: true, loupeSize: 220 }, {}, { now: 2000 }); await b.tick();
+        await b.receive(entry("loupeSize", 450, [0, 0, device])); await b.tick();
+        assert.deepEqual([b.state.local.loupeSize, b.state.sync[PREFIX + "loupeSize"].items.loupeSize.value], [450, 450]);
+      });
+    }
+
+    it("an edit made after joining still wins over the PC that joined first", async () => {
+      const a = host({ settingsSyncEnabled: true, loupeSize: 450 }, {}, { device: "A" }); await a.tick();
+      const b = host({ settingsSyncEnabled: true, loupeSize: 220 }, {}, { device: "B", now: 2000 }); await b.tick();
+      b.now(3000); await b.edit({ loupeSize: 300 }); await b.tick();
+      await exchange(a, b);
+      assert.deepEqual([a.state.local.loupeSize, b.state.local.loupeSize], [300, 300]);
     });
   });
 

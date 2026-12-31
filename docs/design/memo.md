@@ -11,7 +11,7 @@ popup の 9 番目のタブ `memo`（`picker` と `settings` の間）は、1 �
 - 平文は `{"t":text}` を UTF-8 化し、256 バイト単位まで 0x00 で埋めてから暗号化します（長さの秘匿）。保存形式は `v:1` を持ちます。
 - 取り込んだ鍵は `extractable:false` の `CryptoKey` として使います。鍵・平文はログ・エラーメッセージへ出しません。
 - 本文の上限は、実際に保存する形（JSON エスケープ後の UTF-8、`storedBytes`）で 24,576 バイト（`LIMIT_BYTES`）です。改行・引用符などは 2 バイト以上に数えます。上限は同期の有無に関係なく同じです。超過は切り捨てず保存を拒否し、使用量とエラーを表示します。
-- 公開 API は `generateKey` / `importKey` / `encrypt` / `decrypt` / `utf8Bytes` / `LIMIT_BYTES` / `splitChunks`（既定 7000 文字）/ `joinChunks` です。
+- 公開 API は `generateKey` / `importKey` / `encrypt` / `decrypt` / `LIMIT_BYTES` / `splitChunks`（既定 7000 文字）/ `joinChunks` です。
 
 ## 端末内の保存（`src/background/memo-service.js`）
 

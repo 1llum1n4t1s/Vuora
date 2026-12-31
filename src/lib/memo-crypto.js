@@ -29,9 +29,6 @@
 
   const aad = (keyId, rev) => new TextEncoder().encode(`vuora-memo/${FORMAT_VERSION}/body/${keyId}/${rev}`);
 
-  /** 平文 UTF-8 のバイト数（容量判定用）。 */
-  const utf8Bytes = (text) => new TextEncoder().encode(String(text)).length;
-
   /** 暗号化前に実際に保存される本文のバイト数（JSON エスケープ後。前後の引用符は除く）。容量判定と使用量表示はこれで行う。 */
   const storedBytes = (text) => new TextEncoder().encode(JSON.stringify(String(text))).length - 2;
 
@@ -88,6 +85,6 @@
   const joinChunks = (arr) => arr.join("");
 
   globalThis.MemoCrypto = Object.freeze({
-    VERSION: FORMAT_VERSION, LIMIT_BYTES, generateKey, importKey, encrypt, decrypt, utf8Bytes, storedBytes, splitChunks, joinChunks,
+    VERSION: FORMAT_VERSION, LIMIT_BYTES, generateKey, importKey, encrypt, decrypt, storedBytes, splitChunks, joinChunks,
   });
 })();

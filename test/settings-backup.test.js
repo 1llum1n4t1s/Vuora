@@ -507,6 +507,20 @@ describe("SettingsBackup.stringify", () => {
       assert.deepEqual(data.settings.searchFixerFeatures, { ...G.SearchFixer.DEFAULT_FEATURES, hideComments: true });
     });
 
+    for (const gain of [400, 600]) {
+      it(`a gain of ${gain} saved under the old maximum is exported as the current maximum`, () => {
+        assert.equal(exported({ volumeBoosterLastGain: gain }).settings.volumeBoosterLastGain, 300);
+      });
+    }
+
+    for (const key of ["removeShorts", "centerTitle", "fullWidthDesc", "removeTopicsSection", "removeBreakingNewsSection"]) {
+      it(`the retired ${key} flag is dropped and the rest is kept`, () => {
+        const data = exported({ searchFixerFeatures: { [key]: true, hideComments: true } });
+
+        assert.deepEqual(data.settings.searchFixerFeatures, { ...G.SearchFixer.DEFAULT_FEATURES, hideComments: true });
+      });
+    }
+
     it("a legacy timestamp outside the Date range survives", () => {
       const history = [{ hex: "#123456", ts: 8640000000000001 }];
 
@@ -533,6 +547,11 @@ describe("SettingsBackup.stringify", () => {
       ["an invalid appearance value", { wikipediaAppearance: { theme: "unknown" } }],
       ["null for a toggle", { searchFixerEnabled: null }],
       ["an explicitly undefined toggle", { searchFixerEnabled: undefined }],
+      ["a gain over the old maximum", { volumeBoosterLastGain: 601 }],
+      ["an infinite gain", { volumeBoosterLastGain: Infinity }],
+      ["a gain as a string", { volumeBoosterLastGain: "400" }],
+      ...["removeShorts", "centerTitle", "fullWidthDesc", "removeTopicsSection", "removeBreakingNewsSection"]
+        .map((key) => [`a non-boolean retired ${key} flag`, { searchFixerFeatures: { [key]: "true" } }]),
     ]) {
       it(name, () => {
         assert.throws(() => B.stringify(stored, "1.2.3"), rejected);

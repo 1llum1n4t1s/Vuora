@@ -94,12 +94,6 @@ describe("MemoCrypto", () => {
     });
   });
 
-  describe("utf8Bytes", () => {
-    it("UTF-8 のバイト数を数える", () => {
-      assert.equal(M.utf8Bytes("aあ😀"), 1 + 3 + 4);
-    });
-  });
-
   describe("LIMIT_BYTES", () => {
     it("24576 バイト", () => {
       assert.equal(M.LIMIT_BYTES, 24576);

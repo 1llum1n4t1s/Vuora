@@ -170,17 +170,50 @@
     const stamp = nextStamp(at);
     for (const id of changed) state.records[id] = { ...(after[id] || { deleted: true }), stamp };
   };
+  const isPlayerDefault = (id, value) => id.startsWith(playerPrefix) &&
+    equal(value, SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS[id.slice(playerPrefix.length)]);
+  // 時刻0・カウンター0の削除と、プレイヤーの既定値は利用者の値ではない（旧版が未設定のキーを初参加で記録したもの）。
+  const isPhantom = (id, record) => record.stamp[0] === 0 && record.stamp[1] === 0 &&
+    (record.deleted === true || isPlayerDefault(id, record.value));
+  // カウンターを1にして、stamp の辞書順だけで比べる旧版でも時刻0の削除に勝たせる。
+  const outrankPhantom = (value) => ({ value, stamp: [0, 1, state.device] });
+  // 参加した時点の設定は編集時刻が分からないので時刻0とし、先に参加した PC ほどカウンターを大きくする。
+  // クラウドの記録が届く前に参加した新しい PC の値（初期値を含む）が、ほかの PC の設定を上書きしないため。
+  const JOIN_COUNT_BASE = 8640000000000000;
+  const joinStamp = () => [0, JOIN_COUNT_BASE - Date.now(), state.device];
+  // 旧版で参加済みの端末の時刻0の値（保存済みの記録と、クラウドから受け取った記録）は、
+  // これから参加するどの PC よりも先に参加したものとして扱う。
+  const liftJoined = (id, record) => record.stamp[0] === 0 && record.stamp[1] <= 1 && !isPhantom(id, record)
+    ? { ...record, stamp: [0, JOIN_COUNT_BASE + record.stamp[1], record.stamp[2]] } : record;
+  const ITEM_MAX_BYTES = 8192;
+  const byteLength = (text) => encodeURIComponent(text).replace(/%../g, "x").length;
+  // 新しい版が値域を広げた等で、形と更新情報は正しいがこの版では値を読めない記録。
+  const isUnreadable = (id, record) => !!record && typeof record === "object" && record.deleted !== true &&
+    Object.hasOwn(record, "value") && validStamp(record.stamp) && !validRecord(id, record) &&
+    byteLength(JSON.stringify(record)) <= ITEM_MAX_BYTES;
   const merge = (remote) => {
     let changed = false;
     for (const [key, bucket] of Object.entries(remote)) {
       if (!key.startsWith(PREFIX) || bucket?.version !== 2 || !bucket.items || typeof bucket.items !== "object") continue;
       for (const [id, record] of Object.entries(bucket.items)) {
-        if (PREFIX + bucketFor(id) !== key || !validRecord(id, record)) continue;
+        if (PREFIX + bucketFor(id) !== key) continue;
+        if (!validRecord(id, record)) {
+          // 読めない記録も時計には反映し、この後の手元の編集が勝つようにする。
+          if (isUnreadable(id, record)) observe(record.stamp);
+          continue;
+        }
         const local = state.records[id];
-        if (!local || compare(record, local) > 0) {
-          state.records[id] = { ...payload(record), stamp: record.stamp.slice() };
+        const received = liftJoined(id, { ...payload(record), stamp: record.stamp.slice() });
+        let next = !local || compare(received, local) > 0 ? received : local;
+        if (local && isPhantom(id, record) !== isPhantom(id, local)) {
+          const kept = isPhantom(id, record) ? local : received;
+          if (!kept.deleted) next = kept.stamp[0] === 0 && kept.stamp[1] === 0 ? outrankPhantom(kept.value) : kept;
+        }
+        if (next !== local) {
+          state.records[id] = next;
           changed = true;
         }
+        observe(next.stamp);
         observe(record.stamp);
       }
     }
@@ -197,7 +230,22 @@
   // 新しい版が足したサブ機能の記録は、この版が同じバケットを書いても消さない。state・local・画面へは入れず、
   // 取得した remote から送信内容へ写すだけにする。上限を超える分は写さない（1項目 8KB の超過は送信全体の失敗になる）。
   const UNKNOWN_MAX = 32;
-  const ITEM_MAX_BYTES = 8192;
+  // 手元より新しい読めない記録と、手元が時刻0（編集時刻不明）の項目の読めない記録は、そのまま送信内容へ残す。
+  // state には手元の値を残す（除外チャンネルの一覧は記録から作るため、記録が無いと消える）。
+  const carryUnreadable = (out, remote) => {
+    for (const key of Object.keys(out)) {
+      const items = remote[key]?.version === 2 ? remote[key].items : null;
+      if (!items || typeof items !== "object") continue;
+      for (const [id, record] of Object.entries(items)) {
+        if (PREFIX + bucketFor(id) !== key || !isUnreadable(id, record)) continue;
+        const local = state.records[id];
+        if (local && local.stamp[0] !== 0 && compare({ stamp: record.stamp }, { stamp: local.stamp }) <= 0) continue;
+        const next = { ...out[key], items: { ...out[key].items, [id]: record } };
+        if (byteLength(key + JSON.stringify(next)) <= ITEM_MAX_BYTES) out[key] = next;
+      }
+    }
+    return out;
+  };
   const carryUnknown = (out, remote) => {
     for (const feature of features.keys()) {
       const key = PREFIX + feature;
@@ -206,12 +254,12 @@
       let count = 0;
       for (const id of Object.keys(items).sort()) {
         const record = items[id];
-        // id は "機能群キー/サブ機能名"。ここまで絞ると JSON の文字数がそのままバイト数になる。
+        // id は "機能群キー/サブ機能名"。先に写した値は非 ASCII を含み得るので、容量はバイト数で測る。
         if (count >= UNKNOWN_MAX || !id.startsWith(`${feature}/`) || bucketFor(id) !== null ||
             !/^\w{1,64}$/.test(id.slice(feature.length + 1)) ||
             typeof record?.value !== "boolean" || !validStamp(record.stamp)) continue;
         const next = { ...out[key], items: { ...out[key].items, [id]: { value: record.value, stamp: record.stamp.slice() } } };
-        if (key.length + JSON.stringify(next).length > ITEM_MAX_BYTES) break;
+        if (byteLength(key + JSON.stringify(next)) > ITEM_MAX_BYTES) break;
         out[key] = next;
         count++;
       }
@@ -315,16 +363,22 @@
         }
         const initial = snapshot(initialView);
         for (const [id, value] of Object.entries(initial)) {
+          // 未設定は削除ではないので記録しない（旧試作が明示した削除だけは残す）。
+          if (value.deleted && remote[LEGACY_PREFIX + id]?.removed !== true) continue;
+          // 既定値のままのプレイヤー設定は利用者の値として記録しない。
+          if (isPlayerDefault(id, value.value)) continue;
           // 初参加の既存値は時刻不明（0）。既存のクラウド更新を優先する。
-          const record = { ...value, stamp: [0, 0, state.device] };
-          if (validRecord(id, record)) state.records[id] ||= record;
+          const local = state.records[id];
+          const phantom = !!local && !value.deleted && isPhantom(id, local);
+          const record = { ...value, stamp: value.deleted ? [0, 0, state.device] : joinStamp() };
+          if ((!local || phantom) && validRecord(id, record)) state.records[id] = record;
         }
         state.joined = true;
       }
       // 勝者を local に永続化してから適用・送信し、ブラウザ側の巻き戻りから回復する。
       await save();
       await globalThis.enqueueSettingsWrite(() => applyRecords(epoch));
-      return Object.fromEntries(Object.entries(carryUnknown(buckets(), remote))
+      return Object.fromEntries(Object.entries(carryUnknown(carryUnreadable(buckets(), remote), remote))
         .filter(([key, value]) => !equal(remote[key], value)));
     });
     if (!uploads || !active || epoch !== generation) return;
@@ -409,7 +463,8 @@
 
   // 購読を登録してから初期値を取得し、MV3起動中の設定変更もキューで保持する。
   enqueue(async () => {
-    const stored = await chrome.storage.local.get([...keys, K.SETTINGS_SYNC_ENABLED, K.SETTINGS_SYNC_STATE]);
+    const stored = await chrome.storage.local.get(
+      [...keys, K.SETTINGS_SYNC_ENABLED, K.SETTINGS_SYNC_STATE, "_settingsSyncBaseline"]);
     active = stored[K.SETTINGS_SYNC_ENABLED] === true;
     const saved = stored[K.SETTINGS_SYNC_STATE];
     state = { device: crypto.randomUUID(), clock: [0, 0], records: {}, view: {}, joined: false };
@@ -428,15 +483,19 @@
         if (keys.includes(key) && !(key in stored)) delete state.view[key];
       }
       for (const [id, record] of Object.entries(saved.records || {})) {
-        if (validRecord(id, record)) { state.records[id] = record; observe(record.stamp); }
+        if (validRecord(id, record)) {
+          state.records[id] = state.joined ? liftJoined(id, record) : record;
+          observe(state.records[id].stamp);
+        }
       }
     }
     const view = Object.fromEntries(keys.filter((key) => key in stored).map((key) => [key, stored[key]]));
     // イベント記録前にプロセスが終了した差分は、再起動時刻で回復する。
     if (active && state.joined) recordChanges(snapshot(state.view), snapshot(view), Date.now());
     state.view = view;
-    await save();
-    await chrome.storage.local.remove("_settingsSyncBaseline");
+    // 保存済みと同じ内容は書き直さない（空でない pendingRemovals は従来どおり消し込む）。
+    if (!equal(saved, state) && !equal(saved, { ...state, pendingRemovals: [] })) await save();
+    if ("_settingsSyncBaseline" in stored) await chrome.storage.local.remove("_settingsSyncBaseline");
     schedule(0);
   }).catch(failed);
 })();
