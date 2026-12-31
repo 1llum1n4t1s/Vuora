@@ -184,6 +184,9 @@ for name, data in files.items():
         source = re.sub(r"/\*[\s\S]*?\*/", "", source)
         source = re.sub(r"(?m)^\s*//.*$", "", source)
         for value in re.findall(r"runtime\.getURL\(\s*['\"]([^'\"]+)['\"]\s*\)", source):
+            # Firefox が background.scripts から実行時に作るページで、パッケージには入らない。
+            if value.lstrip("/") == "_generated_background_page.html":
+                continue
             present(value.lstrip("/"))
         for arguments in re.findall(r"importScripts\(([^)]+)\)", source):
             for value in re.findall(r"['\"]([^'\"]+)['\"]", arguments):
