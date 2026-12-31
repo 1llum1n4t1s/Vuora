@@ -12,11 +12,11 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   La qualité, la vitesse, le volume, les indicateurs du direct, l’agrandissement de l’écran de jeu et l’heure de diffusion s’affichent sous forme de petites puces alignées sur une ligne juste au-dessus de la barre de commande, et ne couvrent donc presque pas la vidéo. Pour changer la qualité, la vitesse et le volume, vous pouvez attribuer des touches dans les réglages des raccourcis d’extensions du navigateur.
 
 ・🐦 Nettoyeur X
-  12 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
+  13 sous-fonctions qui mettent de l’ordre dans les éléments distrayants de X (anciennement Twitter).
   Mise en page : masquer le volet de droite (la timeline s’élargit dans l’espace libéré) / les tendances / les suggestions de comptes / le dock de messages en bas à droite
   Bruit : masquer les posts sponsorisés / les incitations à Premium / Grok / les compteurs de réactions (réponses, reposts, mentions J’aime, vues) / les réponses aux posts
   Fil : ouvrir l’accueil sur l’onglet « Abonnements »
-  Extras : affiche sans recadrage, dans leurs proportions d’origine, les images de l’onglet Médias des profils / au survol de l’image d’un post, affiche un bouton d’enregistrement et l’enregistre en qualité originale
+  Extras : affiche côte à côte toutes les photos des posts à plusieurs images dans l’onglet Médias des profils / affiche dans leurs proportions d’origine les images de l’onglet Médias des profils / au survol de l’image d’un post, affiche un bouton d’enregistrement et l’enregistre en qualité originale / enregistre de la même façon les vidéos dont l’auteur autorise le téléchargement
 
 ・📷 Nettoyeur Instagram
   12 sous-fonctions qui épurent les éléments superflus et ajoutent des commandes vidéo.
@@ -95,7 +95,7 @@ Dans « Paramètres », vous pouvez synchroniser les réglages entre plusieurs
 ・Les réglages sont normalement enregistrés sur votre appareil. Ce n’est que si vous activez la synchronisation facultative des réglages que les réglages concernés sont partagés via le service de synchronisation du navigateur. La zone d’agrandissement de l’écran de jeu et la langue d’affichage choisie ne sont enregistrées que sur l’appareil et ne sont pas synchronisées. La note du Bloc-notes est enregistrée chiffrée sur votre appareil. Lorsque la synchronisation des réglages est activée, la note chiffrée et sa clé sont aussi partagées via le service de synchronisation du navigateur ; toute personne ayant accès à votre compte de navigateur peut donc la lire
 ・Le contenu des pages consultées et l’audio des onglets ne sont ni collectés ni envoyés à des fins publicitaires, d’analyse ou de télémétrie. L’Amplificateur de volume se contente d’amplifier et de lire le son ; il n’enregistre, ne conserve ni n’envoie rien
 ・Les communications externes se limitent à ce qui est nécessaire aux fonctions suivantes que vous utilisez ou activez
-  - Enregistrement d’images Instagram / TikTok / X : ce n’est que lorsque vous cliquez sur le bouton d’enregistrement que l’image est récupérée sur les serveurs de distribution d’images de chaque service (aucun cookie ni référent n’est envoyé)
+  - Enregistrement d’images Instagram / TikTok / X et de vidéos X : ce n’est que lorsque vous cliquez sur le bouton d’enregistrement que le fichier est récupéré sur les serveurs de distribution de chaque service (aucun cookie ni référent n’est envoyé)
   - Améliorations YouTube : ce n’est que lorsque l’exclusion des chaînes d’autres pays, l’affichage complet et en grille des abonnements, le masquage sur l’accueil des chaînes non suivies ou l’affichage de l’heure de diffusion sont activés que sont récupérés, sur YouTube, les présentations de chaînes, la liste des abonnements, les pages de lecture et autres, ainsi que les miniatures
   - Envoi vers Gemini Notebook : ce n’est que lorsque vous activez la sous-fonction et utilisez le panneau d’envoi que l’extension communique avec Gemini Notebook via le compte Google connecté, pour vérifier la destination et ajouter des URL de vidéos et autres contenus
   - Total mensuel Abonnez-vous et économisez d’Amazon : ce n’est que lorsqu’elle est activée que les prix sont lus sur amazon.co.jp. Les commandes et les livraisons ne sont pas modifiées, et le résultat n’est conservé que dans la page

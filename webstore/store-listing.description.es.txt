@@ -12,11 +12,11 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   La calidad, la velocidad, el volumen, los indicadores del directo, la ampliación de la pantalla de juego y la hora de emisión aparecen como pequeños chips en una sola fila justo encima de la barra de controles, por lo que casi no tapan el video. Para cambiar la calidad, la velocidad y el volumen puede asignar teclas en los ajustes de atajos de extensiones del navegador.
 
 ・🐦 Limpiador de X
-  12 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
+  13 subfunciones que ordenan los elementos que distraen en X (antes Twitter).
   Diseño: oculta el panel derecho (la cronología se amplía en el espacio liberado) / tendencias / usuarios sugeridos / el dock de mensajes de la parte inferior derecha
   Ruido: oculta las publicaciones promocionadas / las invitaciones a Premium / Grok / los recuentos de reacciones (respuestas, reposts, Me gusta, visualizaciones) / las respuestas a los posts
   Cronología: abre la página de inicio en la pestaña «Siguiendo»
-  Extras: muestra sin recortar, en su proporción original, las imágenes de la pestaña Multimedia de los perfiles / al pasar el ratón sobre la imagen de una publicación, muestra un botón de guardado y la guarda en calidad original
+  Extras: muestra seguidas todas las fotos de los posts con varias imágenes en la pestaña Multimedia de los perfiles / muestra en su proporción original las imágenes de la pestaña Multimedia de los perfiles / al pasar el ratón sobre la imagen de una publicación, muestra un botón de guardado y la guarda en calidad original / guarda del mismo modo los vídeos cuyo autor permite la descarga
 
 ・📷 Limpiador de Instagram
   12 subfunciones que ordenan los elementos redundantes y añaden controles de video.
@@ -95,7 +95,7 @@ En «Ajustes» puede sincronizar la configuración entre varios equipos mediante
 ・Los ajustes se guardan normalmente en su dispositivo. Solo si activa la sincronización opcional de ajustes, los ajustes correspondientes se comparten a través del servicio de sincronización del navegador. El área de ampliación de la pantalla de juego y el idioma de la interfaz elegido se guardan únicamente en el dispositivo y no se sincronizan. La nota del Bloc de notas se almacena cifrada en su dispositivo. Con la sincronización de ajustes activada, la nota cifrada y su clave también se comparten mediante el servicio de sincronización del navegador, por lo que quien pueda acceder a su cuenta del navegador puede leerla
 ・No se recopila ni se envía el contenido de las páginas que visita ni el audio de las pestañas con fines publicitarios, analíticos o de telemetría. El Amplificador de volumen solo amplifica y reproduce el audio; no graba, guarda ni envía nada
 ・Las comunicaciones externas se limitan a las necesarias para las siguientes funciones que usted utilice o active
-  - Guardado de imágenes de Instagram / TikTok / X: solo cuando pulsa el botón de guardado, se obtiene la imagen de los servidores de distribución de imágenes de cada servicio (no se envían cookies ni referer)
+  - Guardado de imágenes de Instagram / TikTok / X y de vídeos de X: solo cuando pulsa el botón de guardado, se obtiene el archivo de los servidores de distribución de cada servicio (no se envían cookies ni referer)
   - Mejoras de YouTube: solo mientras están activadas la exclusión de canales de otros países, la visualización completa y en cuadrícula de las suscripciones, la ocultación en la página de inicio de canales sin suscripción y la hora de emisión, se obtienen de YouTube la información de los canales, la lista de suscripciones, las páginas de reproducción y otras, además de las miniaturas
   - Envío a Gemini Notebook: solo cuando activa la subfunción y usa el panel de envío, se comunica con Gemini Notebook mediante la cuenta de Google con la que ha iniciado sesión, para comprobar el destino y añadir URL de videos y otros contenidos
   - Total mensual de Suscríbete y ahorra de Amazon: solo mientras está activada, lee los precios de amazon.co.jp. No modifica pedidos ni entregas, y el resultado se conserva únicamente dentro de la página

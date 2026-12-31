@@ -8,11 +8,11 @@
 
 ### Firefox AMO 対応 (2026-05-16 確立、ReplaceFontSelect の知見ベース)
 
-Vuora は Chrome + Firefox 両対応。**音量ブースターは per-browser 2 実装** — Chrome は tabCapture → offscreen 経路 (Firefox MV3 は `chrome.tabCapture` / `chrome.offscreen` 未対応)、Firefox は専用 MES パイプライン (`volume-booster-mes.js`、manifest.firefox.json のみに登録、2026-07-02 追加) で、Firefox でも全 14 機能が動作する (DRM サイトでは音量ブースターのみ無効)。background の音量関連処理は `HAS_VOLUME_BOOSTER` guard で Firefox では全 skip。Firefox 版ビルドの不変条件:
+Vuora は Chrome + Firefox 両対応。**音量ブースターは per-browser 2 実装** — Chrome は tabCapture → offscreen 経路 (Firefox MV3 は `chrome.tabCapture` / `chrome.offscreen` 未対応)、Firefox は専用 MES パイプライン (`volume-booster-mes.js`、manifest.firefox.json のみに登録、2026-07-02 追加) で、Firefox でも全機能（件数は [docs/agents/feature-counts.md](../docs/agents/feature-counts.md)）が動作する (DRM サイトでは音量ブースターのみ無効)。background の音量関連処理は `HAS_VOLUME_BOOSTER` guard で Firefox では全 skip。Firefox 版ビルドの不変条件:
 
 1. **専用 manifest 分割** — `manifest.firefox.json` を別ファイルで持ち、zip スクリプトが Firefox xpi 生成時に `manifest.json` として同梱する。Chrome 版とは以下が違う:
    - `offscreen` / `tabCapture` permission を **除外** (Firefox MV3 未対応)
-   - `browser_specific_settings.gecko` に gecko id + `strict_min_version: "142.0"` + `data_collection_permissions: {required: ["personallyIdentifyingInfo", "authenticationInfo"], optional: ["personalCommunications"]}` を追加 (v1.0.33 で 140 → 142 化。`data_collection_permissions` は Firefox Android 142+ で導入されたため strict_min_version 140 だと矛盾警告が出る)。問い合わせフォームのメールアドレス・確認コードは required、問い合わせ本文は optional として申告し、本文送信前に同意を得る
+   - `browser_specific_settings.gecko` に gecko id + `strict_min_version: "142.0"` + `data_collection_permissions: {required: ["personallyIdentifyingInfo", "authenticationInfo"], optional: ["personalCommunications", "technicalAndInteraction"]}` を追加 (v1.0.33 で 140 → 142 化。`data_collection_permissions` は Firefox Android 142+ で導入されたため strict_min_version 140 だと矛盾警告が出る)。問い合わせフォームのメールアドレス・確認コードは required、問い合わせ本文は optional として申告し、本文送信前に同意を得る
    - **`background.scripts` 単独**（`service_worker` は記載しない / v1.0.33 で削除）。Firefox MV3 は `service_worker` を ignored 警告対象とするため。Chrome 版は manifest.json 側で従来どおり `service_worker` のみ
    - `minimum_chrome_version` 削除
    - `host_permissions: ["<all_urls>"]` を追加 (Firefox AMO 推奨)

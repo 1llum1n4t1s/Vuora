@@ -2,7 +2,7 @@
 
 既定では外部通信ゼロ。番号は `docs/privacy-policy.{md,en.md}` の見出しと一致させ、独自番号を作らない。ON 条件・送信情報・期限などの正本は privacy-policy。
 
-1. **画像ダウンロード**（Instagram / TikTok / X クリーナーのサブ機能）: クリック時のみ正規 CDN から画像を取得。X は HTTPS の `pbs.twimg.com/media/` に画像パスと `name=orig` 等の取得情報・IP アドレスが伝わる。Cookie・リファラは送信しない。fetch 4 原則は [references/patterns.md](../../references/patterns.md) の外部 fetch allowlist 設計を参照。
+1. **画像ダウンロード**（Instagram / TikTok / X クリーナーのサブ機能）: クリック時のみ正規 CDN から画像を取得。X は HTTPS の `pbs.twimg.com/media/` に画像パスと `name=orig` 等の取得情報・IP アドレスが伝わる。X の動画は投稿者がダウンロードを許可したものだけ、クリック時に `video.twimg.com` の MP4 を取得する。Cookie・リファラは送信しない。X の「メディア欄に複数枚の画像を全部並べる」（`mediaExpand`）が ON の間は、クリックを待たずに 2 枚目以降の表示用画像（`name=small`）を同じ CDN から Cookie・リファラなしで読み込む。fetch 4 原則は [references/patterns.md](../../references/patterns.md) の外部 fetch allowlist 設計を参照。
 2. **Gemini Notebook 送信**: ON 中の `https://notebooklm.google.com`（ユーザー自身の Google アカウント宛）。動画 URL とノートブック名を送るのはユーザーがボタンを押した瞬間のみ。送信ボタン表示時のアカウント一覧 / ノートブック一覧の先読みは読み取りのみ（視聴内容・動画 URL・識別子は送らない）。視聴履歴収集・バックグラウンド送信なし。詳細は [references/architecture.md](../../references/architecture.md) の Gemini Notebook 送信。
 3. **お問い合わせフォーム**: popup 下部からユーザーが送信したときだけ `https://support.kagayoi.com` へ入力内容と製品 ID / バージョン / ロケールを送る。閲覧 URL・ページ内容・キャプチャ画像・拡張設定は送らない。
 4. **設定同期**: 各 PC で明示的に ON にした場合だけ、機能設定とチャンネル除外リスト、NG ワードを `storage.sync` へ保存する。認証情報・アカウント選択・キャッシュ・採色履歴・表示位置は端末内。メモ帳のメモも同じ ON 条件で、AES-256-GCM の暗号文と暗号化鍵を `storage.sync`（`vuora.memo.v1.`）へ保存する（鍵も同期するため Google アカウントにアクセスできる人は読める。独自の例外番号は作らない）。実装は `src/background/settings-sync.js`・`src/background/memo-sync.js`、仕様は `DESIGN.md`・`docs/design/memo.md`。

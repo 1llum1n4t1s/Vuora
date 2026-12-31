@@ -28,7 +28,8 @@ export function renderTemplate(template, data) {
     if (!(key in data)) throw new Error(`テンプレートの値が未指定: ${key}`);
     return data[key];
   };
-  return template.replace(/\{\{\{(\w+)\}\}\}/g, (_, key) => String(take(key))).replace(/\{\{(\w+)\}\}/g, (_, key) => escapeHtml(take(key)));
+  // 1 回の走査で置き換え、差し込んだ値の中の {{key}} は展開しない。
+  return template.replace(/\{\{\{(\w+)\}\}\}|\{\{(\w+)\}\}/g, (_, raw, key) => (raw ? String(take(raw)) : escapeHtml(take(key))));
 }
 
 /** アイコンを data URI にする（setContent の about:blank から file:// を読めないため）。 */

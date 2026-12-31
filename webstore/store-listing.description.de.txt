@@ -12,11 +12,11 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   Qualität, Geschwindigkeit, Lautstärke, Live-Werte, Spielbild-Zoom und Sendezeit erscheinen als kleine Chips in einer Zeile direkt über der Steuerleiste und verdecken das Video kaum. Für das Umschalten von Qualität, Geschwindigkeit und Lautstärke lassen sich in den Tastenkürzel-Einstellungen für Erweiterungen Ihres Browsers Tasten zuweisen.
 
 ・🐦 X-Aufräumer
-  12 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
+  13 Unterfunktionen, die störende Anzeigen auf X (früher Twitter) aufräumen.
   Layout: Rechte Spalte ausblenden (die Timeline wird entsprechend breiter) / Trends / Konto-Vorschläge / das Nachrichten-Dock unten rechts
   Störendes: Werbe-Posts / Premium-Werbung / Grok / Reaktionszahlen (Antworten, Reposts, Likes, Aufrufe) / Antworten auf Posts ausblenden
   Timeline: Die Startseite auf dem Tab „Folge ich“ öffnen
-  Extras: Bilder im Medien-Tab von Profilen unbeschnitten im ursprünglichen Seitenverhältnis anzeigen / Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird
+  Extras: bei Posts mit mehreren Bildern alle Bilder im Medien-Tab von Profilen nebeneinander zeigen / Bilder im Medien-Tab von Profilen im ursprünglichen Seitenverhältnis anzeigen / Beim Darüberfahren mit der Maus über ein Post-Bild erscheint eine Speichern-Schaltfläche, mit der es in Originalqualität gespeichert wird / Videos, deren Download der Verfasser erlaubt, lassen sich ebenso speichern
 
 ・📷 Instagram-Aufräumer
   12 Unterfunktionen, die überflüssige Anzeigen aufräumen und Videosteuerung hinzufügen.
@@ -95,7 +95,7 @@ Unter „Einstellungen“ können Sie die Einstellungen über die Synchronisieru
 ・Einstellungen werden normalerweise auf Ihrem Gerät gespeichert. Nur wenn Sie die optionale Einstellungssynchronisierung aktivieren, werden die betreffenden Einstellungen über den Synchronisierungsdienst des Browsers geteilt. Der Bereich des Spielbild-Zooms und die gewählte Anzeigesprache werden nur auf dem Gerät gespeichert und nicht synchronisiert. Die Notiz des Notizblocks wird verschlüsselt auf Ihrem Gerät gespeichert. Bei aktivierter Einstellungssynchronisierung werden die verschlüsselte Notiz und ihr Schlüssel ebenfalls über den Synchronisierungsdienst des Browsers geteilt; wer Zugriff auf Ihr Browserkonto hat, kann sie daher lesen
 ・Der Inhalt der angesehenen Seiten und der Ton der Tabs werden nicht für Werbe-, Analyse- oder Telemetriezwecke erfasst oder gesendet. Der Lautstärkeverstärker verstärkt und gibt den Ton lediglich wieder; es wird nichts aufgenommen, gespeichert oder gesendet
 ・Externe Verbindungen beschränken sich auf das, was die folgenden von Ihnen bedienten oder aktivierten Funktionen benötigen
-  - Bildspeicherung bei Instagram / TikTok / X: Nur wenn Sie auf die Speichern-Schaltfläche klicken, wird das Bild von den Bildservern des jeweiligen Dienstes abgerufen (es werden weder Cookies noch Referrer gesendet)
+  - Bildspeicherung bei Instagram / TikTok / X und Videospeicherung bei X: Nur wenn Sie auf die Speichern-Schaltfläche klicken, wird die Datei von den Servern des jeweiligen Dienstes abgerufen (es werden weder Cookies noch Referrer gesendet)
   - YouTube-Erweiterungen: Nur solange das Ausschließen von Kanälen aus anderen Ländern, die vollständige Anzeige und Rasterdarstellung der Abos, das Ausblenden nicht abonnierter Kanäle auf der Startseite oder die Anzeige der Sendezeit aktiviert ist, werden auf YouTube Kanalvorstellungen, die Abo-Liste, Wiedergabeseiten und Ähnliches sowie Vorschaubilder abgerufen
   - Senden an Gemini Notebook: Nur wenn Sie die Unterfunktion aktivieren und das Sendefenster verwenden, kommuniziert die Erweiterung mit dem angemeldeten Google-Konto mit Gemini Notebook, um das Ziel zu prüfen und URLs von Videos und Ähnlichem hinzuzufügen
   - Amazon Sparabo – Monatssumme: Nur solange sie aktiviert ist, werden Preise von amazon.co.jp gelesen. Bestellungen und Lieferungen werden nicht geändert, und das Ergebnis bleibt nur auf der Seite erhalten

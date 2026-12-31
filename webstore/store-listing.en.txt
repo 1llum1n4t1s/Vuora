@@ -26,11 +26,11 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Quality, speed, volume, live stats, game-screen zoom and broadcast time sit in one row of compact chips just above the control bar, so they barely cover the video. Everything else opens from a gear button and can be changed during playback. You can assign keyboard shortcuts for quality, speed and volume in your browser's extension shortcut settings.
 
 · 🐦 X Cleaner (OFF by default)
-  12 sub-features to calm down X (formerly Twitter).
+  13 sub-features to calm down X (formerly Twitter).
   Layout: hide the right pane (the timeline widens into the freed space) / trends / who to follow / the messages dock
   Noise: hide promoted posts / Premium upsells / Grok / engagement counts (replies, reposts, likes, views) / replies to posts
   Timeline: open Home on the "Following" tab
-  Extras: show the photos on a profile's Media tab uncropped in their original proportions / hover a post image to show a save button and download it in original quality
+  Extras: show every photo of multi-photo posts side by side on a profile's Media tab / show the photos on a profile's Media tab in their original proportions / hover a post image to show a save button and download it in original quality / save videos the same way when the author allows downloads
 
 · 📷 Instagram Cleaner (OFF by default)
   12 sub-features to trim clutter and add video controls.
@@ -110,7 +110,7 @@ Under Settings you can sync settings across PCs through your browser's sync serv
 · The Notepad memo is stored encrypted on your device. With settings sync on, the encrypted memo and its key are also shared through your browser's sync service, so anyone who can access your browser account can read it.
 · Page content and tab audio are not collected or sent for advertising, analytics or telemetry. Volume Booster only amplifies and plays back audio; nothing is recorded, saved or sent.
 · Network access is limited to what the features you use or enable need:
-  - Instagram / TikTok / X image saving: images are fetched from each service's image servers only when you click the save button (no cookies or referrer are sent)
+  - Instagram / TikTok / X image saving and X video saving: files are fetched from each service's delivery servers only when you click the save button (no cookies or referrer are sent)
   - YouTube Enhancements: only while hiding channels from other countries, showing all subscriptions, the subscriptions grid, hiding unsubscribed channels on Home or broadcast time is on, related YouTube pages (channel about pages, the subscriptions list, watch pages) and thumbnail images are fetched
   - Send to Gemini Notebook: only when the sub-feature is on and you use the send panel, the extension talks to Gemini Notebook with your signed-in Google account to check the destination and add URLs such as videos
   - Amazon Subscribe & Save total per delivery: only while it's on, prices are read from amazon.co.jp. Orders and deliveries are never changed, and results stay within the page

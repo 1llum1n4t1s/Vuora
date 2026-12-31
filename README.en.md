@@ -13,7 +13,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 | Feature | Description |
 |---------|-------------|
 | 🧹 **YouTube Enhancements** | Hide Shorts, comments and live chat / subscriptions-as-grid / broadcast-time overlay / hide channels from other countries / hide unsubscribed channels on Home / reduce live latency / quality, speed, and volume selection / reverse playlist playback / game-screen zoom / send to Gemini Notebook / blocked words (hide listed videos whose title or channel name matches) and more — **42 sub-features** |
-| 🐦 **X cleaner** | Hide the right pane, trends, who to follow, ads, Premium upsells, Grok, replies to posts and more + open Home on "Following" + show Media tab photos in their original proportions + save images in original quality (**12 sub-features**) |
+| 🐦 **X cleaner** | Hide the right pane, trends, who to follow, ads, Premium upsells, Grok, replies to posts and more + open Home on "Following" + show every photo of multi-photo posts on the Media tab + show Media tab photos in their original proportions + save images in original quality (**13 sub-features**) |
 | 📦 **Amazon Subscribe & Save total per delivery** | Retrieves prices even when the list has none and shows totals. Totals filled in with current prices or previous delivery unit prices are labelled as reference totals |
 | 🏆 **Amazon jump-to-ranking button** | Shows a "Best Sellers Rank" link with the rank and category under the product title, one-click jump to the most specific subcategory |
 | 📦 **Amazon seller / shipper badge** | Shows the seller and shipper under the product title. Sold by Amazon / marketplace seller shipped by Amazon / marketplace seller / unconfirmed are distinguished by text and color |
@@ -33,7 +33,7 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 | 🎨 **Color Picker** | Pick a color from the screen and copy as HEX / RGB / HSL, with up to 20 history entries |
 | 📝 **Memo** | A single note you can jot down in the popup (up to 24,576 bytes). Stored encrypted on this device; with settings sync ON, the ciphertext and its key are synced too, so anyone with access to your Google account can read it. Not included in settings files |
 
-> 📥 **Image download** is a sub-feature of the Instagram / TikTok / X cleaners (not available on YouTube). For X, turn on the master toggle and the image download option under "Extras" in the X tab.
+> 📥 **Image download** is a sub-feature of the Instagram / TikTok / X cleaners (not available on YouTube). For X, turn on the master toggle and the image and video download option under "Extras" in the X tab. X videos can be saved when the poster allows downloads.
 
 ---
 
