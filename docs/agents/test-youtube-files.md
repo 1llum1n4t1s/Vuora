@@ -13,7 +13,7 @@
 | `test/youtube-playlist-reverse.test.js` | 再生リスト逆順再生の MAIN 側判定と heartbeat 途絶時の撤去 |
 | `test/youtube-game-crop.test.js` / `crop-core.test.js` / `youtube-game-crop-render.test.js` | ゲーム画面拡大の純粋な計算（共有部品 `__cpaCrop` の正規化・変換と YouTube 固有の GAME_CROP）/ ハンドルでの調整の計算（resize・move・吸着・当たり判定）/ 本番ソースを vm で動かした描画（render / applyToVideo）と範囲の指定・調整・確定の流れ。YouTube 以外のサイト用の `video-crop.js` は vm 試験を持たず、実ブラウザで確認する |
 | `test/video-crop.test.js` | YouTube 以外の動画のゲーム画面拡大（`video-crop.js`）の有効化の切り替え（保存値・通知・OFF→ON で範囲を当て直す）、範囲の確定から映像への適用と復元、黒帯除去・回転を外す目印、送信元の検証、YouTube 本体の除外 |
-| `test/overlay-chip.test.js` | 操作チップの共有部品（`overlay-chip.js`）の操作の遮断、フォーカスを奪わないこと、全画面表示中の置き場所、二重読み込み |
+| `test/overlay-chip.test.js` | 操作チップの共有部品（`overlay-chip.js`）の操作の遮断、フォーカスを奪わないこと、全画面表示中の置き場所、二重読み込み、祖先に切り取られた動画の除外 |
 | `test/video-tools.test.js` | YouTube 以外の動画の再生速度・PiP チップ（`video-tools.js`）の有効化の切り替え、速度の段階と両端、PiP の出し分け、送信元の検証、OFF での撤去、YouTube 本体の除外 |
 | `test/video-rotate.test.js` | 動画の回転の適用・復元（元の inline 値の退避）、設定 OFF での不動作と復元、対象動画の選び方（指定を含む）、送信元の検証、ページ破棄での復元、ゲーム画面拡大の間の transform での回転と復帰（倍率の計算は `actions-video.test.js`） |
 | `test/video-adjust-overlay.test.js` | YouTube 以外の動画に出すガンマ補正・回転のチップ（`video-adjust-overlay.js`）を出す条件、他のチップを避ける段、回転の対象、操作中は消えないこと、OFF での撤去 |

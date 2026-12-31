@@ -27,9 +27,6 @@
   const Chip = globalThis.__cpaOverlayChip;
   const { videoBox } = globalThis.__cpaCrop;
   const youtubeTop = window === window.top && /(^|\.)youtube\.com$/.test(location.hostname);
-  /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
-  const MIN_WIDTH = 240;
-  const MIN_HEIGHT = 135;
   /** 上端からの位置（1 段目・2 段目・3 段目）。 */
   const ROWS = [8, 48, 84];
   /** YouTube（ショート・ミニプレーヤーなど）は自身のボタンが上端にあるので、その下に置く。 */
@@ -102,7 +99,7 @@
 
   function placeChip() {
     if (!chip || !chipVideo) return;
-    const box = videoBox(chipVideo);
+    const box = Chip.placementBox(chipVideo, videoBox);
     const left = Math.max(8, Math.min(Math.max(box.left, 0) + 8, window.innerWidth - 120));
     const right = Math.min(box.left + box.width, window.innerWidth) - 8;
     for (const label of labels) label.style.setProperty("display", box.width < Chip.NARROW_WIDTH ? "none" : "");
@@ -139,19 +136,6 @@
 
   // ---------- ポインターの追従 ----------
 
-  /** ポインターが乗っている、十分な大きさの動画（重なるときは小さいほう）。 */
-  function videoUnderPointer() {
-    let best = null;
-    for (const video of document.getElementsByTagName("video")) {
-      const box = videoBox(video);
-      if (box.width < MIN_WIDTH || box.height < MIN_HEIGHT) continue;
-      if (pointer.x < box.left || pointer.x > box.left + box.width || pointer.y < box.top || pointer.y > box.top + box.height) continue;
-      if (Chip.isBehindDialog(video, box, pointer.x, pointer.y)) continue;
-      if (!best || box.width * box.height < best.area) best = { video, area: box.width * box.height };
-    }
-    return best?.video ?? null;
-  }
-
   /** YouTube で、共通オーバーレイが操作を出している動画と、一覧のサムネイルのプレビュー。 */
   function isHandledByYouTube(video) {
     return Boolean(video.closest(".html5-video-player")?.querySelector(".__cpa-ypc-overlay") || video.closest("ytd-video-preview, #inline-preview-player"));
@@ -160,7 +144,7 @@
   function check() {
     checkScheduled = false;
     if (!enabled || hovering || gamma?.isDragging()) return;
-    const video = videoUnderPointer();
+    const video = pointer && Chip.videoAt(pointer.x, pointer.y, videoBox);
     if (video && !(youtubeTop && isHandledByYouTube(video))) showChip(video);
   }
 

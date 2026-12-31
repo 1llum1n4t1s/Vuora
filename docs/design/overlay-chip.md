@@ -21,6 +21,8 @@
 | `mountHost(host)` | ページへ置く。全画面表示中は全画面の要素の中へ移す |
 | `createButton(onClick, styles)` / `styleButton(button, styles)` | 高さ 28px のボタンを作る / 既にあるボタンを同じ見た目にする。クリックでフォーカスを奪わない |
 | `createLabel(text, styles)` | 項目名 |
+| `videoAt(x, y, videoBox)` | その位置に見えている 240×135 px 以上の動画。祖先の `overflow` で切り取られた部分（カルーセルの枠の外など）、非表示の動画、ダイアログの背後の動画は対象にしない |
+| `placementBox(video, videoBox)` | チップを置く基準の枠。一部だけ見えている動画では、見えている部分 |
 
 チップが 1 つの面なら `SURFACE` をチップに、複数の面を並べるなら各グループに当てます。
 

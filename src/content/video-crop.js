@@ -43,9 +43,6 @@
   // video-fill.js / video-rotate.js / youtube-game-crop.js と共有する目印と通知（PATTERN SYNC）。
   const HOLD_ATTR = "data-cpa-game-crop";
   const HOLD_EVENT = "__cpa-game-crop-hold";
-  /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
-  const MIN_WIDTH = 240;
-  const MIN_HEIGHT = 135;
   const STORAGE_KEY = StorageKeys.VIDEO_CROP_ENABLED;
 
   let enabled = false;
@@ -318,7 +315,7 @@
 
   function placeChip() {
     if (!chip || !chipVideo) return;
-    const rect = Core.videoBox(chipVideo);
+    const rect = Chip.placementBox(chipVideo, Core.videoBox);
     const right = Math.min(rect.left + rect.width, window.innerWidth);
     chip.style.setProperty("top", `${Math.max(8, Math.min(rect.top + 8, window.innerHeight - 44))}px`);
     chip.style.setProperty("right", `${Math.max(8, window.innerWidth - right + 8)}px`);
@@ -344,24 +341,10 @@
 
   // ---------- ポインターの追従 ----------
 
-  /** ポインターが乗っている、十分な大きさの動画（重なるときは小さいほう）。 */
-  function videoUnderPointer() {
-    if (!pointer) return null;
-    let best = null;
-    for (const video of document.getElementsByTagName("video")) {
-      const rect = Core.videoBox(video);
-      if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT) continue;
-      if (pointer.x < rect.left || pointer.x > rect.left + rect.width || pointer.y < rect.top || pointer.y > rect.top + rect.height) continue;
-      if (Chip.isBehindDialog(video, rect, pointer.x, pointer.y)) continue;
-      if (!best || rect.width * rect.height < best.area) best = { video, area: rect.width * rect.height };
-    }
-    return best?.video ?? null;
-  }
-
   function check() {
     checkScheduled = false;
     if (!enabled || editing || hovering) return;
-    const video = videoUnderPointer();
+    const video = pointer && Chip.videoAt(pointer.x, pointer.y, Core.videoBox);
     if (video) showChip(video);
   }
 

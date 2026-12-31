@@ -5,7 +5,7 @@
  *
  * 再生速度・PiP（video-tools.js）、ゲーム画面拡大（video-crop.js）、動画のガンマ補正・回転（video-adjust-overlay.js）、
  * 画像のガンマ補正・回転（image-adjust.js）が使う。見た目の値、シャドウ DOM のホスト、操作の遮断、動画がダイアログの
- * 背後にあるかの判定を持ち、中身・位置・出し入れの条件は呼び出し側が決める。YouTube の共通オーバーレイ内のチップは、プレーヤーの CSS に従うので対象外。
+ * 背後にあるかの判定、ポインターの下の見えている動画の選択を持ち、中身・位置・出し入れの条件は呼び出し側が決める。YouTube の共通オーバーレイ内のチップは、プレーヤーの CSS に従うので対象外。
  *
  * 使い方:
  *   const { host, shadow, chip } = Chip.createChip(Chip.SURFACE, { onEnter, onLeave });
@@ -19,6 +19,9 @@
   const HIDE_DELAY_MS = 2500;
   /** これより狭い動画・画像では、項目名を省く・段を下げるなどして、ほかのチップと重ならないようにする。 */
   const NARROW_WIDTH = 420;
+  /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
+  const MIN_VIDEO_WIDTH = 240;
+  const MIN_VIDEO_HEIGHT = 135;
   const FONT = "500 13px / 1 Roboto, system-ui, sans-serif";
   /** 明るい映像の上でも読める文字色。muted は項目名や控えめな操作に使う。 */
   const TEXT = "#ffffff";
@@ -111,7 +114,76 @@
       rect.left + rect.width > box.left + box.width + 1 || rect.top + rect.height > box.top + box.height + 1;
   }
 
+  /** absolute / fixed の子孫の位置の基準になる要素か（transform など。position による基準は含まない）。 */
+  function isFixedContainer(style) {
+    return [style.transform, style.translate, style.rotate, style.scale, style.perspective, style.filter, style.backdropFilter]
+      .some((value) => value && value !== "none") ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      /transform|translate|rotate|scale|perspective|filter|contain/.test(style.willChange);
+  }
+
+  /**
+   * 動画の枠 box のうち、祖先の overflow で切り取られずに見えている部分。見えていなければ null。
+   * カルーセルの枠の外へ送られた動画は、矩形だけが隣の欄の上に重なって残る。
+   */
+  function visibleBox(video, box) {
+    if (video.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) return null;
+    let { left, top } = box;
+    let right = left + box.width;
+    let bottom = top + box.height;
+    let { position } = getComputedStyle(video);
+    let node = video;
+    // 全画面・モーダルの要素は最前面に出るので、その外側の祖先には切り取られない。
+    while (node !== document.fullscreenElement && !node.matches?.(":modal")) {
+      node = node.assignedSlot ?? node.parentElement ?? node.parentNode?.host;
+      // html / body の overflow はページ全体のスクロールになり、枠では切り取らない。
+      if (!node || node === document.body || node === document.documentElement) break;
+      const style = getComputedStyle(node);
+      if (style.display === "contents") continue;
+      // absolute / fixed の要素は、位置の基準より内側にある祖先には切り取られない。
+      if ((position === "fixed" || (position === "absolute" && style.position === "static")) && !isFixedContainer(style)) continue;
+      position = style.position;
+      if (style.display === "inline") continue;
+      const paint = /paint|strict|content/.test(style.contain);
+      const clipX = paint || style.overflowX !== "visible";
+      const clipY = paint || style.overflowY !== "visible";
+      if (!clipX && !clipY) continue;
+      const rect = node.getBoundingClientRect();
+      if (clipX) {
+        left = Math.max(left, rect.left);
+        right = Math.min(right, rect.left + rect.width);
+      }
+      if (clipY) {
+        top = Math.max(top, rect.top);
+        bottom = Math.min(bottom, rect.top + rect.height);
+      }
+      if (right <= left || bottom <= top) return null;
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  /** チップを置く基準の枠。videoBox は crop-core.js の動画の枠の計算。 */
+  function placementBox(video, videoBox) {
+    const box = videoBox(video);
+    return visibleBox(video, box) ?? box;
+  }
+
+  /** (x, y) の位置に見えている、十分な大きさの動画（重なるときは小さいほう）。 */
+  function videoAt(x, y, videoBox) {
+    const inside = (box) => x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
+    let best = null;
+    for (const video of document.getElementsByTagName("video")) {
+      const box = videoBox(video);
+      if (box.width < MIN_VIDEO_WIDTH || box.height < MIN_VIDEO_HEIGHT || !inside(box)) continue;
+      const visible = visibleBox(video, box);
+      if (!visible || !inside(visible) || isBehindDialog(video, box, x, y)) continue;
+      const area = box.width * box.height;
+      if (!best || area < best.area) best = { video, area };
+    }
+    return best?.video ?? null;
+  }
+
   globalThis.__cpaOverlayChip = Object.freeze({
-    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost, isBehindDialog,
+    HIDE_DELAY_MS, NARROW_WIDTH, TEXT_MUTED, TEXT, SURFACE, setStyle, styleButton, createButton, createLabel, createChip, mountHost, isBehindDialog, placementBox, videoAt,
   });
 })();

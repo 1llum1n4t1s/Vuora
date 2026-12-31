@@ -55,6 +55,7 @@ const fixture = ({ stored = false, hostname = "example.com", top = true, videos 
     __cpaVideoRotate: { angle: () => angle } };
   win.top = top ? win : {};
   const context = vm.createContext({ window: win, document: document_, chrome, Actions, StorageKeys, location: { hostname },
+    getComputedStyle: () => ({ position: "static" }),
     requestAnimationFrame: (fn) => fn(), setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; },
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
   core.runInContext(context);

@@ -74,6 +74,49 @@ describe("ダイアログの背後の動画の判定", () => {
   });
 });
 
+describe("ポインターの下の見えている動画", () => {
+  // 左上 (0, 0)・幅 400 の枠の中で、動画が右へ 300 ずれて置かれている（見えるのは x 300〜400）。
+  const videoBox = () => ({ left: 300, top: 0, width: 400, height: 300 });
+  const setup = ({ frame = {}, middle = {}, video: videoStyle = {}, visible = true, fullscreen = false } = {}) => {
+    const { document, context, Chip } = load();
+    const base = { display: "block", position: "static", overflowX: "visible", overflowY: "visible", contain: "none", willChange: "auto", transform: "none" };
+    const make = (style, parentElement) => ({ style: { ...base, ...style }, parentElement, matches: () => false,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }) });
+    const outer = make({ overflowX: "hidden", overflowY: "hidden", ...frame }, document.body);
+    const video = Object.assign(make(videoStyle, make(middle, outer)), { checkVisibility: () => visible });
+    context.getComputedStyle = (el) => el.style;
+    document.getElementsByTagName = () => [video];
+    document.querySelectorAll = () => [];
+    document.elementFromPoint = () => null;
+    if (fullscreen) document.fullscreenElement = video;
+    return { Chip, video, at: (x) => Chip.videoAt(x, 100, videoBox) === video };
+  };
+
+  for (const [title, options, x, expected] of [
+    ["枠の中に見えている部分では選ぶ", {}, 350, true],
+    ["枠に切り取られた部分では選ばない", {}, 500, false],
+    ["切り取らない枠なら、はみ出した部分でも選ぶ", { frame: { overflowX: "visible", overflowY: "visible" } }, 500, true],
+    ["縦だけ切り取る枠なら、横へはみ出した部分でも選ぶ", { frame: { overflowX: "visible", overflowY: "clip" } }, 500, true],
+    ["位置の基準でない枠は、absolute の動画を切り取らない", { video: { position: "absolute" } }, 500, true],
+    ["位置の基準の枠は、absolute の動画を切り取る", { video: { position: "absolute" }, frame: { position: "relative" } }, 500, false],
+    ["fixed の動画は枠に切り取られない", { video: { position: "fixed" }, frame: { position: "relative" } }, 500, true],
+    ["transform のある枠は fixed の動画も切り取る", { video: { position: "fixed" }, frame: { transform: "matrix(1, 0, 0, 1, 0, 0)" } }, 500, false],
+    ["fixed の親の中の動画は、その外の枠に切り取られない", { middle: { position: "fixed" } }, 500, true],
+    ["全画面の動画は枠に切り取られない", { fullscreen: true }, 500, true],
+    ["非表示の動画は選ばない", { visible: false }, 350, false],
+  ]) {
+    it(title, () => assert.equal(setup(options).at(x), expected));
+  }
+
+  it("チップの基準は見えている部分にし、見えていなければ元の枠にする", () => {
+    const widths = [true, false].map((visible) => {
+      const { Chip, video } = setup({ visible });
+      return Chip.placementBox(video, videoBox).width;
+    });
+    assert.deepEqual(widths, [100, 400]);
+  });
+});
+
 describe("操作チップの共有部品", () => {
   it("閉じたシャドウ DOM の中に、隠した状態で作る", () => {
     const { Chip } = load();

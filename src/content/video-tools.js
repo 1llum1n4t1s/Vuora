@@ -29,9 +29,6 @@
   const { videoBox } = globalThis.__cpaCrop;
   const Chip = globalThis.__cpaOverlayChip;
 
-  /** これより小さい動画（広告のサムネイル・アイコン等）にはチップを出さない。 */
-  const MIN_WIDTH = 240;
-  const MIN_HEIGHT = 135;
   /** 再生速度の段階（小さい順）。 */
   const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
   const STORAGE_KEY = StorageKeys.VIDEO_TOOLS_ENABLED;
@@ -149,7 +146,7 @@
 
   function placeChip() {
     if (!chip || !chipVideo) return;
-    const rect = videoBox(chipVideo);
+    const rect = Chip.placementBox(chipVideo, videoBox);
     const left = Math.max(rect.left, 0);
     // 幅の狭い動画では、右上のゲーム画面拡大のチップ（video-crop.js）と重なるので、1 段下げる。
     const offset = rect.width < Chip.NARROW_WIDTH ? 44 : 8;
@@ -177,24 +174,10 @@
 
   // ---------- ポインターの追従 ----------
 
-  /** ポインターが乗っている、十分な大きさの動画（重なるときは小さいほう）。 */
-  function videoUnderPointer() {
-    if (!pointer) return null;
-    let best = null;
-    for (const video of document.getElementsByTagName("video")) {
-      const rect = videoBox(video);
-      if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT) continue;
-      if (pointer.x < rect.left || pointer.x > rect.left + rect.width || pointer.y < rect.top || pointer.y > rect.top + rect.height) continue;
-      if (Chip.isBehindDialog(video, rect, pointer.x, pointer.y)) continue;
-      if (!best || rect.width * rect.height < best.area) best = { video, area: rect.width * rect.height };
-    }
-    return best?.video ?? null;
-  }
-
   function check() {
     checkScheduled = false;
     if (!enabled || hovering) return;
-    const video = videoUnderPointer();
+    const video = pointer && Chip.videoAt(pointer.x, pointer.y, videoBox);
     if (video) showChip(video);
   }
 
