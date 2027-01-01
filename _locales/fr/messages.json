@@ -201,7 +201,7 @@
     "message": "Gamma des images"
   },
   "imageGammaMasterDesc": {
-    "message": "Immobilisez le pointeur sur une image pour afficher un curseur de gamma (1.0 = aucune correction ; éclaircit les images sombres ou assombrit les images trop claires). La valeur est commune à tous les onglets ; la désactivation supprime la correction."
+    "message": "Placez le pointeur sur une image pour afficher un curseur de gamma (1.0 = aucune correction ; éclaircit les images sombres ou assombrit les images trop claires). La valeur est commune à tous les onglets ; la désactivation supprime la correction."
   },
   "videoRotateName": {
     "message": "Faire pivoter la vidéo"
@@ -213,7 +213,7 @@
     "message": "Pivoter l’image"
   },
   "imageRotateDesc": {
-    "message": "Immobilisez le pointeur sur une image pour afficher des boutons qui la font pivoter de 90° vers la gauche ou la droite et la rétablissent. Recharger la page ou désactiver la fonction rétablit l’image."
+    "message": "Placez le pointeur sur une image pour afficher des boutons qui la font pivoter de 90° vers la gauche ou la droite et la rétablissent. Recharger la page ou désactiver la fonction rétablit l’image."
   },
   "videoRotateLeft": {
     "message": "Gauche 90°"

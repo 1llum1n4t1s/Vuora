@@ -11,14 +11,14 @@
 | `SURFACE` | rgba(18, 18, 18, 0.88)・角丸 18px・余白 4px・間隔 2px | 操作を横に並べる暗い面 |
 | `TEXT` / `TEXT_MUTED` | #ffffff / 白の 70% | 操作の文字 / 項目名と控えめな操作 |
 | `NARROW_WIDTH` | 420px | これより狭い動画・画像で項目名を省く、段を下げる |
-| `HIDE_DELAY_MS` | 2500 | ポインターが動画・画像の上で止まってから消すまで。動画のチップは、ポインターが動画とチップの外へ出たら待たずに消す |
+| `HIDE_DELAY_MS` | 2500 | ポインターが動画・画像の上で止まってから消すまで。ポインターが動画・画像とチップの外へ出たら待たずに消す |
 
 ## 部品
 
 | 関数 | 役割 |
 |---|---|
 | `createChip(styles, { onEnter, onLeave })` | 閉じたシャドウ DOM のホストとチップを作り、チップ上の操作をページへ届かせない |
-| `watchPointer(onPointer)` | ポインターの位置を知らせる。ページの外へ出たら `null`。戻り値は監視をやめる関数（動画のチップが使う） |
+| `watchPointer(onPointer)` | ポインターの位置を知らせる。ページの外へ出たら `null`。戻り値は監視をやめる関数 |
 | `mountHost(host)` | ページへ置く。全画面表示中は全画面の要素の中へ移す |
 | `createButton(onClick, styles)` / `styleButton(button, styles)` | 高さ 28px のボタンを作る / 既にあるボタンを同じ見た目にする。クリックでフォーカスを奪わない |
 | `createLabel(text, styles)` | 項目名 |

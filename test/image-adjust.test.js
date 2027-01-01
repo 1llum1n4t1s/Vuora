@@ -71,9 +71,9 @@ const load = async ({ stored = {}, images = [makeImage()], under = images, save 
   for (const script of scripts) script.runInContext(context);
   await settle();
   const chip = () => root.children[0]?.shadow.children[0];
-  const env = { root, body, images, runtime, sent, docListeners, winListeners, stored, chip,
+  const env = { root, body, images, under, runtime, sent, docListeners, winListeners, stored, chip,
     runTimers: () => { const run = [...timers.values()]; timers.clear(); run.forEach((fn) => fn()); },
-    hover: () => { docListeners.pointermove?.({ clientX: 10, clientY: 10 }); env.runTimers(); },
+    hover: () => docListeners.pointermove?.({ clientX: 10, clientY: 10 }),
     shown: () => (chip()?.inline.get("display")[0] === "flex" ? chip().children.map((g) => g.inline.get("display")[0]) : null),
     slider: () => chip().children[0].children[1],
     drag: (exponent) => { env.slider().value = String(VideoGamma.valueToSlider(exponent)); env.slider().listeners.input(); },
@@ -368,6 +368,28 @@ describe("チップ", () => {
       assert.deepEqual(env.shown(), expected);
     });
   }
+
+  for (const [title, leave] of [
+    ["画像の外へ動く", (env) => { env.under.length = 0; env.hover(); }],
+    ["ページの外へ出る", (env) => env.docListeners.pointerout({ pointerType: "mouse", relatedTarget: null })],
+  ]) {
+    it(title + "と、待たずに消える", async () => {
+      const env = await load({ stored: ROTATE, under: [makeImage()] });
+      env.hover();
+      assert.deepEqual(env.shown(), ["none", "flex"]);
+      leave(env);
+      assert.equal(env.shown(), null);
+    });
+  }
+
+  it("チップの上にある間は、画像から外れても消さない", async () => {
+    const env = await load({ stored: ROTATE, under: [makeImage()] });
+    env.hover();
+    env.chip().listeners.pointerenter();
+    env.under.length = 0;
+    env.hover();
+    assert.deepEqual(env.shown(), ["none", "flex"]);
+  });
 
   it("止まっていると消え、スクロールでも消える", async () => {
     const env = await load({ stored: ROTATE });

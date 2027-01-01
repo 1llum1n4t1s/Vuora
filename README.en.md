@@ -26,8 +26,8 @@ The interface follows your browser's UI language (9 languages: English, Japanese
 | 🎮 **Game-screen zoom on videos** | On sites other than YouTube, a "Game screen" button appears when you hover a video and zooms just the area you select (adjustable with handles, kept until reload) |
 | ⏩ **Video speed & PiP** | On sites other than YouTube, buttons appear at the top left when you hover a video to change playback speed (0.25–4x) and toggle picture-in-picture |
 | 🔄 **Rotate video** | Rotate in 90° steps with buttons shown on the video (restored by reloading or turning it OFF) |
-| 🌓 **Image Gamma** | Adjust image brightness with a slider that appears when you rest the pointer on an image (shared by all tabs, separate from the video value) |
-| ↪️ **Rotate image** | Rotate in 90° steps with buttons that appear when you rest the pointer on an image (restored by reloading or turning it OFF) |
+| 🌓 **Image Gamma** | Adjust image brightness with a slider that appears when you hover over an image (shared by all tabs, separate from the video value) |
+| ↪️ **Rotate image** | Rotate in 90° steps with buttons that appear when you hover over an image (restored by reloading or turning it OFF) |
 | 🔍 **Loupe** | Cursor-following circular magnifier, handy for inspecting details of a paused video |
 | 📖 **Wikipedia reading settings** | Rebuilds articles into a layout centered on search, contents and the text. Adjust article width, typefaces, text size, line spacing and colors; sticky contents, collapsible article info, image viewer, and link / reference previews. Switching off restores the original page |
 | 🎨 **Color Picker** | Pick a color from the screen and copy as HEX / RGB / HSL, with up to 20 history entries |

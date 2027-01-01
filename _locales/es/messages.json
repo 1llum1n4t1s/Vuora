@@ -201,7 +201,7 @@
     "message": "Gamma de imagen"
   },
   "imageGammaMasterDesc": {
-    "message": "Detenga el puntero sobre una imagen para mostrar un control de gamma (1.0 = sin corrección; aclara imágenes oscuras u oscurece las demasiado claras). El valor se comparte entre todas las pestañas y, al desactivarlo, se elimina la corrección."
+    "message": "Coloque el puntero sobre una imagen para mostrar un control de gamma (1.0 = sin corrección; aclara imágenes oscuras u oscurece las demasiado claras). El valor se comparte entre todas las pestañas y, al desactivarlo, se elimina la corrección."
   },
   "videoRotateName": {
     "message": "Girar video"
@@ -213,7 +213,7 @@
     "message": "Girar imagen"
   },
   "imageRotateDesc": {
-    "message": "Detenga el puntero sobre una imagen para mostrar botones que la giran 90° a la izquierda o a la derecha y la restauran. Al recargar la página o desactivar la función, la imagen vuelve a su estado original."
+    "message": "Coloque el puntero sobre una imagen para mostrar botones que la giran 90° a la izquierda o a la derecha y la restauran. Al recargar la página o desactivar la función, la imagen vuelve a su estado original."
   },
   "videoRotateLeft": {
     "message": "Izquierda 90°"

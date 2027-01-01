@@ -201,7 +201,7 @@
     "message": "Gama da imagem"
   },
   "imageGammaMasterDesc": {
-    "message": "Pare o ponteiro sobre uma imagem para mostrar um controle de gama (1.0 = sem correção; clareia imagens escuras ou escurece as claras demais). O valor é compartilhado por todas as guias e, ao desativar, a correção é removida."
+    "message": "Passe o ponteiro sobre uma imagem para mostrar um controle de gama (1.0 = sem correção; clareia imagens escuras ou escurece as claras demais). O valor é compartilhado por todas as guias e, ao desativar, a correção é removida."
   },
   "videoRotateName": {
     "message": "Girar vídeo"
@@ -213,7 +213,7 @@
     "message": "Girar imagem"
   },
   "imageRotateDesc": {
-    "message": "Pare o ponteiro sobre uma imagem para mostrar botões que a giram 90° para a esquerda ou direita e a restauram. Recarregar a página ou desativar o recurso restaura a imagem."
+    "message": "Passe o ponteiro sobre uma imagem para mostrar botões que a giram 90° para a esquerda ou direita e a restauram. Recarregar a página ou desativar o recurso restaura a imagem."
   },
   "videoRotateLeft": {
     "message": "Esquerda 90°"

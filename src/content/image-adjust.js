@@ -3,7 +3,7 @@
 /**
  * 画像ガンマ補正・画像の回転（isolated world、全 http(s) ページの全フレーム）。
  *
- * 画像の上でポインターを止めると、画像の左下に操作チップが出る（しばらく動かさないと消える）。
+ * 画像の上にポインターを置くと、画像の左下に操作チップが出る（画像から離れるとすぐ、画像の上でもしばらく動かさないと消える）。
  *   - ガンマ: 値は全タブ共通で保存し、動画のガンマ値とは別に持つ。1.0 以外のときだけ、一定以上の大きさの画像へ印を付け、
  *     image-adjust.css が SVG filter を当てる（印だけなので、サイトの inline style には触らない）。サイト自身の filter がある画像は
  *     CSS が負けるので、その filter の後ろへ補正を足した値を Web Animations で当てる。
@@ -28,8 +28,6 @@
   const MIN_SIDE = 100;
   /** チップを出す画像の最小の幅。 */
   const MIN_CHIP_WIDTH = 160;
-  /** ポインターが止まってからチップを出すまでの時間（ミリ秒）。 */
-  const REST_MS = 200;
   const SETTINGS = Object.freeze({
     gamma: StorageKeys.IMAGE_GAMMA_ENABLED,
     gammaValue: StorageKeys.IMAGE_GAMMA_VALUE,
@@ -268,7 +266,8 @@
   let labels = [];
   let chipImage = null;
   let hovering = false;
-  let restTimer = 0;
+  let stopPointer = null;
+  let checkScheduled = false;
   let hideTimer = 0;
   let pointer = null;
 
@@ -297,7 +296,8 @@
       preview: (value) => {
         if (!listening) return;
         state.gammaValue = VideoGamma.clampValue(value);
-        updateGamma();
+        if (treeObserver && !VideoGamma.isUnity(state.gammaValue)) ensureFilter();
+        else updateGamma();
       },
     });
     gamma.slider.tabIndex = -1;
@@ -368,7 +368,6 @@
   }
 
   function hideChip() {
-    clearTimeout(restTimer);
     clearTimeout(hideTimer);
     hovering = false;
     chipImage = null;
@@ -426,18 +425,23 @@
     return null;
   }
 
-  function onPointerMove(event) {
+  function check() {
+    checkScheduled = false;
+    if (!listening || hovering || gamma?.isDragging()) return;
+    const img = pointer && imageUnderPointer();
+    if (img) showChip(img);
+    else if (chipImage) hideChip();
+  }
+
+  function onPointer(position) {
     if (!chrome.runtime?.id) {
       stop();
       return;
     }
-    pointer = { x: event.clientX, y: event.clientY };
-    clearTimeout(restTimer);
-    restTimer = setTimeout(() => {
-      if (hovering || gamma?.isDragging()) return;
-      const img = imageUnderPointer();
-      if (img) showChip(img);
-    }, REST_MS);
+    pointer = position;
+    if (checkScheduled) return;
+    checkScheduled = true;
+    requestAnimationFrame(check);
   }
 
   function onScroll() {
@@ -464,11 +468,12 @@
     if (treeObserver) scheduleScan();
   }
 
-  const LISTENERS = [["pointermove", onPointerMove], ["scroll", onScroll], ["fullscreenchange", onFullscreenChange], ["visibilitychange", onVisibilityChange], ["load", onLoad]];
+  const LISTENERS = [["scroll", onScroll], ["fullscreenchange", onFullscreenChange], ["visibilitychange", onVisibilityChange], ["load", onLoad]];
 
   function stop() {
     if (listening) {
       listening = false;
+      stopPointer();
       for (const [type, listener] of LISTENERS) document.removeEventListener(type, listener, true);
     }
     discardChip();
@@ -483,6 +488,7 @@
     }
     if (!listening) {
       listening = true;
+      stopPointer = Chip.watchPointer(onPointer);
       for (const [type, listener] of LISTENERS) document.addEventListener(type, listener, { capture: true, passive: true });
     }
     if (!state.rotate) stopRotate();

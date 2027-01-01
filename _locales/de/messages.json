@@ -201,7 +201,7 @@
     "message": "Bildgamma"
   },
   "imageGammaMasterDesc": {
-    "message": "Zeigt einen Gamma-Regler an, wenn der Mauszeiger auf einem Bild stehen bleibt (1.0 = keine Korrektur; heller oder dunkler einstellbar). Der Wert gilt für alle Tabs; beim Ausschalten wird die Korrektur entfernt."
+    "message": "Zeigt einen Gamma-Regler an, wenn der Mauszeiger auf ein Bild bewegt wird (1.0 = keine Korrektur; heller oder dunkler einstellbar). Der Wert gilt für alle Tabs; beim Ausschalten wird die Korrektur entfernt."
   },
   "videoRotateName": {
     "message": "Video drehen"
@@ -213,7 +213,7 @@
     "message": "Bild drehen"
   },
   "imageRotateDesc": {
-    "message": "Zeigt Tasten zum Drehen um 90° nach links oder rechts und zum Zurücksetzen an, wenn der Mauszeiger auf einem Bild stehen bleibt. Neuladen der Seite oder Ausschalten stellt das Bild wieder her."
+    "message": "Zeigt Tasten zum Drehen um 90° nach links oder rechts und zum Zurücksetzen an, wenn der Mauszeiger auf ein Bild bewegt wird. Neuladen der Seite oder Ausschalten stellt das Bild wieder her."
   },
   "videoRotateLeft": {
     "message": "Links 90°"
