@@ -1335,7 +1335,7 @@
     "message": "Mostrar la pestaña Multimedia en su proporción original"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "En la pestaña Multimedia de los perfiles, muestra las imágenes con su proporción original en lugar de cuadradas, en el mismo orden. Son al menos tan grandes como el cuadrado original y las que no caben pasan a otra línea. Las extremadamente anchas se recortan y las extremadamente altas se ven enteras y más estrechas."
+    "message": "En la pestaña Multimedia de los perfiles, muestra las imágenes con su proporción original en lugar de cuadradas, en el mismo orden. Nunca son más bajas que el cuadrado original y cada línea se llena hasta el borde derecho. Las extremadamente anchas se recortan y las extremadamente altas se ven enteras y más estrechas."
   },
   "feat_x_imageDownload_label": {
     "message": "Mostrar botón de descarga en imágenes y vídeos"

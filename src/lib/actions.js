@@ -1703,47 +1703,46 @@ const XCleanerDefaultFeatures = Object.freeze(
   Object.fromEntries(XCleanerFeatures.map((feature) => [feature.key, false]))
 );
 
-/** 段の幅 room を縦横比に比例して分ける。minOf より狭くなる画像はその幅に固定し、残りをほかの画像で分ける。 */
-function fillMediaWidths(ratios, room, minOf) {
-  let free = ratios;
-  for (;;) {
-    const fixed = ratios.filter((ratio) => !free.includes(ratio)).reduce((sum, ratio) => sum + minOf(ratio), 0);
-    const height = (room - fixed) / free.reduce((sum, ratio) => sum + ratio, 0);
-    const wide = free.filter((ratio) => ratio * height >= minOf(ratio));
-    if (wide.length === free.length || wide.length === 0) {
-      return { height, widths: ratios.map((ratio) => Math.max(minOf(ratio), ratio * height)) };
-    }
-    free = wide;
-  }
-}
-
-/** XCleaner.mediaLayout の 1 段分。段の幅を 1、標準の正方形の 1 辺を unit とする。 */
-function mediaLine(ratios, unit) {
-  // 高さが上限（正方形 2 つ分）でも正方形より細くなる、極端な縦長。切り抜かず、細いまま全体を見せる。
+/**
+ * XCleaner.mediaLayout の 1 段分。段の幅を 1、標準の正方形の 1 辺を unit とする。
+ * 段の幅を縦横比に比例して分け、高さが上限・下限に当たる分だけ切り抜いて、右端まで埋める。
+ * mayGap は、画像が足りない行（一覧の最後）で、大きく切り抜く代わりに右側を空けてよいか。
+ */
+function mediaLine(ratios, unit, mayGap) {
+  const sum = (values) => values.reduce((total, value) => total + value, 0);
+  // 極端な縦長は切り抜かず、細いまま全体を見せる。
   const isTall = (ratio) => ratio < 0.5;
-  const natural = fillMediaWidths(ratios, 1, (ratio) => (isTall(ratio) ? 0 : unit)).height;
-  const height = Math.min(2 * unit, Math.max(unit, natural));
-  const others = ratios.filter((ratio) => !isTall(ratio));
-  const room = 1 - ratios.reduce((sum, ratio) => sum + (isTall(ratio) ? ratio * height : 0), 0);
-  if (room < others.length * unit - 1e-9) return { cost: Infinity, cells: [] };
+  // 極端な縦長だけの段は切り抜いて埋められないので、代わりに正方形 3 つ分の高さまで伸ばす。
+  const limit = !mayGap && ratios.every(isTall) ? 3 * unit : 2 * unit;
+  const height = Math.min(limit, Math.max(unit, 1 / sum(ratios)));
+  const natural = ratios.map((ratio) => ratio * height);
+  const spare = 1 - sum(natural);
 
-  // 段を埋めると大きく切り抜くことになるなら、右側を空けて縦横比を守る。
-  const filled = natural > height * 1.25
-    ? others.map((ratio) => Math.max(unit, ratio * height))
-    : fillMediaWidths(others, room, () => unit).widths;
-  const shares = ratios.map((ratio) => (isTall(ratio) ? ratio * height : filled.shift()));
-  const rest = Math.max(0, 1 - shares.reduce((sum, share) => sum + share, 0));
-  const cropped = ratios.reduce((sum, ratio, index) => {
-    const shown = shares[index] / height;
-    return sum + 1 - Math.min(ratio, shown) / Math.max(ratio, shown);
-  }, 0);
-  const shrunk = (ratios.length - others.length) * 0.3 * (1 - height / (2 * unit));
-  return {
-    cost: cropped + shrunk + rest + 0.05 + 0.1 * (height / unit - 1),
-    cells: shares.map((share, index) => ({
-      share, gaps: ratios.length - 1, ratio: share / height, rest: index === ratios.length - 1 ? rest : 0,
-    })),
+  const build = (shares) => {
+    const rest = Math.max(0, 1 - sum(shares));
+    // 少しの切り抜きは目立たないので軽く、大きな切り抜きほど重く数える。
+    const cropped = sum(shares.map((share, index) => (1 - Math.min(share, natural[index]) / Math.max(share, natural[index])) ** 2));
+    const shrunk = sum(shares.map((share) => Math.max(0, 1 - (share * height) / unit ** 2)));
+    return {
+      cost: 3 * cropped + 0.5 * shrunk + (mayGap ? 0.5 : 3) * rest + 0.05 + 0.1 * (height / unit - 1),
+      cells: shares.map((share, index) => ({
+        share, gaps: ratios.length - 1, ratio: share / height, rest: index === ratios.length - 1 ? rest : 0,
+      })),
+    };
   };
+
+  if (spare < -1e-9) {
+    // 入りきらない分は横長の左右だけを切り抜き、縦長の隣が小さくならないようにする。
+    const excess = sum(ratios.map((ratio) => Math.max(0, ratio - 1) * height));
+    if (excess + spare < -1e-9) return { cost: Infinity, cells: [] };
+    const keep = (excess + spare) / excess;
+    return build(ratios.map((ratio) => (Math.min(ratio, 1) + Math.max(0, ratio - 1) * keep) * height));
+  }
+  const plain = build(natural);
+  const stretchable = sum(natural.filter((_, index) => !isTall(ratios[index])));
+  if (spare < 1e-9 || stretchable === 0) return plain;
+  const filled = build(natural.map((share, index) => (isTall(ratios[index]) ? share : share * (1 + spare / stretchable))));
+  return mayGap && plain.cost < filled.cost ? plain : filled;
 }
 
 const XCleaner = Object.freeze({
@@ -1829,9 +1828,10 @@ const XCleaner = Object.freeze({
   /**
    * メディア欄の 1 行分の画像を、どこで段に分け、どの大きさで並べるか決める（純粋関数）。
    *
-   * 画像の幅と高さを X の標準の正方形（行の幅 ÷ 列数）より小さくせず、高さは正方形 2 つ分までにする。
-   * 縦横比が 2.5 を超える横長は切り抜く。0.5 未満の縦長だけは、切り抜かず正方形より細く表示する。
-   * そのうえで、切り抜きと段の数と余白が少ない分け方を選ぶ。
+   * どの段も右端まで埋める。高さは X の標準の正方形（行の幅 ÷ 列数）以上、正方形 2 つ分以下にし、
+   * 幅は縦横比に合わせる。縦長は正方形より細くなるが、正方形に全体を収めた大きさより小さくはしない。
+   * 縦横比が 2.5 を超える横長は切り抜き、0.5 未満の縦長は切り抜かない。そのうえで、切り抜き・縮小・段の数が少ない分け方を選ぶ。
+   * 右側を空けるのは、画像が列数より少ない行と、極端な縦長だけで幅が足りない段だけ。
    *
    * @param {number[]} ratios 各画像の 幅 / 高さ
    * @param {number} columns 一覧の列数
@@ -1847,7 +1847,7 @@ const XCleaner = Object.freeze({
     for (let end = 1; end <= wanted.length; end++) {
       best[end] = { cost: Infinity, cells: [] };
       for (let start = 0; start < end; start++) {
-        const line = mediaLine(wanted.slice(start, end), 1 / columns);
+        const line = mediaLine(wanted.slice(start, end), 1 / columns, wanted.length < columns);
         const cost = best[start].cost + line.cost;
         if (cost < best[end].cost - 1e-9) best[end] = { cost, cells: [...best[start].cells, ...line.cells] };
       }

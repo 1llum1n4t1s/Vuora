@@ -145,30 +145,44 @@ describe("XCleaner.mediaLayout", () => {
     ["横長 3 枚は 1 段だと低くなるので分ける", [1.5, 1.5, 1.5], [1, 2]],
     ["細長い 1 枚は、隣を小さくしないよう別の段にする", [4, 2 / 3, 2 / 3], [1, 2]],
     ["正方形 4 枚は 2 + 2", [1, 1, 1, 1], [2, 2]],
+    ["縦長 2 枚とほぼ正方形の 1 枚は、1 枚だけの段を作らず 1 段に収める", [0.73, 0.76, 1.138], [3]],
+    ["縦長・正方形・細い縦長も 1 段に収める", [0.75, 1, 0.5], [3]],
   ];
   for (const [name, ratios, expected] of splits) it(name, () => assert.deepEqual(linesOf(layout(ratios)), expected));
 
-  it("どの組み合わせでも大きさの上限と下限を守り、段の幅をちょうど使い、極端な縦長は切り抜かない", () => {
-    const kinds = [0.1, 0.4, 0.5, 0.7, 1, 1.5, 8];
-    const near = (a, b) => Math.abs(a - b) < 1e-9;
-    const isBad = (ratios) => {
-      const cells = layout(ratios);
-      const sized = cells.every(({ share, ratio }, index) => {
-        const height = share / ratio;
-        const width = ratios[index] < 0.5 ? near(ratio, ratios[index]) : share > 1 / 3 - 1e-9;
-        return width && height > 1 / 3 - 1e-9 && height < 2 / 3 + 1e-9;
-      });
-      let used = 0;
-      for (const { share, rest } of cells) used += share + rest;
-      return cells.length !== ratios.length || !sized || !near(used, linesOf(cells).length);
-    };
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  /** 条件に合わない組み合わせを、1〜5 枚の総当たりで集める。 */
+  const violations = (kinds, isBad) => {
     const bad = [];
     const walk = (ratios) => {
-      if (ratios.length && isBad(ratios)) bad.push(ratios);
+      if (ratios.length && isBad(ratios, layout(ratios))) bad.push(ratios);
       if (ratios.length < 5) for (const kind of kinds) walk([...ratios, kind]);
     };
     walk([]);
-    assert.deepEqual(bad, []);
+    return bad;
+  };
+
+  it("どの組み合わせでも大きさの上限と下限を守り、段の幅をちょうど使い、極端な縦長は切り抜かない", () => {
+    assert.deepEqual(violations([0.1, 0.4, 0.5, 0.7, 1, 1.5, 8], (ratios, cells) => {
+      const sized = cells.every(({ share, ratio }, index) => {
+        const height = share / ratio;
+        const limit = ratios[index] < 0.5 ? 1 : 2 / 3;
+        const width = ratios[index] < 0.5 ? near(ratio, ratios[index]) : share > Math.min(1, ratios[index]) / 3 - 1e-9;
+        return width && height > 1 / 3 - 1e-9 && height < limit + 1e-9;
+      });
+      const used = cells.reduce((sum, { share, rest }) => sum + share + rest, 0);
+      return cells.length !== ratios.length || !sized || !near(used, linesOf(cells).length);
+    }), []);
+  });
+
+  it("3 枚以上の行は、極端な縦長が無ければどの段も右側を空けない", () => {
+    assert.deepEqual(violations([0.5, 0.7, 1, 1.138, 1.5, 8], (ratios, cells) =>
+      ratios.length >= 3 && cells.some(({ rest }) => rest > 1e-9)), []);
+  });
+
+  it("スマートフォンの縦長の画面 3 枚は、高さを伸ばして右端まで埋める", () => {
+    const cells = layout([0.46, 0.46, 0.46]);
+    assert.deepEqual(cells.map(({ share, ratio, rest }) => [share.toFixed(3), ratio.toFixed(2), rest.toFixed(3)]), Array(3).fill(["0.333", "0.46", "0.000"]));
   });
 
   it("1 枚だけの縦長は、右側を空けて縦横比を守る", () => {

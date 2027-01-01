@@ -1335,7 +1335,7 @@
     "message": "Medien-Tab im Original-Seitenverhältnis anzeigen"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Zeigt Bilder im Medien-Tab von Profilen im ursprünglichen Seitenverhältnis statt als Quadrate, in gleicher Reihenfolge. Bilder bleiben mindestens so groß wie das ursprüngliche Quadrat; was nicht passt, rückt in eine weitere Reihe. Extrem breite Bilder werden beschnitten, extrem hohe vollständig und schmaler gezeigt."
+    "message": "Zeigt Bilder im Medien-Tab von Profilen im ursprünglichen Seitenverhältnis statt als Quadrate, in gleicher Reihenfolge. Bilder sind nie niedriger als das ursprüngliche Quadrat, und jede Reihe wird bis zum rechten Rand gefüllt. Extrem breite Bilder werden beschnitten, extrem hohe vollständig und schmaler gezeigt."
   },
   "feat_x_imageDownload_label": {
     "message": "Download-Button auf Bildern und Videos anzeigen"

@@ -1335,7 +1335,7 @@
     "message": "Mostrar a aba Mídia na proporção original"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Na aba Mídia dos perfis, mostra as imagens na proporção original em vez de quadradas, na mesma ordem. Elas ficam no mínimo do tamanho do quadrado original, e as que não cabem vão para outra fileira. As extremamente largas são cortadas, e as extremamente altas aparecem inteiras e mais estreitas."
+    "message": "Na aba Mídia dos perfis, mostra as imagens na proporção original em vez de quadradas, na mesma ordem. Elas nunca ficam mais baixas que o quadrado original, e cada fileira é preenchida até a borda direita. As extremamente largas são cortadas, e as extremamente altas aparecem inteiras e mais estreitas."
   },
   "feat_x_imageDownload_label": {
     "message": "Mostrar botão de download nas imagens e nos vídeos"

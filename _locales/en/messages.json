@@ -567,7 +567,7 @@
   "feat_x_mediaExpand_label": { "message": "Show every photo of a post on the Media tab" },
   "feat_x_mediaExpand_desc": { "message": "On a profile's Media tab, posts with several photos show all of them side by side, not just the first. Rows with more photos wrap onto extra lines, and clicking a photo opens that photo." },
   "feat_x_mediaAspectRatio_label": { "message": "Show the Media tab in original proportions" },
-  "feat_x_mediaAspectRatio_desc": { "message": "On a profile's Media tab, show photos at their original aspect ratio instead of as squares, in the same order. Photos stay at least as large as the original square, and those that don't fit move to another line. Extremely wide photos are trimmed, while extremely tall ones are shown whole and narrower." },
+  "feat_x_mediaAspectRatio_desc": { "message": "On a profile's Media tab, show photos at their original aspect ratio instead of as squares, in the same order. Photos are never shorter than the original square, and each line is filled to the right edge. Extremely wide photos are trimmed, while extremely tall ones are shown whole and narrower." },
   "feat_x_imageDownload_label": { "message": "Show download button on images and videos" },
   "feat_x_imageDownload_desc": { "message": "Hover over a post image or video to show a button in its top-left corner; click to save it in the best quality. Videos show the button only when the poster allows downloads." },
   "feat_x_hideRightPane_label": { "message": "Hide the right pane" },

@@ -1335,7 +1335,7 @@
     "message": "Afficher l’onglet Médias aux proportions d’origine"
   },
   "feat_x_mediaAspectRatio_desc": {
-    "message": "Dans l’onglet Médias des profils, affiche les images dans leurs proportions d’origine au lieu de carrés, dans le même ordre. Elles restent au moins aussi grandes que le carré d’origine, et celles qui ne tiennent pas passent sur une autre rangée. Les images extrêmement larges sont recadrées, les extrêmement hautes sont affichées en entier et plus étroites."
+    "message": "Dans l’onglet Médias des profils, affiche les images dans leurs proportions d’origine au lieu de carrés, dans le même ordre. Elles ne sont jamais moins hautes que le carré d’origine, et chaque rangée est remplie jusqu’au bord droit. Les images extrêmement larges sont recadrées, les extrêmement hautes sont affichées en entier et plus étroites."
   },
   "feat_x_imageDownload_label": {
     "message": "Afficher un bouton de téléchargement sur les images et les vidéos"
