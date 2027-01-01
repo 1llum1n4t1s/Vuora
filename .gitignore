@@ -7,12 +7,9 @@ temp-build/
 temp/
 cxcx-out/
 cxcx-scenarios.*.yaml
-# Firefox AMO ビルド成果物
 firefox-build/
 web-ext-artifacts/
 *.xpi
-# /rere A3-002 修正: ストア申請をローカル実行する際の認証情報を git 混入から防ぐ
-# (AMO_JWT_* / CWS_* OAuth refresh token 等のうっかり commit を防ぐ)
 .env
 .env.*
 secrets.json
@@ -21,6 +18,3 @@ credentials.json
 credentials.local.json
 *.pem
 *.key
-
-# wrangler のローカル状態キャッシュ (web/ のデプロイ時に生成される)
-web/.wrangler/

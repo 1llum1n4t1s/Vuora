@@ -1,6 +1,4 @@
 "use strict";
-// image-adjust.js（画像ガンマ補正・画像の回転）を vm で動かし、対象の画像・保存・回転の復元・撤去を確かめる。
-// 判定: 残す。印と inline style の後始末、通知と操作の順序は、本番ソースを vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -8,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { Actions, StorageKeys: K, VideoGamma, VideoRotate } = require("./_load-actions");
 
-const scripts = ["overlay-chip.js", "video-adjust-core.js", "image-adjust.js"]
+const scripts = ["crop-core.js", "overlay-chip.js", "video-adjust-core.js", "image-adjust.js"]
   .map((name) => new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content", name), "utf8")));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const MARK = "data-cpa-image-gamma";
@@ -44,14 +42,19 @@ const withBackdrop = (image) => {
 const OWN = 'url("#__cpa-image-gamma")';
 const shownFilter = (el) => (el.animation?.active ? el.animation.filter : el.siteFilter !== "none" || !el.attrs.has(MARK) ? el.siteFilter : OWN);
 
-const load = async ({ stored = {}, images = [makeImage()], under = images, save = async () => ({ ok: true }) } = {}) => {
+const load = async ({ stored = {}, images = [makeImage()], under = images, save = async () => ({ ok: true }), leftovers = null } = {}) => {
   const root = makeElement("html"), body = makeElement("body");
+  if (leftovers) body.append(leftovers.svg);
   const docListeners = {}, winListeners = {}, changed = [], timers = new Map(), sent = [], sizeObservers = [];
   let message, timerId = 0, mutate = null, tick = null;
   const document = { documentElement: root, body, fullscreenElement: null, createElement: makeElement,
     getElementsByTagName: () => images, elementsFromPoint: () => under,
     getElementById: (id) => body.children.find((c) => c.id === id) ?? null,
     addEventListener: (type, fn) => { docListeners[type] = fn; }, removeEventListener: (type) => { delete docListeners[type]; } };
+  if (leftovers) {
+    document.getAnimations = () => leftovers.animations;
+    document.querySelectorAll = (selector) => (selector === `[${MARK}]` ? leftovers.marked : []);
+  }
   const window = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { winListeners[type] = fn; },
     __cpaVideoGamma: { buildFilter: (exponent) => ({ exponent }) } };
   const runtime = { id: "extension", onMessage: { addListener: (fn) => { message = fn; } },
@@ -161,6 +164,27 @@ describe("画像ガンマ補正の対象", () => {
       return shownFilter(image);
     });
     assert.deepEqual(seen, ["blur(2px) " + OWN, "brightness(0.9) " + OWN, OWN]);
+  });
+
+  it("値が変わらない読み直しでは、アニメーションを書き直さない", async () => {
+    const image = makeImage();
+    image.siteFilter = "brightness(1)";
+    const env = await load({ stored: GAMMA, images: [image] });
+    let writes = 0;
+    image.animation.effect.setKeyframes = () => { writes++; };
+    env.tick();
+    env.tick();
+    assert.equal(writes, 0);
+  });
+
+  it("入れ直し前の補正（アニメーション・印・SVG）は読み込み時に外す", async () => {
+    const svg = Object.assign(makeElement("svg"), { id: "__cpa-image-gamma-svg" });
+    const marked = makeImage();
+    marked.setAttribute(MARK, "");
+    let cancelled = [];
+    const animations = ["__cpa-image-gamma", "site"].map((id) => ({ id, cancel: () => cancelled.push(id) }));
+    const env = await load({ leftovers: { svg, marked: [marked], animations } });
+    assert.deepEqual([cancelled, marked.attrs.has(MARK), env.body.children], [["__cpa-image-gamma"], false, []]);
   });
 
   it("ページが filter を消したら作り直す", async () => {
@@ -278,6 +302,28 @@ describe("画像の回転", () => {
     env.press(RIGHT);
     env.resize(env.images[0], 400, 400);
     assert.deepEqual(styles(env.images[0]), ["90deg", "1"]);
+  });
+
+  it("回している間だけ、元の値と当てた値を属性に持つ", async () => {
+    const image = makeImage();
+    image.style.setProperty("scale", "0.9", "important");
+    const env = await load({ stored: ROTATE, images: [image] });
+    env.hover();
+    env.press(RIGHT);
+    assert.deepEqual(JSON.parse(image.attrs.get("data-cpa-style-image")).scale, ["0.9", "important", "0.6667", "important"]);
+    env.press(RESET);
+    assert.equal(image.attrs.has("data-cpa-style-image"), false);
+  });
+
+  it("サイトが書き換えた値は、次の当て直しで元の値として取り直す", async () => {
+    const env = await load({ stored: ROTATE });
+    env.hover();
+    env.press(RIGHT);
+    env.images[0].style.setProperty("scale", "2");
+    env.resize(env.images[0], 600, 400);
+    assert.equal(env.images[0].inline.get("scale")[0], "0.6667");
+    env.press(RESET);
+    assert.deepEqual(env.images[0].inline.get("scale"), ["2", ""]);
   });
 
   it("OFF にすると元に戻し、サイトが書き換えた値は残す", async () => {

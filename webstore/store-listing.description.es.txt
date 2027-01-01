@@ -31,8 +31,8 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Subfunciones: nuevo diseño de artículo / índice fijo / ampliación de imágenes / vista previa de enlaces y notas al pie / ocultar el panel «Apariencia» / ajustar el texto a un ancho determinado
   El texto del artículo, los accesos a la edición y la atribución se conservan tal cual, y no se redirige a sitios externos ni se obtienen artículos por cuenta propia. Al desactivarla se restablece la estructura original de la página.
 
-・📦 Total mensual de Suscríbete y ahorra de Amazon
-  Muestra en la pantalla de gestión de Suscríbete y ahorra (Subscribe & Save) de amazon.co.jp el importe total por mes de entrega (precio unitario × cantidad). Para los productos sin precio en la lista, obtiene de Amazon el precio actual de la suscripción y, si no puede obtenerlo, calcula un total de referencia con el precio unitario de la entrega anterior. El importe facturado puede variar y no se tienen en cuenta los cupones. Si no se dispone del importe de todos los productos, no se muestra un total parcial.
+・📦 Total de Suscríbete y ahorra por entrega de Amazon
+  Muestra en la pantalla de gestión de Suscríbete y ahorra (Subscribe & Save) de amazon.co.jp el importe total por entrega (precio unitario × cantidad). Para los productos sin precio en la lista, obtiene de Amazon el precio actual de la suscripción y, si no puede obtenerlo, calcula un total de referencia con el precio unitario de la entrega anterior. El importe facturado puede variar y no se tienen en cuenta los cupones. Si no se dispone del importe de todos los productos, no se muestra un total parcial.
 
 ・🏆 Botón para ir al ranking de Amazon
   Esta función muestra bajo el nombre del producto un enlace «Ranking de más vendidos» con el puesto y la categoría más específica.
@@ -98,7 +98,7 @@ En «Ajustes» puede sincronizar la configuración entre varios equipos mediante
   - Guardado de imágenes de Instagram / TikTok / X y de vídeos de X: solo cuando pulsa el botón de guardado, se obtiene el archivo de los servidores de distribución de cada servicio (no se envían cookies ni referer). En la pestaña Multimedia de un perfil, las demás fotos de un post se cargan del servidor de imágenes de X solo si activa esa opción
   - Mejoras de YouTube: solo mientras están activadas la exclusión de canales de otros países, la visualización completa y en cuadrícula de las suscripciones, la ocultación en la página de inicio de canales sin suscripción y la hora de emisión, se obtienen de YouTube la información de los canales, la lista de suscripciones, las páginas de reproducción y otras, además de las miniaturas
   - Envío a Gemini Notebook: solo cuando activa la subfunción y usa el panel de envío, se comunica con Gemini Notebook mediante la cuenta de Google con la que ha iniciado sesión, para comprobar el destino y añadir URL de videos y otros contenidos
-  - Total mensual de Suscríbete y ahorra de Amazon: solo mientras está activada, lee los precios de amazon.co.jp. No modifica pedidos ni entregas, y el resultado se conserva únicamente dentro de la página
+  - Total de Suscríbete y ahorra por entrega de Amazon: solo mientras está activada, lee los precios de amazon.co.jp. No modifica pedidos ni entregas, y el resultado se conserva únicamente dentro de la página
   - Limpieza de Google Fotos: solo después de activarla y pulsar el botón de limpieza se leen la lista y las miniaturas de Google Fotos, y los elementos elegidos se mueven a la papelera tras su confirmación. Las fotos y los videos no se guardan ni se envían a nadie que no sea Google. Para agilizar la siguiente búsqueda, en su dispositivo solo se guardan identificadores, dimensiones y rasgos de comparación, que se borran al desactivar la función
   - Sincronización de ajustes: usa el servicio de sincronización del navegador solo si la activa
   - Contacto: solo cuando usted envía el formulario, el contenido introducido se envía a Kagayoi Support

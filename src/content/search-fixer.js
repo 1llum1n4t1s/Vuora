@@ -20,10 +20,8 @@
  */
 
 (() => {
-  // 他 content script の `__cpa*` プレフィックス命名規則と統一（ランタイム内で完結するため互換は不要）。
   if (window.__cpaSearchFixerRunning) return;
   window.__cpaSearchFixerRunning = true;
-  // 埋め込みプレーヤー iframe では検索結果が出ないため top のみ
   if (window !== window.top) return;
 
   /** @type {boolean} master トグル */
@@ -32,7 +30,6 @@
   let orphanCleanupRan = false;
   /** @type {Record<string, boolean>} 個別機能フラグ（定数定義からマージ済み） */
   let features = SearchFixer.mergeFeatures({});
-  // 高頻度コールバックでも namespace を再解決せず、共有の抽出関数を使う。
   const extractHandleFromHref = SearchFixer.extractHandleFromHref;
   /** @type {0|4|5|6} ホームグリッド列数（0 = YouTube デフォルト） */
   let gridItems = 0;
@@ -51,9 +48,7 @@
   let commentsRevealed = false;
   /** @type {MutationObserver|null} ライブチャット公式折りたたみ用 observer */
   let liveChatObserver = null;
-  // ページごとの自動折りたたみ後は、ユーザーによる再表示を維持する。
   let liveChatCollapseHandled = false;
-  // SPA の finish 時点では前動画の collapsed 状態が残る。ページデータ反映まで完了判定しない。
   let liveChatNavigationPending = false;
   let liveChatCollapseInProgress = false;
   let liveChatClickAttempts = 0;
@@ -140,17 +135,13 @@
     let attempts = 0;
     const tick = () => {
       preHideReleaseRaf = 0;
-      // 機能 OFF / 別ページ遷移なら detach 経路で剥がされるためここでは何もしない
       if (!f("hideLiveChat") || !isWatchPage()) return;
       const frame = document.querySelector("ytd-live-chat-frame");
       if (!frame) {
-        // frame が消えた → pre クラス意味なしなので剥がし
         liveChatCollapseInProgress = false;
         clearLiveChatPreHide();
         return;
       }
-      // YouTube が collapsed state に切り替えた indicator
-      // (frame の `collapsed` 属性が立てば transition 完了。通常 click 後 1〜数フレーム)
       if (frame.hasAttribute("collapsed")) {
         liveChatCollapseInProgress = false;
         liveChatCollapseHandled = true;
@@ -159,7 +150,6 @@
         return;
       }
       if (++attempts >= PRE_HIDE_RELEASE_MAX_FRAMES) {
-        // クリックが反映されなければ回数を制限して再試行し、最後は手動操作に委ねる。
         liveChatCollapseInProgress = false;
         clearLiveChatPreHide();
         if (liveChatClickAttempts < 3) scheduleLiveChatCollapseRetry();
@@ -174,44 +164,26 @@
     preHideReleaseRaf = requestAnimationFrame(tick);
   }
 
-  // 注入する <style> 要素の id（CSS 文字列を更新するときの参照キー）
   const STYLE_ID_HOME_GRID = "__cpa-sfx-home-grid-style";
   const STYLE_ID_SEARCH_GRID = "__cpa-sfx-search-grid-style";
   const STYLE_ID_DEMOTE = "__cpa-sfx-demote-style";
 
-  // demote マーキング用 CSS クラス（match 済みは class 付かず、未 match のみ付く）
   const CLASS_DEMOTED = "cpa-sfx-demoted";
-  // 判定済みの印。YouTube はカードを使い回すので、検索語・題名・説明が同じ間だけ判定を省く。
   let demoteSignatures = new WeakMap();
 
-  // ---------- Helpers ----------
   const isResultsPage = () => location.pathname.startsWith("/results");
-  // `/watch` に加え、`/@channel/live` や `/channel/ID/live` など `/live` で終わる
-  // ライブ配信 URL もライブチャット欄非表示の対象にする。YouTube は `/live` URL の
-  // pathname を `/watch` に書き換えないことがあり、旧実装（`/watch` のみ判定）では
-  // `/live` から開いた配信で hideLiveChat の折りたたみ処理が丸ごとスキップされ、
-  // frame が丸見えになっていた（実機 `/@ANNnewsCH/live` で確認）。
   const isWatchPage = () =>
     location.pathname.startsWith("/watch") ||
     location.pathname.startsWith("/live/") ||
     location.pathname.endsWith("/live");
-  // フィードページ判定（ホーム / 登録 / 急上昇 等）。yt-lockup-view-model 系の動画フィルタ対象。
-  // v1.0.x で「適用範囲」セレクタを廃止したため常時有効として動作する。
   const isFeedPage = () => SearchFixer.isFeedPath(location.pathname);
-  // 動画フィルタ全体の活性ページ判定。検索結果 OR フィードページ。
   const isVideoFilterPage = () => isResultsPage() || isFeedPage();
-  // 機能アクセサ。`active` が false ならすべて false 扱い（マスター OFF）。
   const f = (key) => !orphanCleanupRan && active && features[key] === true;
 
-  // ---------- 状態購読 ----------
-  // 通知で更新したキーだけ初回取得から保護し、残りの初期設定は取り込む。
   const updatedSettings = new Set();
-  // 初回取得が済むまでの active / features は既定値で、利用者が OFF にしたとは言えない。
   let settingsRead = false;
-  // bfcache 復帰後の読み直しが済むまで true。取得を始める入口はこれを見て何もしない。
   let restorePending = false;
   let restoreGeneration = 0;
-  // 選んだ表示言語の読み込みを待ってから初期設定を適用し、最初の描画から同じ言語で表示する。
   const readInitialSettings = () => chrome.storage.local.get([
     StorageKeys.SEARCH_FIXER_ENABLED,
     StorageKeys.SEARCH_FIXER_FEATURES,
@@ -235,22 +207,18 @@
     settingsRead = true;
     onSettingsChanged();
   };
-  // 言語の読み込みがある環境だけ待つ（無ければ従来どおり即座に取得する）。
   (globalThis.Localizer?.ready ? globalThis.Localizer.ready.catch(() => {}).then(readInitialSettings) : readInitialSettings())
     .then(applyReadSettings)
     .catch(() => {});
 
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
     if (!chrome.runtime?.id) {
       cleanupAllSearchFixerStateForOrphan();
       return;
     }
-    // 凍結中の登録・解除は分からないので、読込時の document はもう使わない（保存済みの一覧は使う）。
     subsDocumentStale = true;
     subsSpaNavigated = true;
-    // 凍結前の取得は結果を捨て、保存済みの設定を読み直すまで新しく始めない。
     restorePending = true;
     const generation = ++restoreGeneration;
     invalidateSubsRender();
@@ -263,12 +231,10 @@
     const resume = (apply) => {
       if (generation !== restoreGeneration) return;
       restorePending = false;
-      // 中止したサムネ取得のカードを監視し直せるようにする。
       document.querySelectorAll(`ytd-channel-renderer[${SUBS_CARD_MARKER_ATTR}]`)
         .forEach((card) => card.removeAttribute(SUBS_CARD_MARKER_ATTR));
       apply();
     };
-    // 読み直せなくても止まったままにせず、凍結前の設定で始め直す。
     readInitialSettings().then(
       (stored) => resume(() => applyReadSettings(stored)),
       () => resume(onSettingsChanged),
@@ -276,7 +242,6 @@
   });
 
   chrome.runtime.onMessage.addListener((request, sender) => {
-    // background SW 由来のみ受け付ける（他経路からの偽装を遮断）。
     if (!SenderCheck.isFromBackground(sender)) return;
     if (request?.action !== Actions.APPLY_SEARCH_FIXER_CS) return;
     const data = request.data ?? {};
@@ -317,27 +282,19 @@
     if (touched) onSettingsChanged();
   });
 
-  // ---------- ナビゲーション・初期化 ----------
-  // YouTube SPA は yt-navigate-finish を発火させるのでこれをフック。
-  // initial load では DOMContentLoaded を補助に使う。
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", onSettingsChanged, { once: true });
   }
-  // 読込後に URL が変わる SPA 遷移があったら、document の ytInitialData は古いものとして使わない。
   const currentPageKey = () => (typeof location === "object" && location ? location.pathname + location.search : "");
   const subsLoadedUrl = currentPageKey();
   let subsSpaNavigated = false;
   document.addEventListener("yt-navigate-finish", () => {
     if (currentPageKey() !== subsLoadedUrl) subsSpaNavigated = true;
-    // 遷移の開始から完了までの間に監視が動くと、前の検索語で判定済みの印が付き直すので、完了時にも剥がす。
     if (active) clearProcessedMarks();
     onSettingsChanged();
   });
-  // start ハンドラは「ナビゲーション開始時の cleanup」に専念。SPA で再利用される
-  // ytd-video-renderer の processed マーカーを剥がし、新クエリでの demote 判定を有効化する (#5)。
   document.addEventListener("yt-navigate-start", onNavigationStart);
   document.addEventListener("yt-page-data-updated", onLiveChatPageDataUpdated);
-  // 使い回されたカードは中身だけ差し替わり、監視（childList）が拾わないことがある。
   document.addEventListener("yt-page-data-updated", onResultsPageDataUpdated);
 
   function onResultsPageDataUpdated() {
@@ -356,16 +313,6 @@
     liveChatCollapseHandled = false;
     window.__cpaLiveChatCollapseHandled = false;
     liveChatClickAttempts = 0;
-    // SPA navigate (yt-navigate-start) の段階で hideLiveChat 用の pre クラスを先制付与する。
-    // 理由: yt-navigate-finish 後の syncLiveChatCollapse まで待つと、その間に YouTube が
-    //      新ページの ytd-live-chat-frame を expand 状態に戻す瞬間が paint されて
-    //      「一瞬チャット枠が見える」現象が起きる (Edge の Performance Trace で確認)。
-    //      YouTube は SPA で frame 要素を再利用するため、新ページ遷移時に DOM 追加ではなく
-    //      既存 frame の display/state が即座に切り替わる。pre クラス (CSS で
-    //      `display: none !important`) を付けておけば切替瞬間も含めて見えない。
-    // 副作用: hideLiveChat OFF / watch 以外のページでも一瞬付くが、frame が無いページは
-    //        CSS rule マッチせず副作用ゼロ。frame があり hideLiveChat OFF のページは
-    //        yt-navigate-finish 後の syncLiveChatCollapse で OFF 判定で剥がされる。
     if (f("hideLiveChat")) {
       document.documentElement.classList.add(LIVE_CHAT_PRE_HIDE_CLASS);
     }
@@ -392,54 +339,43 @@
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
     forgetSubsListWhenOff();
     applySubscriptionsRelevant();
-    // /shorts/<id> リダイレクトは youtube-shorts.js が担当するためここでは扱わない（責務分離）
 
-    // master OFF 時は注入 CSS / observer / 装飾クラスをすべて停止して早期 return (#13)。
-    // 旧実装は active=false でも毎ナビゲーションで applyHomeGridStyle 等が DOM を走査していた。
     if (!active) {
       detachResultsObserver();
       clearThumbnailHighlight();
       removeAllBlockButtons();
-      abortForeignCountryFetch(); // 海外チャンネル除外: 待ち行列と in-flight 取得を止める
-      applyHomeGridStyle();      // active=false なら style 要素を撤去するだけ
-      applySearchGridStyle();    // 同上
-      applyDemoteStyleInjection(); // 同上 + demoted クラス剥がし
-      applyWatchPageClasses();   // 動画ページ装飾クラスも撤去する
+      abortForeignCountryFetch();
+      applyHomeGridStyle();
+      applySearchGridStyle();
+      applyDemoteStyleInjection();
+      applyWatchPageClasses();
       syncLiveChatCollapse();
-      applySubsFeatures();       // 登録チャンネル拡張: 各機能内で OFF 時 cleanup
+      applySubsFeatures();
       return;
     }
 
     applyHomeGridStyle();
     applySearchGridStyle();
     applyDemoteStyleInjection();
-    if (!f("hideForeignChannels")) abortForeignCountryFetch(); // フィードでは下の適用経路が走らない
+    if (!f("hideForeignChannels")) abortForeignCountryFetch();
 
     if (isVideoFilterPage()) {
       if (needsResultsObserver()) attachResultsObserver();
       else detachResultsObserver();
-      // 既存 DOM への即時適用（observer は新規追加しか拾わない）
-      // removeDistractions は内部で isResultsPage() でゲートされており検索ページのみ動作。
-      // purgeFeedDistractions は内部で isFeedPage() でゲートされフィードページのみ動作。
       removeDistractions();
       purgeFeedDistractions();
       highlightThumbnails();
       highlightMismatchedVideos();
     } else {
       detachResultsObserver();
-      // 検索ページから離れた場合、過去に付与した装飾クラス / 注入ボタンを掃除
       clearThumbnailHighlight();
       removeAllBlockButtons();
-      // 対象外ページへ遷移したら、そのページ由来の about 取得も止める（判定結果は cache に残る）
       abortForeignCountryFetch();
     }
 
-    // `applyWatchPageClasses()` は <html> クラス (__cpa-sfx-hide-comments) も操作するため、
-    // /watch 以外のページに遷移したときも呼んで class を確実に剥がす必要がある。
-    // 個別要素 toggle (#title h1 / #description) は要素ガード済みなので空振りで害なし。
     applyWatchPageClasses();
     syncLiveChatCollapse();
-    applySubsFeatures();         // 登録チャンネル拡張: 3 機能の dispatch
+    applySubsFeatures();
   }
 
   /**
@@ -459,8 +395,6 @@
     } catch {}
   }
 
-  // ---------- MutationObserver ライフサイクル ----------
-  // 監視の通知で走る走査（scheduleScan）が働く機能。走査の処理を増やしたらここにも足す。
   const RESULTS_SCAN_FEATURES = [
     "shelf", "cardList", "channel", "reel", "course", "secondary", "shortsBtn", "live", "membersOnly", "verified",
     "artist", "watched", "chapter", "playlist", "mix", "channelBlocklist", "hideForeignChannels", "highlightThumb",
@@ -478,12 +412,8 @@
   function attachResultsObserver() {
     if (observerAttached) return;
     resultsObserver = new MutationObserver((mutations) => {
-      // /rere B2-012: extension reload で orphan 化したら全 observer / timer を停止
       if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
       if (!active) return;
-      // 大量 mutation の coalesce: 個別ノードを舐めるのではなく、まとめて再スキャンする。
-      // 元の実装は addedNode 種別ごとに分岐していたが、selector ヒット率が低いケースでも
-      // フルスキャンの実コストは数 ms 程度（YouTube 検索ページの DOM 規模で実測許容範囲）。
       let needsScan = false;
       for (const m of mutations) {
         if (m.type === "childList" && m.addedNodes.length > 0) {
@@ -521,8 +451,6 @@
       return;
     }
     if (liveChatCollapseHandled || liveChatNavigationPending) return;
-    // SPA 遷移経路でも先制非表示を即時 ON にする（初回直アクセスは youtube-early.js が
-    // document_start で同クラスを付与済みなので idempotent）。click 成功時に剥がす。
     document.documentElement.classList.add(LIVE_CHAT_PRE_HIDE_CLASS);
     attachLiveChatObserver();
     scheduleLiveChatCollapse();
@@ -530,15 +458,6 @@
 
   function attachLiveChatObserver() {
     if (liveChatObserverAttached) return;
-    // P1-#4: 旧実装は document 全体を childList:true + subtree:true で監視していたため、
-    // YouTube watch ページの数十/秒の childList mutation すべてがコールバックを起動していた。
-    // 新実装は 2 段階観察:
-    //   状態 1 (chat frame 未出現): document を childList:true + subtree:true で frame 出現を待つ
-    //   状態 2 (chat frame 存在):   frame **配下のみ** を childList + subtree + attributes:["collapsed"] で監視
-    //                                （frame 出現直後は #close-button などの内部 UI がまだ DOM に無いため
-    //                                subtree childList で内部 UI 出現を待つ必要がある）
-    // 旧実装と比べ、状態 2 では監視範囲が frame 配下に限定されるため YouTube watch ページの大半の
-    // DOM 変更ではコールバックが起動しなくなる。
     liveChatObserver = new MutationObserver(handleLiveChatMutations);
     reAttachLiveChatObserver();
     liveChatObserverAttached = true;
@@ -556,9 +475,6 @@
     liveChatObserver.disconnect();
     liveChatObserverTarget = newTarget;
     if (frame) {
-      // 状態 2: frame 配下の childList + subtree + attribute["collapsed"] を監視。
-      // frame 出現直後は #close-button などの内部 UI がまだ DOM に無いため、subtree childList で
-      // 内部 UI の出現を待ち、出現次第 scheduleLiveChatCollapse → collapseLiveChatIfNeeded を駆動する。
       liveChatObserver.observe(frame, {
         childList: true,
         subtree: true,
@@ -566,7 +482,6 @@
         attributeFilter: ["collapsed"],
       });
     } else {
-      // 状態 1: frame 出現を待つため document を childList watch
       liveChatObserver.observe(document, {
         childList: true,
         subtree: true,
@@ -575,11 +490,8 @@
   }
 
   function handleLiveChatMutations(mutations) {
-    // /rere B2-012: extension reload で orphan 化したら全 observer / timer を停止
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
     if (!f("hideLiveChat") || !isWatchPage()) return;
-    // 関連する mutation があれば次フレームで collapse 試行 + observer 再アタッチ判定。
-    // frame 出現 / 内部 UI 出現 / collapsed 属性変化のいずれもトリガーとして扱う。
     for (const m of mutations) {
       if (m.type === "attributes" && m.attributeName === "collapsed") {
         scheduleLiveChatCollapse();
@@ -599,9 +511,6 @@
       liveChatCollapseRaf = 0;
     }
     cancelLiveChatCollapseRetry();
-    // hideLiveChat OFF / 別ページ遷移時は先制非表示クラスも inline force-hide も
-    // 剥がして元の表示状態に戻す。クラスを残したままだと、
-    // 機能 OFF 後もライブチャット枠が表示されない / 先制非表示で見えないままになる。
     clearLiveChatPreHide();
     if (!liveChatObserverAttached) return;
     liveChatObserver?.disconnect();
@@ -630,12 +539,6 @@
     }
     if (liveChatCollapseRetryTimer !== 0) return;
     if (liveChatCollapseRetryAttempt >= LIVE_CHAT_COLLAPSE_RETRY_DELAYS.length) {
-      // リトライ上限到達: close button が見つからない状態が続いている（live chat なし
-      // 動画 / hydration 異常など）。pre クラスで frame を永久に隠したままにすると
-      // ユーザーが「ライブチャット枠が完全に消えた」状態に陥るため、fail-safe で
-      // pre クラス + inline force-hide 両方を剥がす。別契機（iframe load / observer）で
-      // 再 trigger されたら syncLiveChatCollapse 経由で再度 pre クラスが立ち、
-      // また 0 番からバックオフ再開する。
       clearLiveChatPreHide();
       return;
     }
@@ -652,15 +555,8 @@
     if (liveChatCollapseRaf !== 0) return;
     liveChatCollapseRaf = requestAnimationFrame(() => {
       liveChatCollapseRaf = 0;
-      // 新しい mutation トリガーが来たので、進行中のリトライバックオフをリセットして
-      // 0 番から再試行できるようにする（hydration 待ちタイミングを取り直す）。
       cancelLiveChatCollapseRetry();
-      // frame 出現していれば observer を frame 直接観察に冪等に切り替える（状態遷移）。
       reAttachLiveChatObserver();
-      // iframe.load 後に再評価できるよう load listener を attach（idempotent）。
-      // MutationObserver は cross-document な iframe 内 DOM 変化を観察できないため、
-      // close button が iframe 内に出現するタイミング（panel data load 完了）は
-      // iframe の load event 経由でのみ確実に取れる。
       attachLiveChatIframeLoadListener();
       collapseLiveChatIfNeeded();
     });
@@ -683,12 +579,6 @@
     if (!iframe || iframe.__cpaLiveChatLoadAttached === true) return;
     iframe.__cpaLiveChatLoadAttached = true;
     iframe.addEventListener("load", () => {
-      // load 直後は YouTube 側の hydration が走っている最中だが、pre クラス
-      // (display:none + visibility:hidden 併用) で見た目はすでに隠れているため、待ち時間を最小に絞って
-      // 早期 click → pre クラス剥がし → 公式 collapsed bar 表示、を最速化する。
-      // close button が未 hydration なら scheduleLiveChatCollapseRetry が指数バックオフ
-      // で吸収する（[50, 200, 800] ms）。
-      // 新しいロード契機なのでリトライカウンタをリセットして 0 番からバックオフできるようにする。
       setTimeout(() => {
         if (f("hideLiveChat") && isWatchPage()) {
           cancelLiveChatCollapseRetry();
@@ -696,16 +586,9 @@
         }
       }, 50);
     });
-    // 「listener 登録時には既に iframe が load 完了済み」のケース対策。
-    // SPA 遷移の順序によっては、ytd-live-chat-frame 出現 → iframe 出現 → iframe load 発火
-    // の連鎖が我々の attach 処理より先に終わっており、以降 load event は二度と発火しない。
-    // contentDocument が same-origin で readyState を読めるため、complete のときだけ
-    // 直ちに collapse 試行（リトライサイクル経由）に乗せる。
     try {
       const idoc = iframe.contentDocument;
       if (idoc && idoc.readyState === "complete") {
-        // 50ms の微小待ちを入れるのは、readyState=complete 直後でも close button が
-        // disabled な瞬間があるため。リトライサイクルが空振りを吸収する。
         setTimeout(() => {
           if (f("hideLiveChat") && isWatchPage()) {
             collapseLiveChatIfNeeded();
@@ -713,7 +596,6 @@
         }, 50);
       }
     } catch {
-      // contentDocument cross-origin で弾かれた場合は何もしない（フォールバック側で拾う）
     }
   }
 
@@ -742,7 +624,6 @@
   }
 
   function findLiveChatPanelCloseButton() {
-    // 戦略 1（本命）: iframe 内の yt-live-chat-header-renderer #close-button
     const chatFrame = document.querySelector("ytd-live-chat-frame");
     const iframe = chatFrame?.querySelector("iframe.ytd-live-chat-frame");
     if (iframe) {
@@ -757,27 +638,22 @@
           if (btn && !btn.disabled) return btn;
         }
       } catch {
-        // contentDocument が cross-origin で弾かれた場合などは無視してフォールバックへ
       }
     }
 
-    // チャットの無い動画では、DOM の変化のたびに全ボタンを読まない
     if (!chatFrame && ![...document.querySelectorAll("ytd-engagement-panel-section-list-renderer")]
       .some((panel) => isLiveChatPanelId(panel.getAttribute("target-id")))) return null;
 
-    // 戦略 2（フォールバック）: 動画下の「パネルを閉じる」 button (textContent ベース)
     const allBtns = document.querySelectorAll("button");
     for (const btn of allBtns) {
       if (btn.disabled) continue;
       const txt = (btn.textContent || "").trim();
       if (txt !== "パネルを閉じる" && txt !== "Close panel") continue;
-      // YouTube 純正の「質問」(Gemini) など、ライブチャット以外のパネルのボタンは閉じない
       const owner = btn.closest("ytd-engagement-panel-section-list-renderer");
       if (owner && !isLiveChatPanelId(owner.getAttribute("target-id"))) continue;
       return btn;
     }
 
-    // 戦略 3（フォールバック）: engagement panel の header close button
     const panels = document.querySelectorAll(
       'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]'
     );
@@ -821,10 +697,6 @@
   }
 
   function collapseLiveChatIfNeeded() {
-    // 設計: ユーザーの代わりに「マウスでパネルを閉じる」操作を JS で代行するだけ。
-    // 他には一切触らない（CSS / frame 属性 / 独自クラス / iframe 高さ全部触らない）。
-    // 公式 close button の click は user gesture と等価扱いなので YouTube SPA は整合的に
-    // 状態更新し、player 副作用ゼロ・layout も自動で整理される。
     if (liveChatCollapseHandled || liveChatNavigationPending || !f("hideLiveChat") || !isWatchPage()) {
       cancelLiveChatCollapseRetry();
       return;
@@ -841,23 +713,13 @@
 
     const closeBtn = findLiveChatPanelCloseButton();
     if (!closeBtn) {
-      // close button が見つからない原因:
-      //   1. iframe contentDocument がまだ load 中で内部 DOM が空
-      //   2. close button は出現したが hydration 未完了で disabled / click 不可
-      //   3. 既に panel が closed されている（成功状態）
-      // 1/2 の救済として指数バックオフでリトライする。3 の場合もリトライ上限まで空振りで害なし。
-      // 上限到達後は observer / iframe load の別契機が来るまで止まる。
       scheduleLiveChatCollapseRetry();
       return;
     }
-    // 成功経路: 進行中のリトライがあれば停止する（無駄な再試行を防ぐ）
     cancelLiveChatCollapseRetry();
     liveChatCollapseInProgress = true;
     liveChatClickAttempts++;
 
-    // P1-#4: disconnect → click → takeRecords → reattach ガードで MutationObserver の
-    // 再発火ループを遮断（panel close → DOM 更新 → observer 発火 → 再度 collapseLiveChatIfNeeded
-    // が即座に呼ばれて空振りループになるのを防ぐ）。
     if (liveChatObserver) {
       liveChatObserver.disconnect();
       liveChatObserverTarget = null;
@@ -871,14 +733,7 @@
       fireUserLikeClick(closeBtn);
     }
 
-    // click 成功 *直後* に pre クラスを剥がすと、YouTube が frame の collapsed
-    // transition を DOM 反映する前に display:none が解除されて、frame default expand
-    // state が paint されてしまう（Edge 動画キャプチャで約 270ms expand 表示を確認）。
-    // 解決: frame に `collapsed` 属性が付くまで rAF polling、付いたら剥がす。
-    // タイムアウト 30 フレーム (≈500ms) で fallback 剥がし。
     schedulePreHideRelease();
-    // 過去版の永続 force-hide クラスは付与をやめており、更新後は content script の再注入が
-    // ページ再読込と同時に起きて DOM も新規になるため、残骸の掃除は不要。
   }
 
   let scanScheduled = false;
@@ -890,24 +745,14 @@
       scanRaf = 0;
       scanScheduled = false;
       if (!active || !isVideoFilterPage()) return;
-      // 検索グリッド: フルリロード直後は ytd-video-renderer がまだ DOM に無く、
-      // onSettingsChanged 時点の applySearchGridStyle が空振りして #contents に
-      // .yt-grid-active が付かない（SPA 遷移では yt-navigate-finish 後に renderer が
-      // 揃ってから再実行されるので効くが、ハードリロードだと再実行経路が無く
-      // OFF 時のデフォルト表示のままになる）。observer 経由の scan で renderer 出現後に
-      // 再適用することでリロード初回でもグリッド化される。内部で f("searchGrid") &&
-      // isResultsPage() ゲート済みなので空振りは無害。
       applySearchGridStyle();
-      // 検索ページ向け（既存ロジック）。内部で isResultsPage() ゲートあり。
       removeDistractions();
       highlightThumbnails();
       highlightMismatchedVideos();
-      // フィードページ向け（新ロジック）。内部で isFeedPage() ゲートあり。
       purgeFeedDistractions();
     });
   }
 
-  // ---------- 検索結果のノイズ除去 ----------
   /**
    * 有効化された機能群を 3 つのスキャンパスに集約して実行する。
    *
@@ -925,7 +770,6 @@
   function removeDistractions() {
     if (!isResultsPage()) return;
 
-    // ===== Pass 1: 独立 renderer タグ系を :is() で結合した 1 回スキャン =====
     const tagSelectors = [];
     if (f("shelf")) {
       tagSelectors.push("#primary .ytd-two-column-search-results-renderer ytd-shelf-renderer");
@@ -948,7 +792,6 @@
         if (el.isConnected && !SearchFixer.isInHiddenPage(el)) el.remove();
       });
     }
-    // コースは通常の再生リストと同じ構造なので、サムネイルのバッジの文字だけで見分ける。
     if (f("course")) {
       document.querySelectorAll("#primary yt-lockup-view-model").forEach((item) => {
         if (!item.isConnected || SearchFixer.isInHiddenPage(item)) return;
@@ -958,7 +801,6 @@
       });
     }
 
-    // ===== Pass 2: ytd-video-renderer 属性判定系を 1 ループで処理 =====
     const checkShortsBtn = f("shortsBtn");
     const checkLive = f("live");
     const checkVerified = f("verified");
@@ -972,7 +814,6 @@
           .querySelectorAll("#primary ytd-item-section-renderer ytd-video-renderer")
           .forEach((renderer) => {
             if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) return;
-            // 順番に判定し、最初に該当した条件で remove → 早期 return（重複処理を避ける）
             if (checkShortsBtn && renderer.querySelector("ytd-thumbnail a#thumbnail[href*='/shorts/']")) {
               renderer.remove();
               return;
@@ -982,7 +823,6 @@
               return;
             }
             if (checkLive || checkMembersOnly) {
-              // 新旧のバッジクラスを併記する。文言はフィード側と共用
               const badges = renderer.querySelectorAll("#badges .ytBadgeShapeText, #badges .yt-badge-shape__text, #badges > div > p");
               for (const badge of badges) {
                 const text = badgeLabel(badge.textContent);
@@ -1014,16 +854,6 @@
       } catch {}
     }
 
-    // ===== Pass 3: playlist / mix の独立判定（badge or href ベース） =====
-    // YouTube は検索結果のプレイリスト/ミックスを複数バリアントでレンダする:
-    //   - 横型:      yt-lockup-view-model--horizontal
-    //   - 縦型ラッパ: yt-lockup-view-model.lockup.ytLockupViewModelWrapper（--horizontal を持たない）
-    // 旧実装は `--horizontal` + 旧バッジクラス `.yt-badge-shape__text` + content-image link
-    // 限定だったため、縦型ラッパ + 新バッジクラス `.ytBadgeShapeText`(host は `.ytBadgeShapeHost`)
-    // + content-image link を持たないバリアントを全て取りこぼしていた（実機 ChromeMCP で確認:
-    // 「N 本の動画」バッジ付き縦型プレイリストが消えない）。feed 側 purgeFeedDistractions と同じ
-    // 「全 yt-lockup-view-model を走査し `.ytBadgeShapeHost` と href で判定」方式に統一する。
-    // SPA 遷移で hidden のまま残る別ページのカードは消さない（戻ったときに欠けたままになるため）。
     if (f("playlist") || f("mix")) {
       const checkPlaylist = f("playlist");
       const checkMix = f("mix");
@@ -1032,7 +862,6 @@
           if (!item.isConnected || SearchFixer.isInHiddenPage(item)) return;
           let isPlaylist = false;
           let isMix = false;
-          // 新旧両バッジクラスを併記（新: .ytBadgeShapeHost / 旧: .yt-badge-shape__text）。
           const badgeTexts = Array.from(
             item.querySelectorAll(".ytBadgeShapeHost, .yt-badge-shape__text")
           ).map((b) => (b.textContent ?? "").trim());
@@ -1041,8 +870,6 @@
           } else if (badgeTexts.some((t) => FEED_PLAYLIST_BADGE_RE.test(t))) {
             isPlaylist = true;
           } else {
-            // href フォールバック: content-image link を持たないバリアントもあるので
-            // list= を含む任意の a を見る。RD / start_radio はミックス、それ以外は playlist。
             const link = item.querySelector('a[href*="list="]');
             const href = link?.getAttribute("href") ?? "";
             if (href.includes("&list=RD") || href.includes("&start_radio=1")) {
@@ -1057,14 +884,11 @@
       } catch {}
     }
 
-    // ===== Pass 4: チャンネルブロックリスト（除去 + 登録ボタン注入） =====
     applyChannelBlocklist();
 
-    // ===== Pass 5: 海外チャンネル除外 =====
     applyForeignChannelFilter();
   }
 
-  // ---------- チャンネルブロックリスト ----------
   /**
    * YouTube ホームの公式「このチャンネルは表示しない」に相当する機能を検索結果に提供する。
    *
@@ -1108,19 +932,12 @@
     const key = SearchFixer.extractChannelKeyFromHref(href);
     if (!key) return null;
     const name = (link?.textContent ?? "").trim() || renderer.querySelector("#text.ytd-channel-name")?.textContent?.trim() || key;
-    // ytd-channel-name を持たないカード (ytd-channel-renderer の一部バリアント等) は
-    // #main-link をボタン挿入のアンカーとして代用する (CodeRabbit 指摘: fallback が無いと
-    // ensureBlockButton の host 解決で早期 return してボタンが注入されない)。
     return { key, name, channelName: channelName || link };
   }
 
   /** 登録ボタンをチャンネル名の隣に注入（既存があれば dataset のみ更新 — SPA の renderer 再利用対応）。 */
   function ensureBlockButton(info) {
-    // orphan guard: 新規作成分岐の chrome.i18n.getMessage が context invalidation で throw すると
-    // 呼び出し元 applyChannelBlocklist の forEach が途中停止するため、入口で安全にスキップする。
     if (!chrome.runtime?.id) return;
-    // ボタンは <a> の外（ytd-channel-name の直後の sibling）に置く。<a> 内に置くと
-    // クリックがナビゲーションと競合する（stopPropagation でも :visited 等の副作用が残る）。
     const host = info.channelName?.parentElement;
     if (!host) return;
     let btn = host.querySelector(`:scope > .${BLOCK_BTN_CLASS}`);
@@ -1134,7 +951,6 @@
       btn.addEventListener("click", onBlockButtonClick);
       info.channelName.insertAdjacentElement("afterend", btn);
     }
-    // カードが別のチャンネルに使い回されたら、前のチャンネルの失敗表示を残さない。
     if (btn.dataset.cpaChannelKey !== info.key) removeBlockNote(btn);
     btn.dataset.cpaChannelKey = info.key;
     btn.dataset.cpaChannelName = info.name;
@@ -1160,7 +976,7 @@
   async function onBlockButtonClick(e) {
     e.preventDefault();
     e.stopPropagation();
-    if (!chrome.runtime?.id) return; // orphan 化後は何もしない
+    if (!chrome.runtime?.id) return;
     const btn = e.currentTarget;
     const key = btn?.dataset?.cpaChannelKey;
     const name = btn?.dataset?.cpaChannelName || key;
@@ -1171,11 +987,8 @@
         action: "UPDATE_BLOCKED_CHANNELS", operation: "add", key, name,
       });
       if (!result?.ok) throw new Error(result?.error || "storage-failed");
-      // 除去自体は storage.onChanged → onSettingsChanged → 本 pass 再実行で行われる
     } catch (err) {
-      // popup 側 (removeBlockedChannel の logStorageError) と同様、書き込み失敗の手がかりを console に残す
       console.warn("[Vuora] チャンネルブロックリストの保存に失敗:", err);
-      // 待つ間に機能 OFF・カードの使い回し・拡張の更新があれば、別のチャンネルの隣に出さない。
       if (!chrome.runtime?.id || !btn.isConnected || btn.dataset.cpaChannelKey !== key) return;
       showBlockNote(btn, err?.message === "channel-limit"
         ? chrome.i18n.getMessage("sfBlockChannelLimit") || "The block list is full. Unblock channels you no longer need in the extension popup."
@@ -1193,14 +1006,11 @@
           "#primary ytd-item-section-renderer ytd-video-renderer, " +
           "#primary .ytd-two-column-search-results-renderer ytd-channel-renderer"
         );
-      // Phase 1 (read): offsetParent を含む可視判定とチャンネル情報解決を全カード分先に完了する。
-      // Phase 2 (write): remove / insert をまとめ、カード単位の layout read/write 交互実行を避ける。
       const decisions = [];
       for (const renderer of renderers) {
         if (!renderer.isConnected || SearchFixer.isInHiddenPage(renderer)) continue;
         const info = resolveChannelInfo(renderer);
         if (info) decisions.push({ renderer, info, remove: blockedChannelKeys.has(info.key) });
-        // 使い回されたカードでチャンネルが分からなければ、前のチャンネルのボタンを残さない。
         else renderer.querySelectorAll(`.${BLOCK_BTN_CLASS}, .${BLOCK_NOTE_CLASS}`).forEach((el) => el.remove());
       }
       for (const decision of decisions) {
@@ -1211,7 +1021,6 @@
     } catch {}
   }
 
-  // ---------- 海外チャンネル除外 (hideForeignChannels) ----------
   /**
    * 「自分の国以外のチャンネル」の動画を検索結果 / フィードから除去する。
    *
@@ -1283,7 +1092,6 @@
         return out;
       })();
       aliases.add(region.toLowerCase());
-      // YouTube の UI 言語 → ブラウザの言語 → 英語 の順で照合ロケールを集める。
       const pageLang = document.documentElement.getAttribute("lang");
       const locales = [pageLang, ...languages, "en"].filter(Boolean);
       const seenLocale = new Set();
@@ -1296,11 +1104,9 @@
           if (homeName) aliases.add(String(homeName).trim().toLowerCase());
           for (const code of regionCodes) {
             const name = display.of(code);
-            // Intl.DisplayNames は未知コードで入力をそのまま返すため、変換できた分だけ採用する。
             if (name && name !== code) knownCountries.add(String(name).trim().toLowerCase());
           }
         } catch {
-          // 該当ロケールを持たない環境では他のロケール分のエイリアスで照合する
         }
       }
     }
@@ -1316,7 +1122,6 @@
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || Date.now() - (data.ts || 0) > SearchFixer.FOREIGN_CACHE_TTL_MS) return null;
-      // 別の自国で出した判定は使わない（言語設定が変わると foreign が自国を指し得る）。
       if (data.region !== getForeignHomeInfo().region) return null;
       if (data.origin !== "home" && data.origin !== "foreign" && data.origin !== "unknown") return null;
       foreignOriginCache.set(key, data.origin);
@@ -1334,7 +1139,6 @@
         JSON.stringify({ origin, region: getForeignHomeInfo().region, ts: Date.now() })
       );
     } catch {
-      // QuotaExceeded はメモリキャッシュだけで動作継続（次セッションで再取得）
     }
   }
 
@@ -1347,7 +1151,7 @@
    */
   function classifyCardOrigin(key, text, href) {
     const home = getForeignHomeInfo();
-    if (!home.region) return "unknown"; // 自国が特定できない環境では機能を no-op にする
+    if (!home.region) return "unknown";
     const byText = SearchFixer.detectTextOrigin(text, home.lang, home.region);
     if (byText !== "unknown") return byText;
     if (!key) return "unknown";
@@ -1366,7 +1170,6 @@
   function enqueueForeignCountryFetch(key, href) {
     if (restorePending) return;
     if (foreignFetchInFlight.has(key) || foreignFetchQueue.has(key)) return;
-    // 失敗直後の再投入で 1 チャンネルがセッション上限を使い切らないようにする。
     const failure = foreignFetchFailures.get(key);
     if (failure && (failure.count >= SearchFixer.FOREIGN_FETCH_FAILURE_MAX
       || Date.now() - failure.at < SearchFixer.FOREIGN_FETCH_RETRY_MS)) return;
@@ -1379,7 +1182,6 @@
       }
       return;
     }
-    // href から `/@handle` / `/channel/UC...` のパス部分だけを取り出す（クエリや動画パスを混ぜない）。
     const path = typeof href === "string" ? href.match(/^\/(?:@[^/?#]+|channel\/UC[\w-]+)/)?.[0] : null;
     if (!path) return;
     foreignFetchBudgetUsed++;
@@ -1413,12 +1215,6 @@
    * master OFF / サブ機能 OFF / ページ離脱 / orphan 化のすべてから呼ぶ。
    */
   function abortForeignCountryFetch() {
-    // 未発射のキュー分は予算を消費していないので返却する。減算しないと master OFF や
-    // フィード外への SPA 遷移で abort するたびに予約分がセッション上限を食い潰し、
-    // 機能を再開しても about 取得が早期に打ち切られて判定が実質止まる
-    // （fail-open なので誤除去にはならないが、機能が効かなくなる）。
-    // in-flight 分は各リクエストが捕捉した共有 controller の abort を確認し、
-    // fetchChannelOrigin の finally で減算するので触らない。
     foreignFetchBudgetUsed = Math.max(0, foreignFetchBudgetUsed - foreignFetchQueue.size);
     foreignFetchQueue.clear();
     try { foreignFetchAbort?.abort(); } catch {}
@@ -1437,11 +1233,9 @@
   async function fetchChannelOrigin(key, path) {
     const requestAbort = foreignFetchAbort || new AbortController();
     foreignFetchAbort = requestAbort;
-    let origin = null;      // null = 未確定（キャッシュしない）
+    let origin = null;
     try {
-      if (!chrome.runtime?.id) return; // orphan 化後は静かに諦める
-      // タイムアウト必須（/rere RC-C）: signal が無いと応答が返らない fetch が
-      // FOREIGN_FETCH_CONCURRENCY のスロットを永久占有し、待ち行列全体が停止する。
+      if (!chrome.runtime?.id) return;
       const res = await fetch(`${path}/about`, {
         credentials: "same-origin",
         redirect: "manual",
@@ -1453,27 +1247,21 @@
       if (res.ok) {
         const country = SearchFixer.parseChannelCountry(await res.text());
         const home = getForeignHomeInfo();
-        // country が null（国非公開）なら "unknown" を確定値としてキャッシュし、再取得を防ぐ。
         origin = country
           ? SearchFixer.classifyCountryName(country, home.aliases, home.knownCountries)
           : "unknown";
       }
     } catch {
-      // ネットワークエラー / timeout / opaqueredirect は **未確定**のまま（次の機会に再取得）
     } finally {
-      // 中止の前に届いていた応答も使わない。
       if (requestAbort.signal.aborted) origin = null;
       foreignFetchInFlight.delete(key);
       if (origin) {
         writeForeignCache(key, origin);
         foreignFetchFailures.delete(key);
       }
-      // master OFF / 対象外ページへの遷移など、共有 controller による明示中断だけ返却する。
-      // timeout / 非 OK / 通信失敗まで返すと同じ key が再投入され続け、セッション上限を迂回する。
       else if (requestAbort.signal.aborted) foreignFetchBudgetUsed--;
       else foreignFetchFailures.set(key, { count: (foreignFetchFailures.get(key)?.count ?? 0) + 1, at: Date.now() });
       pumpForeignCountryFetch();
-      // 判定が確定したカードを取り除くため、次フレームでまとめて再スキャンする
       if (origin === "foreign") scheduleForeignRescan();
     }
   }
@@ -1507,7 +1295,6 @@
         const href = link?.getAttribute("href") ?? null;
         const key = SearchFixer.extractChannelKeyFromHref(href);
         const title = renderer.querySelector("#video-title")?.textContent ?? "";
-        // 先頭のリンクはサムネイルで文字が無いことがあるので、名前欄を優先する。
         const channelName = [
           ...renderer.querySelectorAll("ytd-channel-name"),
           ...renderer.querySelectorAll('a[href^="/@"], a[href^="/channel/"]'),
@@ -1517,8 +1304,6 @@
         }
       }
     } catch (err) {
-      // 破壊的操作（カード除去）を含むパスなので、握り潰すと「効かない」と fail-open が
-      // 区別できなくなる（/rere RC-J）。DOM 変更で壊れた場合の手掛かりを 1 回だけ残す。
       if (!foreignFilterErrorLogged) {
         foreignFilterErrorLogged = true;
         console.warn("[Vuora] 海外チャンネル除外の適用に失敗:", err);
@@ -1534,15 +1319,12 @@
     );
     const href = link?.getAttribute("href") ?? null;
     const key = SearchFixer.extractChannelKeyFromHref(href);
-    // タイトルは title 属性 → h3 の順で解決する（カード全体の textContent は使わない。
-    // 「8 か月前」等の相対日付に仮名が混ざり、全カードが自国判定になってしまう罠がある）。
     const titleEl = lockup.querySelector('a[href*="/watch"][title]');
     const title = titleEl?.getAttribute("title") ?? lockup.querySelector("h3")?.textContent ?? "";
     const channelName = link?.textContent ?? "";
     return classifyCardOrigin(key, `${title} ${channelName}`, href) === "foreign";
   }
 
-  // ---------- フィードページ（ホーム / 登録 / 急上昇）の動画フィルタ ----------
   /**
    * フィードページで yt-lockup-view-model 配下の動画フィルタを実行する。
    *
@@ -1565,23 +1347,16 @@
    * 親が無い場合は lockup 自身を remove。
    */
   const FEED_PLAYLIST_BADGE_RE = /^\d+\s*本の動画$|^\d+\s*videos?$/i;
-  // ミックスバッジは日本語環境では「ミックスリスト」、英語環境では「Mix」(YouTube 公式表記)。
-  // ロケール切替ではなく両表記を同じ Set に入れて判定するハイブリッド方式（cf. FEED_LIVE_BADGE_TEXTS）。
   const FEED_MIX_BADGE_TEXTS = new Set([
     "ミックスリスト",
     "Mix",
   ]);
-  // YouTube は時期によりバッジ表記を短縮する（例: "ライブ配信中" → "ライブ" / "プレミア公開" → "プレミア"）。
-  // 現行 (2026-05) は短縮表記。legacy 表記も残しておけば古い動画 retain 表示にも対応できる。
-  // "ステーション" / "STATION" = YouTube が機械生成する BGM 無限放送（ジャンル別ライブ風コンテンツ）。
-  // DOM 上も `ytBadgeShapeThumbnailLive` クラスが付くので Live バッジの variant 扱い。
   const FEED_LIVE_BADGE_TEXTS = new Set([
     "LIVE", "PREMIERE",
     "ライブ", "ライブ配信中",
     "プレミア", "プレミア公開",
     "ステーション", "STATION",
   ]);
-  // 以下は実際の YouTube の応答で確認した表記だけを載せる（比較は badgeLabel で空白をそろえる）。
   const badgeLabel = (text) => (text ?? "").replace(/\u00a0/g, " ").replace(/’/g, "'").trim();
   const FEED_MEMBERS_ONLY_BADGE_TEXTS = new Set([
     "メンバー限定", "Members only", "Nur für Kanalmitglieder", "Réservé aux membres",
@@ -1594,7 +1369,6 @@
     "Official Artist Channel", "公式アーティスト チャンネル", "Offizieller Künstlerkanal", "Canal oficial de artista",
     "Chaîne d'artiste officielle", "공식 아티스트 채널", "Canal oficial do artista", "音乐人官方频道", "藝人官方頻道",
   ]);
-  // コースのサムネイルバッジ（レッスン数）。通常の再生リストは「54 本の動画」のように別の語になる。
   const COURSE_BADGE_RE = /^(?:\d[\d.,]*\s*(?:回のレッスン|lessons?|Lektion(?:en)?|lección|lecciones|leçons?|lição|lições|节课|堂課)|강의\s*\d[\d,]*개)$/i;
 
   /**
@@ -1612,63 +1386,60 @@
     return SearchFixer.extractChannelKeyFromHref(link?.getAttribute("href"));
   }
 
-  // 登録フィードの専用見出しだけを見る。動画タイトルに同じ語があっても巻き込まない。
-  // クラスで隠すことで、OFF・SPA遷移・DOM再利用時に元の欄を復元できる。
   function applySubscriptionsRelevant(enabled = active && features.hideSubscriptionsRelevant === true) {
     const hide = enabled && location.pathname === "/feed/subscriptions";
     for (const section of document.querySelectorAll("ytd-rich-section-renderer")) {
-      const title = section.querySelector("ytd-rich-shelf-renderer #rich-shelf-header h2")?.textContent?.trim();
+      const heading = section.querySelector("ytd-rich-shelf-renderer #rich-shelf-header h2");
+      const titles = Array.from(heading?.querySelectorAll("#title") ?? []);
+      const title = (titles.length > 1 ? visibleTitle(titles, section) : heading)?.textContent?.trim();
       section.classList.toggle("__cpa-sfx-hide-subs-relevant",
         hide && /^(関連が強い|Most relevant)$/i.test(title ?? ""));
     }
+  }
+
+  /**
+   * YouTube は棚の要素を別の棚に使い回し、前の見出しを display:none のまま先頭に残す。
+   * 今の棚の見出しとして、隠れていない最初のものを返す（section 自身の非表示は見ない）。
+   */
+  function visibleTitle(titles, section) {
+    return titles.find((title) => {
+      for (let el = title; el && el !== section; el = el.parentElement) {
+        if (getComputedStyle(el).display === "none") return false;
+      }
+      return true;
+    });
   }
 
   function purgeFeedDistractions() {
     applySubscriptionsRelevant();
     if (!isFeedPage()) return;
 
-    // ホームのおすすめセクション群（「その他のトピック」「ニュース速報」「ゲームルーム」）は
-    // 独立した DOM (ytd-rich-section-renderer) で yt-lockup-view-model 配下の判定とは
-    // 別ロジック。先に処理しておく。旧 removeTopicsSection / removeBreakingNewsSection を
-    // 統合した単一トグル removeFeedSections で一括制御する。
     if (f("removeFeedSections")) {
-      // ChromeMCP 実機検証で確認した DOM 構造:
-      //   ytd-rich-section-renderer (style-scope ytd-rich-grid-renderer)
-      //     └ ytd-chips-shelf-with-video-shelf-renderer
-      //   タイトル: 「その他のトピック」(日本語) / 推定 "Topics for you" (英語)
-      //
-      // :has() で「中に ytd-chips-shelf-with-video-shelf-renderer を持つ section」に絞り、
-      // さらに textContent で「その他のトピック」または "Topics for you" を含むものだけ削除する
-      // 二重ガード（将来的に別の用途で ytd-rich-section-renderer が増えたとき誤削除を防ぐ）。
       const topicSections = document.querySelectorAll(
         "ytd-rich-section-renderer:has(ytd-chips-shelf-with-video-shelf-renderer)"
       );
       for (const section of topicSections) {
         if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
-        const text = section.textContent ?? "";
-        if (text.includes("その他のトピック") || text.includes("Topics for you")) {
-          section.remove();
-        }
+        const isTopic = (el) => /その他のトピック|Topics for you/.test(el.textContent ?? "");
+        if (!isTopic(section)) continue;
+        const labels = Array.from(section.querySelectorAll("*"))
+          .filter((el) => isTopic(el) && !Array.from(el.children).some(isTopic));
+        if (visibleTitle(labels, section)) section.remove();
       }
 
-      // 「ニュース速報」「ゲームルーム」セクションも独立 DOM (ytd-rich-section-renderer)。
-      // 内側 renderer 種別はトピックスとは異なる可能性があるため has() で限定せず、
-      // section title に出現する固有文字列のみで識別する（英語の "Game Room" は推定表記、
-      // 動かなかったら実 DOM の表記に追従する）。
       const sections = document.querySelectorAll("ytd-rich-section-renderer");
       for (const section of sections) {
         if (!section.isConnected || SearchFixer.isInHiddenPage(section)) continue;
-        // 旧実装は section.textContent (サブツリー全体の連結文字列、数百〜数千文字) を毎回計算して
-        // includes 検索していたが、見出し要素 (`#title` / `yt-formatted-string`) の限定走査で
-        // 十分かつ大幅に軽量 (/rere レビュー C-#13)。YouTube の rich section の見出しは
-        // `#title` (id 属性) または `yt-formatted-string` 要素に入る。
-        const title = section.querySelector(
-          "#title, yt-formatted-string"
+        const title = visibleTitle(
+          Array.from(section.querySelectorAll("#title, yt-formatted-string"))
+            .filter((el) => !el.closest("ytd-rich-item-renderer")),
+          section
         );
         const titleText = title?.textContent ?? "";
         if (
           titleText.includes("ニュース速報") || titleText.includes("Breaking news") ||
-          titleText.includes("ゲームルーム") || titleText.includes("Game Room")
+          titleText.includes("ゲームルーム") || titleText.includes("Game Room") ||
+          title?.closest('a[href^="/playables"]')
         ) {
           section.remove();
         }
@@ -1679,10 +1450,8 @@
     const checkLive = f("live");
     const checkPlaylist = f("playlist");
     const checkMix = f("mix");
-    // 履歴ページは視聴済みの動画を見返す場所なので、視聴済みの除去だけ働かせない。
     const checkWatched = f("watched") && location.pathname !== "/feed/history";
     const checkMembersOnly = f("membersOnly");
-    // ブロックリストが空なら per-lockup 照合を丸ごとスキップ（機能 ON 直後・未登録時の無駄走査防止）。
     const checkChannelBlocklist = f("channelBlocklist") && blockedChannelKeys.size > 0;
     const checkForeign = f("hideForeignChannels");
     if (
@@ -1695,30 +1464,24 @@
       if (!lockup.isConnected || SearchFixer.isInHiddenPage(lockup)) continue;
       let shouldRemove = false;
 
-      // 1. Shorts 動画リンク（個別 Shorts カード）
       if (checkShortsBtn && lockup.querySelector('a[href*="/shorts/"]')) {
         shouldRemove = true;
       }
-      // 2. 視聴済み progress overlay
       else if (
         checkWatched &&
         lockup.querySelector(".ytThumbnailOverlayProgressBarHostWatchedProgressBar")
       ) {
         shouldRemove = true;
       }
-      // 3. チャンネルブロックリスト（Set 照合は軽量なのでバッジテキスト解析より先に判定）
       else if (checkChannelBlocklist && blockedChannelKeys.has(resolveLockupChannelKey(lockup))) {
         shouldRemove = true;
       }
-      // 4. 海外チャンネル除外（テキスト判定は軽量、about fetch が要る分は非同期で後追い除去）
       else if (checkForeign && isForeignLockup(lockup)) {
         shouldRemove = true;
       }
-      // 5. バッジテキスト系（ミックス → プレイリスト → ライブ → メンバー限定の順で判定）
       else if (checkMix || checkPlaylist || checkLive || checkMembersOnly) {
         const badges = Array.from(lockup.querySelectorAll(".ytBadgeShapeHost"));
         const badgeTexts = badges.map((b) => badgeLabel(b.textContent));
-        // ミックス判定（特異性が最も高いので最優先）
         if (
           checkMix &&
           (badgeTexts.some((t) => FEED_MIX_BADGE_TEXTS.has(t)) ||
@@ -1726,7 +1489,6 @@
         ) {
           shouldRemove = true;
         }
-        // プレイリスト判定（playlist?list= または「N 本の動画」バッジ）
         else if (
           checkPlaylist &&
           (badgeTexts.some((t) => FEED_PLAYLIST_BADGE_RE.test(t)) ||
@@ -1734,15 +1496,10 @@
         ) {
           shouldRemove = true;
         }
-        // ライブ / プレミア判定
-        // サムネ右下バッジが "ライブ" / "ステーション" 等にマッチ → 動画自体がライブ配信
-        // (`.ytSpecAvatarShapeLiveBadge` のチャンネルアバター赤枠は判定しない。
-        //  チャンネル状態とは無関係に「動画自体がライブかどうか」だけで判定する方針)
         else if (checkLive && (badgeTexts.some((t) => FEED_LIVE_BADGE_TEXTS.has(t))
           || !!lockup.querySelector(".ytBadgeShapeThumbnailLive"))) {
           shouldRemove = true;
         }
-        // メンバー限定判定: チャンネルメンバーシップ加入者のみ視聴可能な動画
         else if (checkMembersOnly && badgeTexts.some((t) => FEED_MEMBERS_ONLY_BADGE_TEXTS.has(t))) {
           shouldRemove = true;
         }
@@ -1756,21 +1513,15 @@
     }
   }
 
-  // ---------- サムネ枠装飾 ----------
   function highlightThumbnails() {
     if (!isResultsPage()) return;
     const enabled = f("highlightThumb");
-    // /opop PF-2: OFF かつ未装飾なら querySelectorAll を走らせず即 return。
-    // highlightThumb はデフォルト OFF なので、99% のユーザーで毎 scan 空走査になる経路を回避。
     const root = document.documentElement;
     if (!enabled && !root.classList.contains("__cpa-sfx-thumb-applied")) return;
     const isDark = root.hasAttribute("dark");
     const items = document.querySelectorAll(
       "ytd-video-renderer.style-scope.ytd-item-section-renderer"
     );
-    // DOMTokenList の remove / add は対象クラスの有無にかかわらず class 属性を書き戻すため、
-    // 毎 scan で全結果へ remove → add すると同じ状態でも属性変更と style 再計算が起きる。
-    // 目標状態と食い違うクラスだけを触り、最終的な class 状態は従来と同一に保つ。
     const want = enabled ? (isDark ? "__cpa-sfx-thumb-dark" : "__cpa-sfx-thumb-light") : null;
     items.forEach((el) => {
       const cls = el.classList;
@@ -1779,8 +1530,6 @@
       }
       if (want && !cls.contains(want)) cls.add(want);
     });
-    // 装飾済みマーカー: SPA で検索結果ページから離れた後の clearThumbnailHighlight が
-    // querySelectorAll を走らせるかどうかをこのフラグで判定 (空走査回避)
     if (enabled && items.length > 0) {
       root.classList.add("__cpa-sfx-thumb-applied");
     } else {
@@ -1789,8 +1538,6 @@
   }
 
   function clearThumbnailHighlight() {
-    // 装飾済みマーカーが無いなら querySelectorAll は不要 (subs/channels 等の非結果ページで空走査になるのを回避)。
-    // /rere v1.0.30+ 計測で SIGNIF シナリオの hot path に出てきたので追加 (cxcx Self 0ms / Total 1.1ms の元凶)。
     if (!document.documentElement.classList.contains("__cpa-sfx-thumb-applied")) return;
     document.documentElement.classList.remove("__cpa-sfx-thumb-applied");
     document
@@ -1798,19 +1545,15 @@
       .forEach((el) => el.classList.remove("__cpa-sfx-thumb-dark", "__cpa-sfx-thumb-light"));
   }
 
-  // ---------- キーワード非マッチ動画のグレー化 ----------
   function applyDemoteStyleInjection() {
     const enabled = f("demoteUnmatched");
     const existing = document.getElementById(STYLE_ID_DEMOTE);
     if (!enabled) {
-      // 機能 OFF 経路: existing が無い = 過去に style を一度も注入してない = 装飾要素も無い (前提条件)。
-      // この場合 querySelectorAll(.demoted) は確実に 0 件なので走査を skip する (cxcx 計測で空走査が SIGNIF 経路に出た)。
       if (!existing) return;
       existing.remove();
       document
         .querySelectorAll(`.${CLASS_DEMOTED}`)
         .forEach((el) => el.classList.remove(CLASS_DEMOTED));
-      // 判定済みの印も外す（残すと、ON に戻したとき表示中の動画がグレーにならない）。
       clearProcessedMarks();
       return;
     }
@@ -1839,8 +1582,6 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  // ストップワードは英語の汎用語のみ。日本語の助詞は分かち書きされていないため除外不可（実害最小）。
-  // /opop PF-3: rAF ごとの Set 再生成を避けて module-scope に移動 (GC プレッシャ削減)。
   const STOP_WORDS = new Set([
     "a", "an", "the", "is", "are", "of", "in", "on", "at", "for", "with", "by", "and", "or",
   ]);
@@ -1852,14 +1593,12 @@
     const params = new URLSearchParams(location.search);
     const query = (params.get("search_query") ?? "").trim();
 
-    // 1 文字の除外は ASCII 英数字だけ（漢字などは 1 文字でも意味がある）。
     const keywords = query
       .toLowerCase()
       .split(/\s+/)
       .map((w) => w.replace(/^["“”＂]+|["“”＂]+$/g, ""))
       .filter((w) => w !== "" && !/^[a-z0-9]$/.test(w) && !STOP_WORDS.has(w));
     if (keywords.length === 0) {
-      // 前の検索語で付いたグレーを残さない。
       document.querySelectorAll(`.${CLASS_DEMOTED}`).forEach((el) => el.classList.remove(CLASS_DEMOTED));
       clearProcessedMarks();
       return;
@@ -1869,7 +1608,6 @@
       const container = video.querySelector("#dismissible");
       if (!container) return;
       const titleText = (video.querySelector("#video-title")?.textContent ?? "").toLowerCase();
-      // 題名が入る前のカードは判定せず、次の走査へ回す。
       if (!titleText.trim()) {
         container.classList.remove(CLASS_DEMOTED);
         demoteSignatures.delete(video);
@@ -1885,7 +1623,6 @@
     });
   }
 
-  // ---------- 動画ページ（コメント欄・ライブチャット欄非表示） ----------
   function removeCommentsToggle() {
     commentsToggle?.remove();
     commentsToggle = null;
@@ -1940,40 +1677,19 @@
       stopCommentsControl();
       commentsRevealed = false;
     }
-    // ライブチャットは JS 側で公式トグルを押し、先制非表示は youtube-early.js と pre クラスが担う。
   }
 
-  // ---------- ホームのリッチグリッド列数 ----------
   function applyHomeGridStyle() {
     const existing = document.getElementById(STYLE_ID_HOME_GRID);
-    // 列数を 4/5/6 に明示指定したときは従来どおりグリッド化（非破壊）。さらに `homeGrid` トグル
-    // ON のときは列数『自動』(gridItems=0) でもグリッド化する（列数は YouTube 標準列数 = var）。
     const fixedCols = gridItems === 4 || gridItems === 5 || gridItems === 6;
-    // ページゲート (isFeedPage): この機能は「ホーム/フィードのグリッド整列」が目的なので
-    // ホーム (`/`) + `/feed/*` に限定する。ゲート無しだと注入 <style> が全ページに残り、
-    // チャンネルページ (`/@handle` 等) の「動画」タブの `ytd-rich-grid-renderer` にも当たる。
-    // すると初回ロード中にグリッド強制でレイアウト高さが変化 → YouTube のスクロール連動バナー
-    // ヘッダー (tp-yt-app-header) が collapse/expand を一度誤判定 →「チャンネルバナーが点滅」する
-    // 不具合が出ていた (実機確認・ゆろさん報告)。隣の applySearchGridStyle() が isResultsPage() で
-    // ゲートしているのと同じ流儀に揃える。/feed/channels は isFeedPath 対象外 (subsChannelsGrid が
-    // 別途担当) なので、ここで grid CSS が二重適用されることもない。
     const valid = active && isFeedPage() && (fixedCols || f("homeGrid"));
     if (!valid) {
       if (existing) existing.remove();
       return;
     }
-    // 列数: 4/5/6 はその固定値、それ以外（自動 + homeGrid ON）は YouTube 標準列数を保持する
-    // CSS 変数 `--ytd-rich-grid-items-per-row`（メディアクエリ追従、未定義時 3 フォールバック）。
     const columnsDecl = fixedCols
       ? `repeat(${gridItems}, minmax(0, 1fr))`
       : "repeat(var(--ytd-rich-grid-items-per-row, 3), minmax(0, 1fr))";
-    // ホームのリッチグリッドは `ytd-rich-grid-renderer > #contents` が
-    // `display:flex; flex-wrap:wrap` で、`ytd-rich-item-renderer` と全幅の
-    // `ytd-rich-section-renderer`(Shorts 等の棚) がフラットに並ぶ。旧実装はアイテム幅だけを
-    // 上書きしていたが、全幅の棚が flex-wrap 中に挟まると手前の行が埋まりきらず棚が次行に回り、
-    // 「追加読み込みで N 件目以降が空きセルを飛ばして左端から並ぶ」隙間が出る（実機確認済み）。
-    // → コンテナ自体を CSS Grid 化し、`grid-auto-flow: row dense` で棚の手前の空きセルを
-    //    後続アイテムで埋めて連続配置する。棚 / continuation は 1 行全幅 span。
     const cssRule = `
       ytd-rich-grid-renderer > #contents {
         display: grid !important;
@@ -2007,26 +1723,16 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  // ---------- 検索結果グリッド表示 ----------
   function applySearchGridStyle() {
     const existing = document.getElementById(STYLE_ID_SEARCH_GRID);
     const enabled = f("searchGrid") && isResultsPage();
     if (!enabled) {
       if (existing) existing.remove();
-      // grid-active クラスを掃除
       document
         .querySelectorAll("#contents.yt-grid-active")
         .forEach((c) => c.classList.remove("yt-grid-active"));
       return;
     }
-    // grid クラスは「全 section を束ねる外側コンテナ」(ytd-section-list-renderer > #contents)
-    // に付ける。検索は追加読み込みごとに別の ytd-item-section-renderer (= 別の内側 #contents)
-    // を作るため、内側 #contents ごとに grid 化すると各 section が左端から再配置されて境界に
-    // 隙間ができる (5 列で 7 件 → 8 件目が次行左端から、の現象)。外側に grid を当て、内側の
-    // section / #contents を CSS で display:contents に畳むことで、全 ytd-video-renderer を
-    // section をまたいだ単一グリッドに連続配置する (buildSearchGridCss 側で実装)。
-    // 外側コンテナは continuation でも安定して存在し続けるので、scheduleScan 経由の再適用でも
-    // 同じ要素にクラスが付くだけ (冪等)。
     document
       .querySelectorAll("ytd-search ytd-section-list-renderer > #contents")
       .forEach((c) => c.classList.add("yt-grid-active"));
@@ -2043,19 +1749,6 @@
   }
 
   function buildSearchGridCss(columns) {
-    // columns: 4/5/6 = ユーザー指定の固定列、それ以外 (0 = 自動) = ホームのリッチグリッドと
-    // 同じ列数に揃える。
-    //
-    // 自動時に YouTube が `<html>` に設定する CSS 変数 `--ytd-rich-grid-items-per-row`
-    // （ホームの動画グリッドの現在の列数 = メディアクエリ追従）をそのまま使うことで、
-    // 「ホームは 4 列なのに検索は 2 列」のような列数不一致を防ぐ。検索ページには
-    // `ytd-rich-grid-renderer` 自体は無いが、この変数は html から継承されるので参照可能
-    // （subsChannelsGrid も同じ変数活用の発想）。未定義時は 3 をフォールバック。
-    //
-    // 重要: トラックは必ず `minmax(0, 1fr)` を使う。`1fr` (= `minmax(auto, 1fr)`) だと
-    // 検索結果カード内のサムネ / タイトルの min-content がトラックを押し広げて列幅が
-    // バラバラになり「490px 689px 490px」のような破綻を起こす（subsChannelsGrid も
-    // 同じ理由で `minmax(0, 1fr)` を採用済み）。
     const columnsDecl =
       columns >= 4
         ? `repeat(${columns}, minmax(0, 1fr))`
@@ -2178,17 +1871,6 @@
     `;
   }
 
-  // ==========================================================================
-  // 登録チャンネル拡張（A1 leftnav 全件注入 / A2 ショートカット / C グリッド化）
-  // YouTube の左サイドバー「登録チャンネル」は表示件数に上限があり、ソートも標準では
-  // 提供されないため、本拡張は以下の 3 サブ機能で補強する:
-  //   - subsLeftnavInjectAll: guide（MAIN world）の並び・配信中の印 + /feed/channels の追加分を
-  //                          leftnav の登録欄へ自前コンテナで描画（配信中を先頭、ネイティブ項目は CSS で隠す）
-  //   - subsAllShortcut:     leftnav 見出し横に /feed/channels への 1 クリックボタン追加
-  //   - subsChannelsGrid:    /feed/channels をレスポンシブグリッド化 + 検索 + ソート + lazy
-  //                          fetch で最新動画サムネ取得（チャンネルページ HTML から og:image
-  //                          + externalId を抽出。sessionStorage に 24h キャッシュ）
-  // ==========================================================================
 
   const SUBS_INJECT_MARKER = "__cpa-sfx-subs-injected";
   const SUBS_SHORTCUT_MARKER = "__cpa-sfx-subs-shortcut";
@@ -2196,30 +1878,18 @@
   const SUBS_GRID_CLASS = "__cpa-sfx-subs-grid";
   const SUBS_THUMB_CLASS = "__cpa-sfx-subs-thumb";
   const SUBS_CARD_MARKER_ATTR = "data-cpa-subs-card";
-  // v3: v2 は `parseSubsListFromDocument` が DOM の `<img src>` だけを見ていたため、
-  // YouTube の lazy hydrate により可視範囲外チャンネルの src が空文字になっており、
-  // leftnav 注入時にアイコンが欠落するバグがあった。v3 では ytInitialData JSON から
-  // thumbnail URL を取り出すため空 URL は出ない。旧 v2 cache は schema bump で破棄する。
-  // v4: 並べ替え種別 `sort`（guide のもの）・channelId・shelf・href を足した。sort が変わると並びも
-  // 追加分の範囲も変わるため、sort 不一致の cache は読み込み側で無効にする。旧 v3 は起動時に removeItem する。
   const SUBS_CACHE_LIST_KEY = "__cpa_subs_list_v4";
   try {
     sessionStorage.removeItem("__cpa_subs_list_v3");
   } catch {
-    // sessionStorage 不可の環境は無視
   }
   const SUBS_LIST_CLASS = "__cpa-sfx-subs-list";
   const SUBS_LIVE_CLASS = "__cpa-sfx-subs-live";
   const SUBS_FRESH_CLASS = "__cpa-sfx-subs-fresh";
-  // MAIN world の youtube-guide-subs-main.js との postMessage 契約（同ファイルと一致させる）。
   const SUBS_GUIDE_CHANNEL = "__cpa_youtube_guide_subs_v1";
   const SUBS_CHANNEL_ID_RE = /^UC[\w-]{22}$/;
   const SUBS_GUIDE_TIMEOUT_MS = 1500;
   const SUBS_GUIDE_MAX_MESSAGE_CHARS = 256 * 1024;
-  // v6 (2026-05-13): HTML 内の最初の `"videoId":"..."` を採用する旧ロジックは「削除済み / 非公開動画」
-  // を引いて灰色 + 三点リーダーのプレースホルダーが表示される問題があった。v6 では複数 videoId 候補を
-  // 並列 HEAD で篩い分け、`maxresdefault.jpg` が **200** を返すものだけ採用する。全部 404 なら null
-  // を cache 保存（プレースホルダー画像は表示しない）。旧 v5 cache は強制 invalidate。
   const SUBS_CACHE_THUMB_PREFIX = "__cpa_subs_thumb_v6::";
   const SUBS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -2240,13 +1910,11 @@
    * を起こすバグを防ぐ。fetch 開始時に add、finally で delete。*/
   const subsThumbFetchingHandles = new Set();
   const subsThumbFetchQueue = [];
-  // 取得中に差し替わった同じハンドルのカード。取得の完了後に 1 回だけ再投入する。
   const subsThumbWaitingCards = new Map();
   /** 取得に失敗したチャンネル。key → { card, attempts, timer }（待っていなければ timer は 0）。 */
   const subsThumbRetries = new Map();
   let subsThumbFetchActive = 0;
   let subsThumbFetchAbort = null;
-  // 初回の候補抽出時だけ生成し、matchAll が元の lastIndex を変更しない性質で共有する。
   let subsThumbPatterns = null;
   /** @type {{toolbar:HTMLElement,search:HTMLInputElement,observer:IntersectionObserver|null}|null} */
   let subsGridState = null;
@@ -2258,9 +1926,7 @@
   let subsGridResizeListener = null;
   /** @type {number} resize debounce timer */
   let subsGridResizeTimer = 0;
-  // sort は操作を妨げず、応答と DOM の一致が確認できた場合のみラベルを補正する。
   let subsSortRepair = null;
-  // 要求 ID がなく旧応答を識別できない場合は、ページ再読込まで補正を停止する。
   let subsSortFrozen = false;
   /** @type {MutationObserver|null} leftnav の subs section #items を監視して再注入する observer */
   let leftnavInjectObserver = null;
@@ -2304,9 +1970,6 @@
 
   /** 中央ディスパッチャ: onSettingsChanged から呼ばれる。各機能内で OFF 時 cleanup を実施。 */
   function applySubsFeatures() {
-    // leftnav は SPA navigation で YouTube が破壊・再構築する。
-    // MutationObserver による「section 出現待ち + 注入要素消失検知 → 再注入」を仕掛けて
-    // どのタイミング・どのページからでも確実に注入されるようにする。
     ensureLeftnavObservers();
     applySubsLeftnavInjection();
     applySubsAllShortcut();
@@ -2320,30 +1983,22 @@
    *      書き換えて注入要素を消したときに再注入する
    */
   function ensureLeftnavObservers() {
-    // 機能 OFF 時は監視も停止
     if (!f("subsLeftnavInjectAll") && !f("subsAllShortcut")) {
       detachLeftnavObservers();
       return;
     }
     const section = findSubsSection();
     if (!section) {
-      // section 未出現: body 監視で待つ
       if (!leftnavBodyObserver) {
         leftnavBodyObserver = new MutationObserver(() => {
-          // /rere B2-012/B2-018: extension reload で orphan 化したら全 observer / timer を停止
           if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
-          // YouTube ホームでは数十件/秒の childList mutation が発火するため、
-          // findSubsSection() の DOM クエリを 100ms debounce で集約して CPU 負荷を抑制
-          // する (/rere C 3-C)。
           if (leftnavBodyScanTimer) return;
           leftnavBodyScanTimer = setTimeout(() => {
             leftnavBodyScanTimer = 0;
             const found = findSubsSection();
             if (found) {
-              // body 監視は不要になったので停止
               leftnavBodyObserver?.disconnect();
               leftnavBodyObserver = null;
-              // 注入と #items 観察 attach
               scheduleLeftnavReinject();
               attachItemsObserver(found);
             }
@@ -2356,7 +2011,6 @@
       }
       return;
     }
-    // section 既に出現: items 監視
     attachItemsObserver(section);
   }
 
@@ -2364,14 +2018,12 @@
     if (leftnavSectionWatched === section && leftnavInjectObserver) return;
     leftnavSectionWatched = section;
     if (leftnavInjectObserver) {
-      try { leftnavInjectObserver.disconnect(); } catch {}
+      leftnavInjectObserver.disconnect();
     }
     const items = subsItemsOf(section);
     if (!items) return;
     leftnavInjectObserver = new MutationObserver(() => {
-      // /rere B2-012/B2-018: extension reload で orphan 化したら全 observer / timer を停止
       if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
-      // 機能 ON かつ注入要素が居ない場合のみ再注入
       if (!f("subsLeftnavInjectAll") && !f("subsAllShortcut")) return;
       subsListWaiting = false;
       scheduleLeftnavReinject();
@@ -2381,11 +2033,11 @@
 
   function detachLeftnavObservers() {
     if (leftnavBodyObserver) {
-      try { leftnavBodyObserver.disconnect(); } catch {}
+      leftnavBodyObserver.disconnect();
       leftnavBodyObserver = null;
     }
     if (leftnavInjectObserver) {
-      try { leftnavInjectObserver.disconnect(); } catch {}
+      leftnavInjectObserver.disconnect();
       leftnavInjectObserver = null;
     }
     leftnavSectionWatched = null;
@@ -2404,10 +2056,6 @@
     if (leftnavReinjectTimer) return;
     leftnavReinjectTimer = setTimeout(() => {
       leftnavReinjectTimer = 0;
-      // observer guard: 自身の DOM 書き込み (appendChild / insertBefore) が
-      // leftnavInjectObserver の childList:true で再発火するのを防ぐ。
-      // disconnect → render → takeRecords (蓄積分破棄) → observe で再接続する
-      // Amazon 月別合計と同じガードパターン（rere レビュー B1 2-D）。
       if (leftnavInjectObserver) {
         try { leftnavInjectObserver.disconnect(); } catch {}
       }
@@ -2415,29 +2063,20 @@
         applySubsLeftnavInjection();
         applySubsAllShortcut();
       } finally {
-        // applySubsLeftnavInjection / applySubsAllShortcut の中で
-        // detachLeftnavObservers → ensureLeftnavObservers が走って leftnavInjectObserver や
-        // leftnavSectionWatched が更新される可能性がある。finally で **状態を再取得**して
-        // stale items に observe したり、新規 observer に観察対象を与え忘れる経路を塞ぐ
-        // (/rere B1-S2-3)。
         const finalObserver = leftnavInjectObserver;
         const finalSection = leftnavSectionWatched;
         if (finalObserver && finalSection) {
           const freshItems = subsItemsOf(finalSection);
           if (freshItems) {
-            try { finalObserver.takeRecords(); } catch {}
-            try { finalObserver.observe(freshItems, { childList: true }); } catch {}
+            finalObserver.takeRecords();
+            finalObserver.observe(freshItems, { childList: true });
           }
         }
       }
     }, 80);
   }
 
-  // ----- 共通 helpers -----
 
-  // guide の形は 2 通りある。旧: 登録チャンネルが独立した ytd-guide-section-renderer で、項目は直下の #items。
-  // 新（2026-12〜）: guide 全体が 1 つの ytd-guide-section-renderer になり、登録チャンネルはその中の
-  // 折りたたみ欄（ytd-guide-collapsible-section-entry-renderer）で、項目は #section-items。
   const SUBS_COLLAPSIBLE_TAG = "ytd-guide-collapsible-section-entry-renderer";
 
   /**
@@ -2455,15 +2094,11 @@
       const a = e.querySelector("a");
       const t = a?.getAttribute("title");
       const named = t === "登録チャンネル" || t === "Subscriptions";
-      // 新 guide の見出しは /feed/subscriptions へ遷移し、旧 guide の見出し（折りたたみ要素の中にある）は
-      // /feed/channels へ遷移する。名前だけで折りたたみ要素を選ぶと、旧 guide で見出し要素の空の
-      // #section-items を登録欄と取り違えるため、折りたたみ欄は遷移先で見分ける。
       const collapsible = e.closest(SUBS_COLLAPSIBLE_TAG);
       if (collapsible?.querySelector("#section-items")
         && (a?.getAttribute("href") || "").startsWith("/feed/subscriptions")) {
         return collapsible;
       }
-      // 日英以外の旧 guide は見出しの文字で判別できないので、遷移先でも見分ける。
       if (named || (a?.getAttribute("href") || "").startsWith("/feed/channels")) {
         return e.closest("ytd-guide-section-renderer");
       }
@@ -2504,9 +2139,6 @@
     return extractCleanText(title || main);
   }
 
-
-  // ----- A1: leftnav 全件注入 -----
-
   /**
    * 入口: 機能 ON なら MAIN world の guide へ要求を出す（描画は応答が届いてから）。OFF なら全撤去。
    * 呼び出し元は設定変更・遷移・#items 変化・可視化・MAIN の available で、定期タイマーは持たない。
@@ -2526,7 +2158,6 @@
     subsGuideListening = true;
     window.addEventListener("message", onSubsGuideMessage);
     document.addEventListener("visibilitychange", onSubsGuideVisibility);
-    // 遷移前に出した要求・描画待ちの結果を捨てる（遷移後は yt-navigate-finish が再要求する）。
     document.addEventListener("yt-navigate-start", invalidateSubsRender);
     document.addEventListener("click", onSubsSubscribeClick, true);
     document.addEventListener("yt-navigate-finish", onSubsNavigateFinish);
@@ -2544,7 +2175,6 @@
     subsListStale = true;
     subsListWaiting = true;
     subsDocumentStale = true;
-    // 読込時の ytInitialData は、DOM が更新されたあとも解除前のままなので以後使わない。
     subsSpaNavigated = true;
     abortSubsListFetch();
     subsListFetchBackoffMs = 0;
@@ -2573,7 +2203,6 @@
     document.removeEventListener("click", onSubsSubscribeClick, true);
     document.removeEventListener("yt-navigate-finish", onSubsNavigateFinish);
     document.removeEventListener("yt-page-data-updated", onSubsPageDataUpdated);
-    // 取り直しが済むまでの「古い」印は OFF→ON をまたいで残し、GET の成功だけが消す。
     subsListWaiting = false;
   }
 
@@ -2598,9 +2227,6 @@
     invalidateSubsRender();
     const id = crypto.randomUUID();
     subsGuidePendingId = id;
-    // MAIN world が無い・応答しない場合、描画前ならネイティブのままにする（旧方式へは戻さない）。
-    // 描画済みなら現在の一覧を残す（ちらつき防止）。どちらも要求 id は有効のままで、遅れて届いた応答は
-    // 世代が変わっていなければ受け付ける（遷移開始・OFF・新しい要求で世代が変わると捨てる）。
     subsGuideTimer = setTimeout(() => {
       if (subsGuidePendingId !== id) return;
       subsGuideTimer = 0;
@@ -2659,16 +2285,16 @@
   function withSubsItemsObserverPaused(write) {
     const observer = leftnavInjectObserver;
     if (observer) {
-      try { observer.disconnect(); } catch {}
+      observer.disconnect();
     }
     try {
       write();
     } finally {
       if (observer && leftnavInjectObserver === observer) {
-        try { observer.takeRecords(); } catch {}
+        observer.takeRecords();
         const items = subsItemsOf(leftnavSectionWatched);
         if (items) {
-          try { observer.observe(items, { childList: true }); } catch {}
+          observer.observe(items, { childList: true });
         }
       }
     }
@@ -2682,11 +2308,9 @@
     } catch {
       feed = null;
     }
-    // OFF・遷移・新しい応答の後に届いた結果は捨てる。
     if (gen !== subsRenderGen || !f("subsLeftnavInjectAll")) return;
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
     const list = feed || [];
-    // まずキャッシュ（無ければ guide だけ）で描き、配信中の取得が済んだら描き直す。
     const cached = readSubsLiveCache(true);
     paintSubsLeftnav(payload.entries, list, cached);
     if (!shouldScanSubsLive(payload, list)) return;
@@ -2753,7 +2377,7 @@
     const abort = new AbortController();
     subsLiveAbort = abort;
     const run = (async () => {
-      await null; // document 経路でも finally が subsLiveInFlight の代入より後に走るようにする
+      await null;
       try {
         const json = fromDocument || await fetchSubsFeedFirstPage(abort.signal);
         if (abort.signal.aborted) return null;
@@ -2789,7 +2413,7 @@
       if (t.indexOf("ytInitialData") === -1) continue;
       const raw = extractVarAssignmentJson(t, "ytInitialData");
       if (!raw) continue;
-      try { return JSON.parse(raw); } catch { /* 次の script を試す */ }
+      try { return JSON.parse(raw); } catch { }
     }
     return null;
   }
@@ -2804,13 +2428,10 @@
       signal: AbortSignal.any([signal, AbortSignal.timeout(SearchFixer.SUBS_FETCH_TIMEOUT_MS)]),
     });
     if (!res.ok) return null;
-    // Content-Length が上限超えなら本文を読まずに失敗扱いにする。
     const declared = Number(res.headers?.get?.("content-length"));
     if (Number.isFinite(declared) && declared > SUBS_LIVE_MAX_BODY_CHARS) return null;
     const html = await res.text();
-    // parse 前の上限（Content-Length が無い・偽りのときの保険。読み込み後の文字数で判定する）。
     if (typeof html !== "string" || html.length > SUBS_LIVE_MAX_BODY_CHARS) return null;
-    // 別タブでアカウントを切り替えた後の応答は使わない。
     const accountId = getCurrentYouTubeAccountId();
     if (accountId && SearchFixer.extractYouTubeAccountKey(html) !== accountId) return null;
     const raw = extractVarAssignmentJson(html, "ytInitialData");
@@ -2830,7 +2451,7 @@
     }
     withSubsItemsObserverPaused(() => {
       for (const child of Array.from(items.children)) {
-        if (child.classList.contains(SUBS_INJECT_MARKER)) child.remove(); // 旧形式
+        if (child.classList.contains(SUBS_INJECT_MARKER)) child.remove();
       }
       for (const stray of document.querySelectorAll(`.${SUBS_LIST_CLASS}`)) {
         if (stray.parentNode !== items) stray.remove();
@@ -2841,7 +2462,6 @@
         box.className = SUBS_LIST_CLASS;
       }
       reconcileSubsEntries(box, plan);
-      // 「もっと見る」(ytd-guide-collapsible-entry-renderer) の直前。無ければ末尾。
       const expander = Array.from(items.children)
         .find((c) => c.localName === "ytd-guide-collapsible-entry-renderer") || null;
       if (box.parentNode !== items || box.nextElementSibling !== expander) items.insertBefore(box, expander);
@@ -2912,10 +2532,6 @@
     link.className = SUBS_INJECT_MARKER;
     link.setAttribute("data-cpa-key", ch.key);
     link.setAttribute("data-cpa-sig", subsEntrySig(ch));
-    // ch.href は ytInitialData の navigationEndpoint.commandMetadata.webCommandMetadata.url から
-    // 来るパス相対 (`/@handle`) のはず。`javascript:` / `data:` 等が紛れ込んだ場合に <a> クリックで
-    // page world でスクリプト実行される経路を遮断する (/rere レビュー A2-I-2)。
-    // 通常の YouTube ハンドル URL は `/` または `https://` 始まりなのでこの 2 形式のみ allowlist。
     link.href = SearchFixer.normalizeChannelHref(ch.href);
     link.title = ch.name;
     link.setAttribute("data-handle", ch.handle);
@@ -2925,14 +2541,8 @@
       img.src = avatarUrl;
       img.alt = "";
       img.loading = "lazy";
-      // referrerPolicy はブラウザデフォルト (strict-origin-when-cross-origin) に任せる。
-      // no-referrer を強制すると Google CDN が hot-link 保護で 403 を返すケースがある。
       link.appendChild(img);
     } else {
-      // ytInitialData も DOM scan も avatarUrl を取得できなかった場合のフォールバック。
-      // 24px 円プレースホルダにチャンネル名の頭文字 1 文字を描画。アイコン領域を空のままに
-      // するとテキストだけがズレた位置に出て leftnav の縦リズムが崩れるため、少なくとも
-      // 円の場所だけは確保する。
       const fallback = document.createElement("span");
       fallback.className = "__cpa-sfx-leftnav-fallback";
       fallback.setAttribute("aria-hidden", "true");
@@ -2953,10 +2563,6 @@
   function normalizeAvatarUrl(url) {
     if (!url || typeof url !== "string") return "";
     if (url.startsWith("//")) return "https:" + url;
-    // ytInitialData の thumbnail.url は通常 https:// または // のプロトコル相対形式だが、
-    // CDN 設定ミス / 中間者 / 将来の改ざんで `javascript:` / `data:` 等が紛れ込んだ場合に
-    // `<img src>` 経由で onerror ハンドラが isolated world で発火する経路を遮断する
-    // (/rere レビュー A2-I-1)。http(s) 以外のスキームは空文字で拒否。
     if (!url.startsWith("https://") && !url.startsWith("http://")) return "";
     return url;
   }
@@ -2972,10 +2578,7 @@
     if (fromCache) return fromCache;
     if (restorePending) return null;
     if (location.pathname === "/feed/channels" && !subsDocumentStale && !subsListStale) {
-      // document 内の ytInitialData は読込時のまま。FEchannels と確定でき、かつ読込後に SPA 遷移が無いときだけ
-      // 使い、それ以外は最新の DOM を解析する。どちらも空なら下の fetch へ進む。
       const list = parseSubsListFromDocument(document, true);
-      // lazy hydrate 前の DOM はアバターが空のことがあるため、欠けた一覧は 24h キャッシュに残さない。
       if (list.length > 0) {
         if (list.every((c) => c.avatarUrl)) writeSubsListCache(list, guideSort);
         subsKeptList = { list, accountId: getCurrentYouTubeAccountId() };
@@ -2984,29 +2587,18 @@
     }
     if (subsListWaiting) return keptSubsList();
     if (subsListFetchInFlight) return subsListFetchInFlight;
-    // どのアカウントのページか分からなければ、応答を照合もキャッシュもできないので取得しない。
     const accountId = getCurrentYouTubeAccountId();
     if (!accountId) return null;
-    // 直近の失敗から exponential backoff 期間内ならスキップする。社内プロキシ環境で
-    // /feed/channels が 401/302 を返し続ける状況で 80ms 毎の永続リトライを防ぐ
-    // (/rere B1-S2-4)。Cookie/プロキシ改善後の自然回復を妨げないよう上限 60s。
     if (subsListFetchBackoffMs > 0 && Date.now() - subsListFetchLastFailedAt < subsListFetchBackoffMs) {
       return keptSubsList();
     }
     const run = (async () => {
-      // 途中の OFF（中止）は失敗に数えないので、自分の signal を手元に持つ。
       const abort = new AbortController();
       subsListFetchAbort = abort;
       try {
-        // same-origin 認証 fetch: 登録チャンネル一覧はログインセッション必須なので credentials は
-        // "same-origin" 固定 (omit にすると未ログイン扱いで取得不能)。referrerPolicy / ALLOWED_HOSTS は
-        // same-origin では無意味なので付けない。redirect:"manual" でプロキシ環境の cross-origin 302 を
-        // opaqueredirect (res.ok===false) 扱いにし YouTube Cookie 漏洩を塞ぐ (keepalive.js と同型、
-        // external CDN 向けの fetch 4 原則とは別パターン — references/patterns.md「外部 fetch allowlist 設計」参照)。
         const res = await fetch("/feed/channels", {
           credentials: "same-origin",
           redirect: "manual",
-          // 登録・解除の直後は、ブラウザーの HTTP キャッシュにある一覧が古い。
           cache: "no-store",
           signal: AbortSignal.any([
             abort.signal,
@@ -3021,7 +2613,6 @@
         }
         const html = await res.text();
         if (abort.signal.aborted) return keptSubsList();
-        // 別タブでアカウントを切り替えると、応答は表示中のページと別のアカウントの一覧になる。
         if (SearchFixer.extractYouTubeAccountKey(html) !== accountId) {
           subsListFetchLastFailedAt = Date.now();
           subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
@@ -3031,7 +2622,7 @@
         const list = parseSubsListFromDocument(doc);
         if (list.length > 0) {
           writeSubsListCache(list, guideSort);
-          subsListFetchBackoffMs = 0; // 成功で backoff リセット
+          subsListFetchBackoffMs = 0;
           subsListStale = false;
         } else if (keptSubsList()) {
           subsListFetchLastFailedAt = Date.now();
@@ -3045,7 +2636,6 @@
         subsListFetchBackoffMs = Math.min(60000, Math.max(2000, subsListFetchBackoffMs * 2));
         return keptSubsList();
       } finally {
-        // 中止した取得が後から終わっても、次の取得の状態は消さない。
         if (subsListFetchAbort === abort) {
           subsListFetchInFlight = null;
           subsListFetchAbort = null;
@@ -3062,13 +2652,8 @@
    *   表示中のページの ytInitialData は、FEchannels と確定でき、読込後に SPA 遷移が無いときだけ使う。
    */
   function parseSubsListFromDocument(doc, isLivePage = false) {
-    // v3: ytInitialData JSON から取るのが第一手段。YouTube は lazy hydrate により DOM の
-    // `<img src>` を空のままにしておくケースが多く（実機で 157 件中 146 件が空という壊滅的状況を確認）、
-    // DOM scan のみだと avatarUrl が大量に欠落して leftnav にアイコンなし注入が量産される。
-    // ytInitialData は SSR 時点で全件分の thumbnail URL を含むため確実。
     const fromJson = isLivePage && subsSpaNavigated ? [] : parseSubsListFromYtInitialData(doc, isLivePage);
     if (fromJson.length > 0) return fromJson;
-    // フォールバック: ytInitialData が抽出できなかった場合の DOM scan（旧 v2 互換経路）。
     return parseSubsListFromDom(doc);
   }
 
@@ -3089,7 +2674,6 @@
         json = JSON.parse(raw);
         break;
       } catch {
-        // 次の <script> を試す
       }
     }
     if (!json || (requireChannelsFeed && !isChannelsFeedData(json))) return [];
@@ -3107,7 +2691,6 @@
         cr.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url ||
         cr.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl ||
         "";
-      // ハンドルの無いチャンネル（/channel/UC…）は channelId で数える。
       const handle = extractHandleFromHref(url) ?? "";
       const rawId = cr.channelId || cr.navigationEndpoint?.browseEndpoint?.browseId;
       const channelId = typeof rawId === "string" && SUBS_CHANNEL_ID_RE.test(rawId) ? rawId : "";
@@ -3132,16 +2715,10 @@
       );
       const avatarUrl = best?.url || thumbs[0]?.url || "";
       seen.add(key);
-      // /user/・/c/ の URL はリンク先の許可形に無いので、ハンドルが無ければ channelId の URL にする。
       const href = handle ? url : `/channel/${channelId}`;
       channels.push({ handle, name, href, avatarUrl, channelId, shelf });
     }
 
-    // 直接パス: contents.twoColumnBrowseResultsRenderer.tabs[].tabRenderer.content
-    //          .sectionListRenderer.contents[].itemSectionRenderer.contents[]
-    //          .shelfRenderer.content.expandedShelfContentsRenderer.items[].channelRenderer
-    // 全件 walk は ytInitialData の全プロパティ再帰走査でコスト O(JSON ノード数) になり、
-    // 数 MB スケールの SSR データだと数百 ms 食う。直接パスなら N=チャンネル数で完結する。
     const tabs = json?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
     let shelfIndex = 0;
     for (const tab of tabs) {
@@ -3162,8 +2739,6 @@
       }
     }
 
-    // 直接パスで 1 件も取れなかった場合のみ depth-limited フォールバック walk。
-    // YouTube が将来 ytInitialData の構造を変えても、深さ 12 までなら追従できる。
     if (channels.length === 0) {
       /**
        * @param {unknown} node
@@ -3244,7 +2819,6 @@
   function parseSubsListFromDom(doc) {
     const channels = [];
     const seen = new Set();
-    // SPA 遷移後も残る非表示の前ページ（検索結果など）の未登録チャンネルは数えない
     const shelves = Array.from(doc.querySelectorAll("ytd-shelf-renderer"))
       .filter((shelf) => !SearchFixer.isInHiddenPage(shelf));
     doc.querySelectorAll("ytd-channel-renderer").forEach((ch) => {
@@ -3278,7 +2852,6 @@
   function extractCleanText(el) {
     if (!el) return "";
     const raw = el.textContent || "";
-    // 改行で分割 → 各行 trim → 空行を除去
     const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     if (lines.length === 0) return "";
     return lines[0];
@@ -3290,14 +2863,8 @@
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || !Array.isArray(data.list)) return null;
-      // 並べ替えが変わると feed の並びと追加分の範囲が変わるため、sort 不一致は無効。
       if (!guideSort || data.sort !== guideSort) return null;
       if (Date.now() - (data.ts || 0) > SUBS_CACHE_TTL_MS) return null;
-      // アカウント識別子が cache と現在ページで食い違うなら別アカウント切替後とみなして invalidate。
-      // sessionStorage はタブ単位で persist するため、サインアウト → 別アカウントログインの reload を
-      // 跨いでも残る。識別子無しで信用すると 24h 古いアカウントの subscriptions を leftnav に
-      // 注入する事故が起きる（Codex P2 指摘）。
-      // どのアカウントの一覧か確かめられないものも使わない（別アカウントの一覧を出すより、取り直すほうがよい）。
       const currentId = getCurrentYouTubeAccountId();
       if (!currentId || currentId !== data.accountId) return null;
       return data.list;
@@ -3316,7 +2883,6 @@
         JSON.stringify({ list, ts: Date.now(), accountId, sort: guideSort })
       );
     } catch {
-      // QuotaExceeded 等は無視
     }
   }
 
@@ -3325,42 +2891,27 @@
    * SESSION_INDEX だけでは、ログインし直した別アカウントでも同じ値になるため、DATASYNC_ID を含めて作る。
    */
   function getCurrentYouTubeAccountId() {
-    // YouTube のログインセッションは page reload まで変わらない (アカウント切替も
-    // navigate で content script が再起動する) ため module スコープにメモ化する。
     if (_cachedYtAccountId !== undefined) return _cachedYtAccountId;
     let text = "";
     try {
-      // ログイン状態と各 ID は別の script に分かれることがあるので、つなげて読む。
       text = Array.from(document.querySelectorAll("script"), (s) => s.textContent || "").join("\n");
-    } catch { /* 取れないときは null にする */ }
+    } catch { }
     _cachedYtAccountId = SearchFixer.extractYouTubeAccountKey(text) || null;
     return _cachedYtAccountId;
   }
 
-  // ----- A2: ショートカットボタン -----
 
   function applySubsAllShortcut() {
-    // 拡張機能 reload 後の orphan content script では `chrome.runtime.id` が undefined になり、
-    // この関数内の `chrome.i18n.getMessage` で "Extension context invalidated" が throw する。
-    // MutationObserver / SPA navigation 起点でこの関数が呼ばれ続けるため、入口でガードする。
-    // observer 群の disconnect は不要 (invalidation 後は callback が呼ばれても空処理で済むため)。
     if (!chrome.runtime || !chrome.runtime.id) return;
     const existing = document.querySelector(`.${SUBS_SHORTCUT_MARKER}`);
     if (!f("subsAllShortcut")) {
       if (existing) existing.remove();
       return;
     }
-    // subs section の sibling として insertBefore すると Polymer dom-repeat が reorder を発動して
-    // section が leftnav 末尾に飛ばされるため、項目コンテナ（旧 guide は `#items`、新 guide は
-    // `#section-items`）配下に inject する (subsLeftnavInjectAll と同じパターン)。旧 guide の
-    // `#items.firstElementChild` は collapsible expander で見出しっぽく振る舞うので、それより後ろの
-    // 最初のチャンネル entry の直前に挿入することで「見出し直下、リスト最上」位置になる。
-    // `#header-entry` は別の `#header` div 内で項目コンテナの外。
     const itemsDiv = subsItemsOf(findSubsSection());
     if (!itemsDiv) return;
     if (existing) {
-      if (existing.parentNode === itemsDiv) return; // idempotent
-      // guide の作り直し・形の変化で別の場所に残ったものは、登録欄へ置き直す。
+      if (existing.parentNode === itemsDiv) return;
       existing.remove();
     }
     const entry = document.createElement("a");
@@ -3369,7 +2920,6 @@
     const allSubsLabel = chrome.i18n.getMessage("subsAllShortcutLabel") || "All subscriptions";
     entry.title = allSubsLabel;
     entry.setAttribute("aria-label", allSubsLabel);
-    // YouTube の Trusted Types policy で innerHTML 文字列代入は弾かれうるので createElement で構築。
     const iconSpan = document.createElement("span");
     iconSpan.className = `${SUBS_SHORTCUT_MARKER}-icon`;
     iconSpan.setAttribute("aria-hidden", "true");
@@ -3390,15 +2940,12 @@
     labelSpan.textContent = allSubsLabel;
     entry.appendChild(iconSpan);
     entry.appendChild(labelSpan);
-    // insertBefore は直下の子しか受け付けないので、「もっと見る」の中の項目は選ばない
     const before = [...itemsDiv.children].find((c) => c.localName === "ytd-guide-entry-renderer" && c.id !== "header-entry")
       ?? [...itemsDiv.children].find((c) => c.localName === "ytd-guide-collapsible-entry-renderer") ?? null;
     itemsDiv.insertBefore(entry, before);
   }
 
-  // ----- C: /feed/channels グリッド化 + 検索 + ソート + lazy fetch -----
 
-  // ネイティブのイベントは観察だけ行い、操作・描画・scan を止めない。
   function startSubsSortLabelRepair() {
     if (subsSortRepair || subsSortFrozen) return;
     const state = {
@@ -3417,7 +2964,6 @@
       for (const [node, write] of state.writes) {
         if (node.isConnected) state.ownershipObserver.observe(node, { characterData: true });
         else {
-          // 切断ノードもサイトが再挿入し得るため、所有する値だけ戻して手放す。
           if (node.data === write.value) node.data = write.original;
           state.writes.delete(node);
         }
@@ -3491,7 +3037,6 @@
       if (!trigger || performance.now() - trigger.time > 1000 || !trigger.section.isConnected ||
           !(popup instanceof Element) || !popup.matches("yt-sheet-view-model") ||
           !popup.querySelector("[role=menu] [role=menuitem]")) {
-        // 同じ sheet が別メニューに再利用される場合、未完了要求との対応は判別不能。
         const reused = state.group && Array.from(state.group.requests.values())
           .some((request) => request.popup === popup);
         if (reused) blockGroup();
@@ -3502,7 +3047,6 @@
         return;
       }
       if (subsSortFrozen) return;
-      // 旧 section の未決着要求は新 section のイベントに対応付けられない。
       if (state.group && state.group.section !== trigger.section) {
         if (state.pending || state.group.requests.size ||
             state.group.finishes < state.group.successes) {
@@ -3544,14 +3088,11 @@
           }
         }, 10000);
       } else {
-        // 対応 ID がない重複は、旧 section を封じて listener ごと手放す。
         blockGroup();
         return;
       }
       clearPending();
-      const request = group.requests.get(target);
-      if (request) request.count += 1;
-      else group.requests.set(target, { count: 1, popup: state.popup });
+      group.requests.set(target, { popup: state.popup });
       const label = item.textContent.trim();
       if (!label) { blockGroup(); return; }
       state.pending = { target, item, label, section: state.section, finished: false, urls: null };
@@ -3560,9 +3101,8 @@
       if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
       const target = event.target;
       const group = state.group;
-      const request = group?.requests.get(target);
-      if (!request) return;
-      if (--request.count === 0) group.requests.delete(target);
+      if (!group?.requests.has(target)) return;
+      group.requests.delete(target);
       const pending = state.pending;
       try {
         const actions = event.detail.data.onResponseReceivedActions;
@@ -3586,7 +3126,6 @@
         if (pending.urls.some((url) => !url)) { blockGroup(); return; }
         tryRepair();
       } catch {
-        // Firefox の isolated world で detail を読めない場合も補正しない。
         blockGroup();
       }
       prunePopups();
@@ -3629,7 +3168,6 @@
         if (!chip || chip.childNodes.length !== 1 || chip.firstChild.nodeType !== Node.TEXT_NODE) return;
         const node = chip.firstChild;
         if (node.data === pending.label) return;
-        // 自前の書込み以外で Text が変更されたら、以前の復元権を放棄する。
         forgetChangedWrites(state.ownershipObserver.takeRecords());
         state.ownershipObserver.disconnect();
         const previous = state.writes.get(node);
@@ -3644,7 +3182,6 @@
       update();
       state.observer = new MutationObserver(update);
       state.observer.observe(section, { childList: true, characterData: true, subtree: true });
-      // 実測で約 2.5 秒後にもヘッダーが戻るため、5 秒を上限に追従する。
       state.followTimer = setTimeout(clearFollow, 5000);
       settle();
     };
@@ -3682,9 +3219,6 @@
   }
 
   function applySubsChannelsGrid() {
-    // 同上: orphan content script で `chrome.i18n.getMessage` (ensureSubsGridToolbar 内 placeholder)
-    // が throw するのを防ぐ。MutationObserver / SPA navigation 起点で頻繁に呼ばれる経路なので
-    // 入口でガードする。
     if (!chrome.runtime || !chrome.runtime.id) return;
     const enabled = f("subsChannelsGrid") && location.pathname === "/feed/channels";
     if (!enabled) {
@@ -3724,14 +3258,12 @@
       if (record.type !== "attributes" &&
           !target.closest("#channel-title, #subscribers, #main-link, #info-section")) continue;
       const card = target.closest("ytd-channel-renderer");
-      // 新規カードの構造注入は従来の一括走査に任せ、再利用カードだけを先に更新する。
       if (card?.isConnected && card.hasAttribute("data-cpa-subs-styled")) cards.add(card);
     }
     if (cards.size === 0) return false;
     const q = normalizeSubsSearch((subsGridState.search?.value || "").trim());
     const shelves = new Set();
     for (const card of cards) {
-      // href の変更時は古いサムネも外し、名前・検索結果と別チャンネルを混在させない。
       applyGridCardInlineStyle(card);
       applySubsGridCardFilter(card, q);
       const shelf = card.closest("ytd-shelf-renderer");
@@ -3744,49 +3276,29 @@
   function startSubsGridCardsObserver() {
     if (subsGridCardsObserver) return;
     subsGridCardsObserver = new MutationObserver((records) => {
-      // /rere B2-012/B2-018: extension reload で orphan 化したら全 observer / timer を停止
       if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
       const changedCards = refreshChangedSubsGridCards(records);
       if (subsGridCardsScanTimer) return;
-      // カード外の href・文字更新は監視対象だが、全カード再走査の理由にはしない。
       if (!changedCards && !records.some((record) => record.type === "childList")) return;
       subsGridCardsScanTimer = setTimeout(() => {
         subsGridCardsScanTimer = 0;
         if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
         if (!subsGridState) return;
-        // ネイティブ sort dropdown (左上「関連度順 / 新しいアクティビティ / 名前順」) を操作すると
-        // YouTube は `yt-reload-continuation-finish` でサーバー再取得 → `ytd-section-list-renderer`
-        // **要素ごと** 置換されたり、`#primary` 配下が大きく組み替えられるケースがある。
-        // この間に拡張の toolbar が DOM ツリーから外れる → 「検索ボックス消えた」と見える。
-        // よって毎スキャンで `document.getElementById(SUBS_TOOLBAR_ID)` で在/不在を確認する。
         const toolbarMissing = !document.getElementById(SUBS_TOOLBAR_ID);
         if (toolbarMissing) {
           ensureSubsGridToolbar();
-          // toolbar 消滅 = ネイティブ sort 等で #contents が再構築された signal。
-          // ネイティブが既存カードの DOM ノードを **物理移動だけ** で並び替えるケースもあり、
-          // その場合カードに付与済みの SUBS_CARD_MARKER_ATTR が残る → 新しい IntersectionObserver
-          // (subsGridState 再生成で作られる) に再 attach されず、サムネが永遠に inject されない罠。
-          // → MARKER をクリアして全カードを observe し直す。fetchAndInjectThumbnail は
-          //   既に injected 済み (`.__cpa-sfx-subs-thumb` 子要素の存在チェック) なら早期 return する
-          //   ので重複処理は発生しない。
           document
             .querySelectorAll(`ytd-channel-renderer[${SUBS_CARD_MARKER_ATTR}]`)
             .forEach((c) => {
               c.removeAttribute(SUBS_CARD_MARKER_ATTR);
             });
         } else {
-          // toolbar exists but might be misplaced (例: 親が differs / next sibling が section-list でない)
           placeSubsGridToolbar();
         }
         scheduleSubsGridScan();
         applySubsGridFilter();
       }, 150);
     });
-    // observer target は **document.body** に固定する。理由:
-    //   - ytd-section-list-renderer / ytd-browse #primary は YouTube SPA で要素ごと置換される
-    //     ことがあり、その場合 detach された旧要素を見続けて新 DOM の変化を検知できない。
-    //   - 一括走査は 150ms ごとに集約し、即時更新は変更されたカードだけに絞る。
-    //   - 検知漏れによる「toolbar 消失 + cards observer が永遠に発火しない」状態の方が UX 影響が大きい。
     subsGridCardsObserver.observe(document.body, {
       childList: true,
       subtree: true,
@@ -3802,14 +3314,12 @@
       subsGridCardsScanTimer = 0;
     }
     if (!subsGridCardsObserver) return;
-    try { subsGridCardsObserver.disconnect(); } catch {}
+    subsGridCardsObserver.disconnect();
     subsGridCardsObserver = null;
   }
 
   function detachSubsChannelsGrid() {
     stopSubsSortLabelRepair();
-    // light cleanup は idempotent (toolbar / observer は存在チェック付き、class remove も冪等) なので
-    // subsGridState の有無に関わらず実行して構わない。
     document.documentElement.classList.remove(SUBS_GRID_CLASS);
     const tb = document.getElementById(SUBS_TOOLBAR_ID);
     if (tb) tb.remove();
@@ -3817,22 +3327,9 @@
     stopSubsGridResizeListener();
     abortSubsThumbnailFetches();
     if (subsGridState?.observer) {
-      try {
-        subsGridState.observer.disconnect();
-      } catch {
-        // disconnect は throw しないが念のため
-      }
+      subsGridState.observer.disconnect();
     }
-    // card 単位の cleanup は grid が一度でも active になっていたときだけ実行する。
-    // ・別ページ (/feed/subscriptions 等) で popup の grid トグルを操作したり、別機能を toggle した
-    //   ときも applySubsChannelsGrid 経由で detach が呼ばれるが、その場ではカード DOM に何も
-    //   触れていないので cleanup する対象も無い。
-    // ・ここで全 ytd-channel-renderer を query すると YouTube native state で hidden な card を
-    //   誤って unhide する事故が起きる（Codex P2 指摘）。
     if (!subsGridState) return;
-    // union クエリは「我々が付与した marker のいずれかを持つカード」のみに限定。
-    // [hidden] は我々が必ず set/remove するときに上記 marker のいずれかも持っているため
-    // hidden 単体で query する必要は無く、native hidden を巻き込むリスクを排除できる。
     restoreSubsGridDom();
     subsGridState = null;
   }
@@ -3865,7 +3362,6 @@
   function ensureSubsGridToolbar() {
     const existingTb = document.getElementById(SUBS_TOOLBAR_ID);
     if (existingTb) {
-      // 状態のみ復元
       if (!subsGridState) {
         subsGridState = {
           toolbar: existingTb,
@@ -3875,23 +3371,12 @@
       }
       return;
     }
-    // 並べ替えで棚ごと置き換わって外れたツールバーは、入力値と listener を保ったまま置き直す。
     if (subsGridState?.toolbar) {
       placeSubsGridToolbar();
       return;
     }
-    // 古い IntersectionObserver を disconnect してから state を上書きする (重要)。
-    // toolbar の無い state が残った経路で
-    // 本関数が呼ばれて `subsGridState = { ..., observer: null }` で state を完全上書きするが、
-    // 古い observer の参照を破棄するだけでは observer 自体は生きていて observe 中のカードを
-    // 監視し続ける。callback が mutable な subsGridState を読むため重複 inject や、grid 機能
-    // disable 後の `subsGridState === null` dereference を起こす (Codex P2 指摘 2026-05-08)。
     if (subsGridState?.observer) {
-      try {
-        subsGridState.observer.disconnect();
-      } catch {
-        // disconnect は通常 throw しないが念のため
-      }
+      subsGridState.observer.disconnect();
     }
     const toolbar = document.createElement("div");
     toolbar.id = SUBS_TOOLBAR_ID;
@@ -3901,9 +3386,6 @@
     search.placeholder = chrome.i18n.getMessage("subsSearchPlaceholder") || "Filter by channel name or handle";
     search.autocomplete = "off";
     search.spellcheck = false;
-    // /rere C1-001 修正: 旧実装は debounce ゼロで毎打鍵に全 N×querySelector を走査していたため、
-    // 大規模 subs feed (数百〜数千 channel) で入力遅延が起きた。80ms debounce で IME 確定や
-    // 連打を 1 回に集約しつつ、体感は即時 (人間の入力 latency 知覚閾値 ~100ms より下)。
     let subsGridFilterTimer = 0;
     search.addEventListener("input", () => {
       if (subsGridFilterTimer) clearTimeout(subsGridFilterTimer);
@@ -3913,14 +3395,8 @@
       }, 80);
     });
 
-    // sort UI は YouTube ネイティブの「関連度順 / 新しいアクティビティ / 名前順」combobox
-    // (`<button role="combobox">`) と完全に役割が被るため拡張側からは出さない。
-    // ネイティブ sort 操作後の card 再 hydrate には observeSubsGridCardAdditions が追従する。
     toolbar.append(search);
     subsGridState = { toolbar, search, observer: null };
-    // 挿入位置: 「最初の shelf の直前」が最も確実。最新 YouTube DOM では
-    // `ytd-section-list-renderer #contents` 構造が必ずしも存在しないため shelf 直前を最優先。
-    // shelf がまだ hydrate されてない場合は MutationObserver で待って再配置する。
     placeSubsGridToolbar();
   }
 
@@ -3932,42 +3408,18 @@
   function placeSubsGridToolbar() {
     if (!subsGridState?.toolbar) return;
     const toolbar = subsGridState.toolbar;
-    // toolbar 配置: ytd-section-list-renderer 配下、`#contents` の直前 (= `#header-container` の直後)。
-    //
-    // /feed/channels の実 DOM 構造 (実機計測 vw=2048):
-    //   ytd-browse (flex column)
-    //     #primary (flex ROW, h: 15452)  ← row layout なので primary 直下に置くと
-    //                                       toolbar が 234×15452 の縦長細帯になる罠
-    //       ytd-section-list-renderer (flex COLUMN, w: 1558, padding 0 48px)
-    //         #header-container (1462 × 32)         ← ネイティブ sort dropdown はここ
-    //         #contents (1462 × 15420)              ← cards はここ。sort で wipe される
-    //         #action-button (hidden)
-    //         #continuations (lazy-load trigger)
-    //
-    // section-list は flex column なので、その直下に toolbar を入れれば flex item として
-    // **width 100% に伸び**、`#header-container` (sort UI) と `#contents` (cards) の間に
-    // 自然に挟まる。`#contents` は sort で wipe されるが toolbar は **兄弟要素** なので
-    // 巻き添えにならない (sort wipe は #contents の **内部** だけが対象)。
-    //
-    // 過去経緯: 旧設計は #primary 直下に置こうとしたが、querySelector の comma セレクタが
-    // document order で `ytd-browse` 自体を返す罠 + #primary 自体が flex row で toolbar が
-    // 縦帯化する罠で失敗していた。この section-list 直下配置がその両方を解決する。
     const sectionList = Array.from(document.querySelectorAll("ytd-section-list-renderer"))
       .find((list) => !SearchFixer.isInHiddenPage(list));
     if (!sectionList) {
-      // section-list 未出現: body subtree 監視中の startSubsGridCardsObserver が
-      // section-list 出現時に再呼び出しするので、ここでは何もしない。
       return;
     }
     const contents = sectionList.querySelector(":scope > #contents");
-    // 理想配置: section-list 直下、#contents の直前
     const desiredParent = sectionList;
     const desiredNextSibling = contents || null;
     if (
       toolbar.parentElement !== desiredParent ||
       toolbar.nextElementSibling !== desiredNextSibling
     ) {
-      // insertBefore(node, null) は append と同義 (#contents が未出現でも安全)
       desiredParent.insertBefore(toolbar, desiredNextSibling);
     }
   }
@@ -4000,11 +3452,6 @@
   }
 
   function syncSubsGridItemsPerRow() {
-    // ホーム列数 (searchFixerGridItems) が 4/5/6 の固定指定なら、ホーム / 検索結果グリッドと
-    // 同じ列数に揃える（3 グリッドの列数統一）。自動 (0) のときだけ viewport 連動で決める。
-    //   注: ホーム / 検索の自動時は html の `--ytd-rich-grid-items-per-row` を参照するが、
-    //   /feed/channels ではこの変数が stale (常に 4) で追従しないため、自動時は自前計算を使う
-    //   (computeSubsGridItemsPerRow の breakpoint は YouTube 標準列数の実測近似なので概ね一致する)。
     const fixed = gridItems === 4 || gridItems === 5 || gridItems === 6;
     const items = fixed ? gridItems : computeSubsGridItemsPerRow(window.innerWidth);
     document.documentElement.style.setProperty("--cpa-sfx-subs-items-per-row", String(items));
@@ -4012,7 +3459,6 @@
 
   function startSubsGridResizeListener() {
     if (subsGridResizeListener) return;
-    // 100ms debounce: resize ドラッグ中の連続発火を coalesce してリフロー回数を抑制。
     subsGridResizeListener = () => {
       if (subsGridResizeTimer) return;
       subsGridResizeTimer = setTimeout(() => {
@@ -4038,20 +3484,13 @@
   function scheduleSubsGridScan() {
     if (!subsGridState) return;
     if (!subsGridState.observer) {
-      // observer インスタンスを **closure に capture** してから state に格納する。
-      // `subsGridState.observer` を直接 deref すると、機能 OFF or /feed/channels 離脱で
-      // `detachSubsChannelsGrid()` が `subsGridState = null` にセットした後も IO の
-      // queued callback が走った場合に TypeError を起こす (Codex P2 指摘 2026-05-08)。
-      // disconnect() しても **既に queue 入りした notification は cancel されない**ので、
-      // closure capture + 冒頭の subsGridState null guard で安全側に倒す。
       const observer = new IntersectionObserver(
         (entries) => {
           if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
-          // OFF→ON や toolbar 再生成後に、旧 observer の通知を新しい状態へ混ぜない。
           if (!subsGridState || subsGridState.observer !== observer) return;
           for (const entry of entries) {
             if (entry.isIntersecting) {
-              observer.unobserve(entry.target); // closure capture 経由で stale な subsGridState 不要
+              observer.unobserve(entry.target);
               queueSubsThumbnailFetch(entry.target);
             }
           }
@@ -4061,10 +3500,6 @@
       subsGridState.observer = observer;
     }
     document.querySelectorAll("ytd-channel-renderer").forEach((card) => {
-      // YouTube ネイティブ CSS が `#main-link` 等に `!important` で
-      // `display: flow-root` / `flex: 1 1 1e-09px` を当てており、外部 CSS では
-      // specificity 同等で勝てない。inline style + setProperty('important') が
-      // 最終的に勝つので、各カードに inline style で確実に上書きする。
       applyGridCardInlineStyle(card);
       if (card.hasAttribute(SUBS_CARD_MARKER_ATTR)) return;
       card.setAttribute(SUBS_CARD_MARKER_ATTR, "");
@@ -4094,7 +3529,6 @@
     const main = e.currentTarget.querySelector("#main-link");
     if (!main) return;
     const { ctrlKey, metaKey, shiftKey } = e;
-    // click() は修飾キーを渡せないので、新しいタブ・ウィンドウの指定はイベントで引き継ぐ。
     if (ctrlKey || metaKey || shiftKey) {
       main.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey }));
     } else {
@@ -4106,15 +3540,6 @@
   const avatarHomes = new WeakMap();
 
   function applyGridCardInlineStyle(card) {
-    // ===== データ更新フェーズ (毎スキャンで実行) =====
-    // YouTube ネイティブ sort dropdown は `yt-reload-continuation-finish` で
-    // サーバー再取得 → Polymer dom-repeat が **既存カード DOM を再利用** して
-    // 新しいチャンネルデータを再 binding する (key 一致で instance 再使用)。
-    // この際 `#main-link` の textContent / href は更新されるが、`data-cpa-subs-styled`
-    // marker は残ったままで、もし下記の「構造スタイリング」ガード内で
-    // `data-cpa-clean-name` を更新すると、再 bind 後も古い名前が ::before で表示され
-    // 続けて「ソートしても見た目が変わらない」というバグになる。
-    // よってデータ更新（clean-name + href 整合性チェック）は必ず毎回走らせる。
     const main = card.querySelector("#main-link");
     if (main) {
       const cleanName = getSubsCardName(card, main);
@@ -4122,60 +3547,37 @@
         main.setAttribute("data-cpa-clean-name", cleanName);
       }
     }
-    // href 変化検知: チャンネルが切り替わった = サムネ画像も古いものなので剥がして
-    //   IntersectionObserver に再 attach させて再取得する。
     const currentHref = (main?.getAttribute("href") || "").trim();
     const cachedHref = card.getAttribute("data-cpa-card-href") || "";
     if (currentHref && currentHref !== cachedHref) {
       card.setAttribute("data-cpa-card-href", currentHref);
       if (cachedHref) {
-        // 初回登録 (cachedHref が空) は剥がし不要。再 bind 時のみクリーンアップ。
         const oldThumb = card.querySelector(`.${SUBS_THUMB_CLASS}`);
         if (oldThumb) oldThumb.remove();
-        // SUBS_CARD_MARKER_ATTR を剥がして scheduleSubsGridScan で再 observe させる
         card.removeAttribute(SUBS_CARD_MARKER_ATTR);
-        // YouTube が card を完全再構築 (#avatar が #avatar-section に戻る等) した場合に
-        // 構造スタイリングフェーズ (avatar 移動・info-section レイアウト等) を再適用するため、
-        // styled マーカーも剥がす (/rere B1-S2-7)。
         card.removeAttribute("data-cpa-subs-styled");
       }
     }
 
-    // ===== 構造スタイリングフェーズ (要素初回のみ実行 - idempotent) =====
     if (card.hasAttribute("data-cpa-subs-styled")) return;
     card.setAttribute("data-cpa-subs-styled", "");
     const setIm = (el, prop, val) => {
       if (el && el.style) el.style.setProperty(prop, val, "important");
     };
-    // ⓪ カード全体クリックで #main-link に転送 (feed の動画カード準拠)。
-    //   現状 `#avatar-section <a>` は height 0、`#info-section #main-link` は文字部分 320×19 のみクリック可能で、
-    //   info-section の空白部分・サムネ枠・登録者数テキストは死領域だった。
-    //   → カード自身に click を bind して、ターゲットがどの anchor 内でもなければ #main-link.click() で転送する。
-    //   重複登録防止に data-cpa-card-click marker を使用。
-    //   共通 handler は OFF 時に解除し、同じカードを再利用しても重複登録しない。
     if (!card.hasAttribute("data-cpa-card-click")) {
       card.setAttribute("data-cpa-card-click", "");
       card.addEventListener("click", onSubsGridCardClick);
     }
-    // ① #avatar を #info-section の先頭に move (feed カードの「サムネ下にアイコン左」配置)。
-    //   元は #avatar-section の中にあるが、それだと 16:9 サムネ枠の中央にアバターが大きく
-    //   描画されてしまう。info-section に移して 36px 円アイコンとして使う。
     const info = card.querySelector("#info-section");
     const avatar = card.querySelector("#avatar");
     if (info && avatar && avatar.parentElement !== info) {
       avatarHomes.set(avatar, { parent: avatar.parentElement, next: avatar.nextElementSibling });
       info.insertBefore(avatar, info.firstElementChild);
     }
-    // ①-b #video-count (登録者数テキスト) は YouTube ネイティブ DOM では `#metadata` という
-    //   別 wrapper の中にある。`#metadata` 自体が幅 0 / 高さ 0 で潰れているため CSS だけでは
-    //   表示できない。`#info-section` に直接 move して、main-link の下に並ぶようにする。
     const vc = card.querySelector("#video-count");
     if (vc && info && vc.parentElement !== info) {
       info.appendChild(vc);
     }
-    // ② #info-section を position 駆動レイアウトに強制（CSS でも宣言してるが inline で念押し）。
-    //   過去に grid-row: span 99 で暗黙 grid 99 行を確保してカード高さが破綻する罠があったため、
-    //   position: absolute で avatar を左に固定配置 + テキストを通常 flow で縦並びに変更。
     if (info) {
       setIm(info, "position", "relative");
       setIm(info, "display", "flex");
@@ -4185,10 +3587,7 @@
       setIm(info, "padding", "12px 0 4px 48px");
       setIm(info, "margin", "0");
     }
-    // ③ チャンネル名: Polymer の二重テキスト対策で、元テキストを font-size:0 で隠して
-    //   ::before で `data-cpa-clean-name` 属性の値（正規化済み 1 個分の名前）を表示する。
     if (main) {
-      // 元のテキスト/子要素を完全に隠す
       setIm(main, "font-size", "0");
       setIm(main, "color", "transparent");
       setIm(main, "line-height", "0");
@@ -4201,14 +3600,10 @@
       setIm(main, "padding", "0");
       setIm(main, "overflow", "visible");
     }
-    // ④ ハンドル (#subscribers の中身は @xxx) は非表示。feed 動画カードは「タイトル + 再生数」
-    //   の 2 行構造なので、こちらも「名前 + 登録者数」の 2 行に揃える。
     const subs = card.querySelector("#subscribers");
     if (subs) {
       setIm(subs, "display", "none");
     }
-    // ⑤ 登録者数 (#video-count の中身は「チャンネル登録者数 N万人」) — feed カードの再生数相当。
-    //   ①-b で既に取得 + #info-section に move 済み。ここでは inline style だけ追加。
     if (vc) {
       setIm(vc, "display", "block");
       setIm(vc, "font-size", "12px");
@@ -4224,20 +3619,14 @@
       setIm(vc, "padding", "0");
       setIm(vc, "border", "0");
     }
-    // ⑥ 説明文は表示しない
     const desc = card.querySelector("#description");
     if (desc) setIm(desc, "display", "none");
 
-    // ⑦ メンバーシップ・通知・登録ボタン等の追加要素も非表示（カードを最小情報に絞る）
     const memBtn = card.querySelector("#channel-memberships-button");
     if (memBtn) setIm(memBtn, "display", "none");
-    // 登録ボタン (#buttons) も feed カードに無いので非表示
     const buttons = card.querySelector("#info-section > #buttons");
     if (buttons) setIm(buttons, "display", "none");
 
-    // ⑧ main-link 内の child element (yt-formatted-string / yt-icon 等) を全て非表示にして
-    //   ::before で表示する正規化テキストだけがレンダリングされるようにする。
-    //   (Polymer の hidden node が display:block でスペースを取り mainOffsetH=240 になっていた根因)
     if (main) {
       Array.from(main.children).forEach((c) => {
         if (c && c.style) c.style.setProperty("display", "none", "important");
@@ -4252,15 +3641,9 @@
    */
   function clearGridCardInlineStyle(card) {
     card.removeAttribute("data-cpa-subs-styled");
-    // 次回 ON 時に同じカードへ再登録する前に、既存 listener を解除する。
     card.removeEventListener("click", onSubsGridCardClick);
-    // data-cpa-card-href を剥がしておかないと Polymer dom-repeat で card が別チャンネルに再バインドされた際に
-    // 古い href のまま残って oldThumb 除去の flicker 経路を踏む（rere レビュー C3-3 指摘）。
     card.removeAttribute("data-cpa-card-click");
     card.removeAttribute("data-cpa-card-href");
-    // applyGridCardInlineStyle が `!important` で setProperty した全 prop を網羅する。
-    // `display: flex` が剥がれれば flex 系 prop は無効化されるが、`gap` は grid container でも
-    // 有効で、`position: relative` も positioning context として残るため、徹底的に剥がす（Codex P2 指摘）。
     const props = [
       "display", "flex", "flex-direction", "gap", "position", "min-height", "max-height",
       "line-height", "font-size", "font-weight", "overflow", "white-space", "word-break",
@@ -4269,9 +3652,6 @@
       "font-feature-settings", "grid-template-columns", "column-gap", "row-gap",
       "align-items", "grid-column", "grid-row",
     ];
-    // applyGridCardInlineStyle で inline style を当てた要素はすべてここで剥がす。
-    // `#info-section > #buttons` は登録/通知ボタンを feed カード見た目に合わせて display:none したもの。
-    // ここに含め忘れると subsChannelsGrid を OFF にしてもボタンが消えたままになる（Codex P2 指摘で追加）。
     ["#info-section", "#info-section > #buttons", "#main-link", "#description",
      "#subscribers", "#video-count", "#channel-memberships-button"].forEach((sel) => {
       const el = card.querySelector(sel);
@@ -4279,7 +3659,6 @@
         props.forEach((p) => el.style.removeProperty(p));
       }
     });
-    // #avatar を移す前の位置へ戻す（控えが無いのは、前の版の content script が移したカード）。
     const avatar = card.querySelector("#avatar");
     const avatarSection = card.querySelector("#avatar-section");
     const home = avatar && avatarHomes.get(avatar);
@@ -4289,13 +3668,11 @@
       const target = avatarSection.querySelector("a") ?? avatarSection;
       if (avatar.parentElement !== target) target.appendChild(avatar);
     }
-    // #video-count を元の #metadata wrapper に戻す（move の reverse）
     const vc = card.querySelector("#video-count");
     const metadata = card.querySelector("#metadata");
     if (vc && metadata && vc.parentElement !== metadata) {
       metadata.appendChild(vc);
     }
-    // #main-link の data-cpa-clean-name 属性除去 + 子要素の display リセット
     const main = card.querySelector("#main-link");
     if (main) {
       main.removeAttribute("data-cpa-clean-name");
@@ -4303,9 +3680,6 @@
         if (c && c.style) c.style.removeProperty("display");
       });
     }
-    // fetchAndInjectThumbnail が #avatar-section 配下に追加した <img.__cpa-sfx-subs-thumb> を撤去。
-    // __cpa-sfx-subs-grid クラスが剥がれると CSS の支配下から外れて、ネイティブ avatar 画像と
-    // 重なった状態でカードに残ってしまうため明示削除が必要（Codex P2 指摘で追加）。
     card.querySelectorAll(`.${SUBS_THUMB_CLASS}`).forEach((img) => img.remove());
   }
 
@@ -4334,53 +3708,15 @@
     if (cached) {
       thumbUrl = cached.thumbUrl;
     } else {
-      // 同じ handle に対する重複 fetch を抑止（sort-wipe 経路で marker 一括 clear → 再 observe
-      // で同じカードが in-flight 中に再 trigger されると、`readSubsThumbCache` は cache miss
-      // を返すため fetch が複数走ってしまう）。
       try {
         const signal = AbortSignal.any([
           subsThumbFetchAbort.signal,
           AbortSignal.timeout(SearchFixer.SUBS_FETCH_TIMEOUT_MS),
         ]);
-        // v7 (2026-05-28): チャンネルトップ取得から /videos を先行取得し、LIVE がなければ
-        // /streams を遅延取得する方式へ変更。ライブ配信中の動画 (LIVE) を最優先 + 配信
-        // 予定 (UPCOMING、雑談チャット用が混じることが多い) を除外できるようになった。
-        //
-        // 取得元の使い分け:
-        //   - /videos tab: 通常動画 + アーカイブ済みライブ配信
-        //   - /streams tab: 配信中 (LIVE) + 配信予定 (UPCOMING) + 配信済み (アーカイブ)
-        //
-        // バッジ判定 (HTML 内の thumbnailBadgeViewModel から正規表現抽出):
-        //   - LIVE 配信中: `"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"` (言語非依存) +
-        //     周辺の `animationActivationTargetId` が当該 videoId。**最優先採用**
-        //   - UPCOMING 配信予定: `badgeStyle` は `..._DEFAULT` で LIVE と区別できないため
-        //     `"text":"配信予定"` (ja) / `"Upcoming"` / `"Scheduled"` / `"Premieres"` (en
-        //     系) / `"首播"` (zh) 等の多言語パターンで判定。**候補から除外**
-        //   - 通常動画 / アーカイブ済みライブ: 上記いずれにも該当しない → 採用候補
-        //
-        // 候補順: LIVE (最優先) → /videos と /streams の HTML 出現順 (UPCOMING 除外、重複削除) 上位 10
-        //
-        // 採用ロジック (Stage 1 / 2) は v6 から維持: maxresdefault HEAD 200 → hqdefault 30KB 超 → null
-        //
-        // 実測データ (2026-05-13 検証、v6 から継承):
-        //   - 削除済み動画 maxres: 404 / 1097B (灰色 + ... プレースホルダー)
-        //   - 削除済み動画 hqdefault: 200 / 8000-16000B (同プレースホルダー)
-        //   - 通常 HD 動画 maxres: 200 / 50000-200000B+
-        //   - 通常 Shorts 動画 hqdefault: 200 / 30000-50000B (縦長サムネ)
-        //   - 30000B 閾値で削除済みプレースホルダーと valid Shorts を確実に分離できる
-        // /rere C2-Imp2 修正: /streams は LIVE 検出が `/videos` で fail したときのみ fetch する
-        // (lazy fallback)。LIVE 配信中チャンネル (LofiGirl 等) は /videos の最新動画に LIVE バッジが
-        // 既に現れることが大多数で、平時の登録チャンネルは LIVE 配信なし = /streams は使われない。
-        // 100ch ユーザーで平時 100% を 50% (LIVE 配信中チャンネルが少数) 程度に削減できる。
-        // /streams にしか出ない archived stream のみのチャンネル (LIVE 終了後アーカイブ) には
-        // /videos の通常動画候補が代わりに表示される (UX 影響ほぼなし)。
-        // same-origin 認証 fetch (credentials:"same-origin" 固定、omit 不可)。/feed/channels と同型で、
-        // external CDN 向け fetch 4 原則とは別パターン (references/patterns.md「外部 fetch allowlist 設計」参照)。
         const videosHtml = await fetch(`${path}/videos`, { credentials: "same-origin", redirect: "manual", signal })
           .then((r) => (r.ok ? r.text() : null))
           .catch(() => null);
         if (signal.aborted) return true;
-        // 軽量 LIVE 検出: バッジの完全一致文字列で早期判定
         const liveDetectedInVideos =
           videosHtml != null &&
           videosHtml.includes('"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"');
@@ -4394,10 +3730,6 @@
         if (videosHtml === null && streamsHtml === null) return true;
         const pageFailed = videosHtml === null || (!liveDetectedInVideos && streamsHtml === null);
 
-        // バッジ抽出正規表現 (v7)
-        //   - LIVE: badgeStyle が SOMETHING_LIVE の 400 文字以内に animationActivationTargetId
-        //   - UPCOMING (除外): text が UPCOMING 多言語パターンの 400 文字以内に animationActivationTargetId
-        //     (multilang: 日本語「配信予定」+ 英語「Upcoming」「Scheduled」「Premieres」+ 中国語「首播」をカバー)
         const { LIVE_BADGE_RE, UPCOMING_TEXT_RE, VIDEO_ID_RE } = subsThumbPatterns ??= {
           LIVE_BADGE_RE: /"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"[\s\S]{0,400}?"animationActivationTargetId":"([a-zA-Z0-9_-]{11})"/g,
           UPCOMING_TEXT_RE: /"text":"(?:配信予定|Upcoming|Scheduled|Premieres|首播|Anstehend|À venir|Próximamente|Em breve|예정|即将开始|即將直播)[^"]*"[\s\S]{0,400}?"animationActivationTargetId":"([a-zA-Z0-9_-]{11})"/g,
@@ -4420,18 +3752,12 @@
           }
         }
 
-        // 候補リスト構築: LIVE → 通常 (UPCOMING を除外した HTML 出現順) → 上位 10
         const candidateIds = [
           ...liveSet,
           ...orderedVideos.filter((v) => !liveSet.has(v) && !upcomingSet.has(v)),
         ].slice(0, 10);
-        // Stage 1: maxresdefault HEAD で 200 を探す (HD 動画優先)
         const maxresChecks = await Promise.allSettled(
           candidateIds.map((vid) =>
-            // `redirect: "manual"` で 3xx を opaqueredirect として捕捉する。CDN 設定変更や中間者による
-            // 認証ドメインへの 302 を HTTP 200 以外として候補スキップする防御
-            // (/rere レビュー A2-I-4)。`credentials: "omit"` + redirect:manual の組み合わせは
-            // image-downloader.js と同じパターン (外部 CDN fetch の 4 原則、CLAUDE.md「外部 fetch allowlist 設計」参照)。
             fetch(`https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`, {
               method: "HEAD",
               credentials: "omit",
@@ -4452,11 +3778,9 @@
             break;
           }
         }
-        // Stage 2: maxres に採用候補がないとき hqdefault のサイズで Shorts / HD なし動画を救済
         if (!validVideoId) {
           const hqChecks = await Promise.allSettled(
             candidateIds.map((vid) =>
-              // 同上 (A2-I-4): redirect:manual で 3xx を opaqueredirect 化、credentials:omit と併用
               fetch(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`, {
                 method: "HEAD",
                 credentials: "omit",
@@ -4480,7 +3804,6 @@
               break;
             }
           }
-          // 通信失敗や部分 HTML は不存在と区別し、確認できた負の結果だけを保存する。
           confirmedMissing = videosHtml !== null && (liveDetectedInVideos || streamsHtml !== null)
             && candidateIds.length > 0 && maxresChecks.every((c) => c.status === "fulfilled" && c.value.status === 404)
             && hqChecks.every((c) => c.status === "fulfilled" && (c.value.status === 404
@@ -4493,17 +3816,12 @@
         if (thumbUrl || confirmedMissing) {
           writeSubsThumbCache(key, { thumbUrl, ts: Date.now() });
         }
-        // 動画の無いチャンネルは取り直しても同じなので、ページか画像の確認に失敗したときだけにする
         unresolved = !thumbUrl && !confirmedMissing && (pageFailed || candidateIds.length > 0);
       } catch {
         return true;
       }
     }
     if (!thumbUrl) return unresolved;
-    // post-await guard: detach / 離脱 / 重複 inject / **カード DOM 再利用** を fence する。
-    // YouTube の native sort/re-hydration で `ytd-channel-renderer` が物理移動だけで並び替わる
-    // ケースがあり、`#main-link` の href が別チャンネルに書き換わった card に古いチャンネルの
-    // サムネを append してしまう race condition を防ぐ (Codex P2 指摘 2026-05-08)。
     if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
     if (subsGridState === null) return;
     if (!card.isConnected) return;
@@ -4518,9 +3836,6 @@
     img.src = normalizeAvatarUrl(thumbUrl);
     img.loading = "lazy";
     img.alt = "";
-    // v6: 採用時点で HEAD 200 確認済みのため通常は onerror に来ない。
-    // 念のため maxres → mqdefault、hq → mqdefault の保守的 fallback を残す
-    // (HEAD 後に短時間でサムネが消えた等の極端なレースに備える)。
     img.onerror = () => {
       img.onerror = null;
       const fallback = img.src
@@ -4528,7 +3843,6 @@
         .replace(/\/hqdefault\.jpg([?#].*)?$/, "/mqdefault.jpg$1");
       if (fallback !== img.src) img.src = fallback;
     };
-    // #avatar-section 直下に置く。`#avatar` 内に置くとアバター 36px 円の上に乗ってしまう。
     const slot = card.querySelector("#avatar-section") || card;
     slot.appendChild(img);
   }
@@ -4565,7 +3879,6 @@
       }).finally(() => {
         subsThumbFetchingHandles.delete(task.key);
         subsThumbFetchActive--;
-        // 中止された取得は、中止後に積まれた待ちカードに触れない
         if (!signal.aborted) requeueSubsThumbnailCard(task);
         drainSubsThumbnailFetchQueue();
       });
@@ -4634,7 +3947,6 @@
         JSON.stringify(data)
       );
     } catch {
-      // QuotaExceeded は無視（次回スクロール時に再 fetch される）
     }
   }
 
@@ -4684,22 +3996,10 @@
   function applySubsGridFilter() {
     if (!subsGridState) return;
     const q = normalizeSubsSearch((subsGridState.search?.value || "").trim());
-    // 過去の lastFilterQuery cache は撤去:
-    //   - キャッシュは filter 文字列だけを見ていて「カード集合の変化」を見ていなかった
-    //   - フィルタ active 中に sort/再 hydrate で新カードが入っても再評価されず、
-    //     新カードが filter 条件を無視して表示される罠があった
-    //   - 171 cards × textContent 取得は数 ms 程度の実コストで毎回回しても許容範囲
-    //
-    // hidden 属性の set/remove は **状態が変わるときのみ** 行う。no-op の setAttribute /
-    // removeAttribute でも MutationRecord は積まれて Polymer の data-binding listener に
-    // 通知が飛ぶため、初回 hydrate 中の race condition を悪化させる原因になる（ゆろさん実機の
-    // 「初回 sort 切替失敗」バグ調査で追加したガード）。
     document.querySelectorAll("ytd-channel-renderer").forEach((card) => applySubsGridCardFilter(card, q));
-    // 全カードが hidden な shelf も hidden にする（空 shelf の見出しが残る UX 問題を回避）。
     document.querySelectorAll("ytd-shelf-renderer").forEach(applySubsGridShelfFilter);
   }
 
-  // ---------- /rere B2-012 + B2-018 修正: orphan 化への対応 ----------
   /**
    * extension reload で content script が orphan 化したとき、MutationObserver / setInterval /
    * setTimeout / window resize listener が止まらず CPU を消費し続けるリスクがあった。
@@ -4715,19 +4015,13 @@
     if (orphanCleanupRan) return;
     orphanCleanupRan = true;
     const oldGridState = subsGridState;
-    // このインスタンスが付けたグリッドの DOM と listener を元に戻す。
     if (oldGridState) {
       try { detachSubsChannelsGrid(); } catch {}
     }
     subsGridState = null;
-    // 撤去途中に例外があっても、旧 observer の通知は失効させる。
-    try { oldGridState?.observer?.disconnect(); } catch {}
-    // 並べ替えラベル修復はグリッド状態の確立前から動くため、ensureSubsGridToolbar が途中で
-    // 例外になると subsGridState なしで残る。orphanCleanupRan で再実行されないので、
-    // グリッド撤去の有無にかかわらずここで止める（停止済みなら no-op）。
+    oldGridState?.observer?.disconnect();
     try { stopSubsSortLabelRepair(); } catch {}
     try { applySubscriptionsRelevant(false); } catch {}
-    // 失効後は OFF にする手段が無いので、付けた見た目（列数・グレー化・サムネイル枠）も外す。
     active = false;
     try { applyHomeGridStyle(); } catch {}
     try { applySearchGridStyle(); } catch {}
@@ -4740,10 +4034,10 @@
     try { detachLeftnavObservers(); } catch {}
     try { stopSubsGridCardsObserver(); } catch {}
     try { stopSubsGridResizeListener(); } catch {}
-    try { removeAllBlockButtons(); } catch {} // chrome API 非依存、orphan 後も安全
-    try { abortForeignCountryFetch(); } catch {} // 同上（待ち行列破棄 + in-flight 中断）
+    try { removeAllBlockButtons(); } catch {}
+    try { abortForeignCountryFetch(); } catch {}
     try { abortSubsListFetch(); } catch {}
-    try { resetSubsLive(); } catch {} // 配信中取得の中止とキャッシュ破棄
+    try { resetSubsLive(); } catch {}
     try { teardownSubsLeftnav(); } catch {}
     try { abortSubsThumbnailFetches(); } catch {}
     try { document.querySelectorAll(`.${SUBS_SHORTCUT_MARKER}`).forEach((el) => el.remove()); } catch {}
@@ -4752,13 +4046,10 @@
   window.addEventListener(
     "pagehide",
     (e) => {
-      // bfcache では監視と UI も凍結され、復帰時にそのまま再利用する。
       if (!e.persisted) cleanupAllSearchFixerStateForOrphan();
     }
   );
 
-  // Firefox は拡張の更新で content script を入れ直すと、前の版が足した DOM が残る。
-  // 上の定数がそろった後、非同期の初回設定適用より前のここで一度だけ片付ける。
   const residueSelector = [
     `.${SUBS_GRID_CLASS}`, `#${SUBS_TOOLBAR_ID}`, ".__cpa-sfx-comments-toggle", `.${BLOCK_BTN_CLASS}`, `.${BLOCK_NOTE_CLASS}`,
     `[${SUBS_CARD_MARKER_ATTR}]`, "[data-cpa-subs-styled]", `[${SUBS_HIDDEN_ATTR}]`, "[data-cpa-shelf-empty]",

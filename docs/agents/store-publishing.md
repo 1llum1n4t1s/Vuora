@@ -14,11 +14,13 @@
 
 `publish.yml` は検証済み ZIP を `-Stage Upload` で下書きとしてアップロードするだけで、審査へは申請しない。新ロケールの掲載画像欄はアップロード後でないと Dashboard に出ないため、申請は別 workflow `cws-submit.yml`（手動、`-Stage Publish`、`environment: chrome-web-store`）で行う。
 
+タグの前に `bun --bun run verify:packages` を実行し、Chrome / Firefox の配布物が `verify-release-artifact.py` を通ることを確かめる（publish.yml と同じ処理を手元で行う）。
+
 1. `main` を push し、同じ commit に軽量タグ `vx.y.z` を付けて push する（アップロードされる）。
 2. Dashboard で掲載画像などを整えて下書き保存する。
 3. `gh workflow run cws-submit.yml -f version=x.y.z --ref vx.y.z` で申請する。
 
-- `cws-submit.yml` は、実行 ref が軽量タグ `v<version>`（`main` の祖先）で manifest の版が入力と一致し、`publish.yml` の直近のアップロード成功 run（ステップ名 `Chrome Web Store にアップロード（下書き）`）が同じ commit・同じタグ起動の場合だけ `:publish` する。Dashboard で手動アップロードした下書きは申請されないため Dashboard から申請する。
+- `cws-submit.yml` は、実行 ref が軽量タグ `v<version>`（`main` の祖先）で manifest の版が入力と一致し、`publish.yml` の直近のアップロード成功（ステップ名 `Chrome Web Store にアップロード（下書き）` の開始時刻で判定）が同じ commit・同じタグ起動で、それより後に別の commit・タグの結果不明（failure・cancelled・未完了）が無い場合だけ `:publish` する（判定は `scripts/find-cws-upload.cjs`）。停止したら対象版を `publish.yml` の手動実行で上げ直す。Dashboard で手動アップロードした下書きは申請されないため Dashboard から申請する。
 - 同版が申請済み・公開済み（PENDING_REVIEW / STAGED / PUBLISHED / PUBLISHED_TO_TESTERS）なら再送せず成功終了。別版の審査中、より新しい版の存在、直近アップロードの進行中・失敗、状態不明は申請せず停止する。
 - 両 workflow は同じ concurrency group で直列化する。申請中は Dashboard の操作を並行しない。
 - CWS は `scripts/Publish-Cws.ps1`（PowerShell 7、API v2）。同期 upload 成功・応答 ID・manifest 版の一致を確認し、非同期 upload は版を確定できないため自動 publish せず停止する。

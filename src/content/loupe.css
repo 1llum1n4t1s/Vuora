@@ -1,42 +1,32 @@
-/* ============================================================
-   ルーペ機能 content script スタイル
-   __cpa-loupe-* プレフィックスでサイト CSS との衝突を回避
-   z-index 2147483646 で全サイトの UI より前面 (image-downloader と同値)
-   pointer-events: none でホイール / クリックはページに pass-through
-   ============================================================ */
-
 #__cpa-loupe-lens {
-  /* 固定位置で画面にオーバーレイ。サイズは JS から inline style で動的に設定 */
   position: fixed !important;
-  /* 円形にする。中身の切り抜きは Shadow DOM 内の .surface が担う（host を切り抜くと枠線と影が消える） */
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+
   border-radius: 50% !important;
 
-  /* 背景画像は closed Shadow DOM 内の surface へ設定し、host には保持しない */
-
-  /* ホイール・スクロール・クリックをページに pass-through
-     左クリックでの OFF 操作は document level の capture phase listener で処理する */
   pointer-events: none !important;
 
-  /* 全サイト最前面 (image-downloader と同値、安全マージンあり) */
   z-index: 2147483646 !important;
 
-  /* GPU コンポジット層に乗せて 60fps 追従を保証 */
   will-change: left, top !important;
 
-  /* レンズの細い枠線（accent 色） + 軽い影でオシャレに */
   box-shadow:
     0 0 0 2px rgba(192, 96, 90, 0.85),
     0 4px 18px rgba(0, 0, 0, 0.35) !important;
 
-  /* color-scheme: light + dark (ダークモード時に accent 色を変える) */
   color-scheme: light dark !important;
 }
 
-/* クロスヘア（中央の十字）と倍率バッジは closed Shadow DOM 内の要素なので、ページ側の CSS は届かない。
-   スタイルは loupe.js の buildLensDOM が shadow 内の <style> に持つ（ここに重複定義しない）。 */
+#__cpa-loupe-lens::backdrop {
+  display: none !important;
+}
 
-/* ===== ダークモード時の枠線色 =====
-   accent 色をダーク版に切替（CLAUDE.md の茜系トークンに合わせる） */
 @media (prefers-color-scheme: dark) {
   #__cpa-loupe-lens {
     box-shadow:

@@ -9,17 +9,13 @@ const iconsDir = path.join(__dirname, '../icons');
 async function generateIcons() {
   console.log('🎨 アイコン生成を開始します...\n');
 
-  // SVGファイルの存在確認
   if (!fs.existsSync(svgPath)) {
     console.error('❌ エラー: icon.svg が見つかりません');
     process.exit(1);
   }
 
-  // imagesディレクトリの作成（recursive は既存でも安全）
   fs.mkdirSync(iconsDir, { recursive: true });
 
-  // 各サイズのPNGを並列生成。個別失敗は Promise を reject させて
-  // 呼び出し側の catch 経由で exit 1 にする（壊れたアイコンでの ZIP 生成を防ぐ）。
   await Promise.all(sizes.map(async (size) => {
     const outputPath = path.join(iconsDir, `icon-${size}.png`);
     try {

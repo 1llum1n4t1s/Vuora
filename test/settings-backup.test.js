@@ -1,5 +1,4 @@
 "use strict";
-// 手動バックアップ（src/lib/settings-backup.js）の parse / stringify を、公開 API だけで確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");

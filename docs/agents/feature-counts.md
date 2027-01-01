@@ -11,9 +11,9 @@
 | TikTok クリーナー サブ機能 | 3 | `TikTokCleaner.FEATURES` |
 | X クリーナー サブ機能 | 13 | `XCleaner.FEATURES`（レイアウト 4 + ノイズ除去 5 + タイムライン 1 + 追加機能 3） |
 | Firefox 提供機能 | 15 | 全 15 機能（音量ブースターは Firefox 専用 MES 経路 `volume-booster-mes.js`。EME_HOSTS の DRM サイトでは無効） |
-| `globalThis` 公開定数 | 31 | `test/actions.test.js` の `required` 配列の 26 名前空間（`actions-*.js` 5 本と `Localizer`＝`src/shared/ui-localizer.js`）+ ScanRunner + AudioPipeline + CleanerCore + SettingsBackup + MemoCrypto（`src/lib/memo-crypto.js`）。`rg "globalThis\.\w+ = "` は二重ロード防止フラグ（`__cpa*Loaded`）も拾うため件数は一致しない |
+| `globalThis` 公開定数 | 32 | `actions*.js` 5 本と `Localizer`（`src/shared/ui-localizer.js`）の 27 名前空間（`test/actions.test.js` の `required` 配列 26 件 + `AmazonProductBar`）+ ScanRunner + AudioPipeline + CleanerCore + SettingsBackup + MemoCrypto（`src/lib/memo-crypto.js`）。`rg "globalThis\.\w+ = "` は二重ロード防止フラグ（`__cpa*Loaded`）も拾うため件数は一致しない |
 | カラーピッカー履歴上限 | 20 件 | `ColorPicker.HISTORY_LIMIT` |
-| メモ上限 | 24,576 バイト | `MemoCrypto.LIMIT_BYTES`（平文の UTF-8 バイト数。同期の有無に関係なく同じ。CI の drift 検知外なので変更時は `test/memo-crypto.test.js` と docs/design/memo.md を照合） |
+| メモ上限 | 24,576 バイト | `MemoCrypto.LIMIT_BYTES`（保存する形（改行・引用符などのエスケープ後、`MemoCrypto.storedBytes`）の UTF-8 バイト数。同期の有無に関係なく同じ。CI の drift 検知外なので変更時は `test/memo-crypto.test.js` と docs/design/memo.md を照合） |
 | popup タブ数 | 11 | `PopupTabs.ALL`（YouTube / X / Instagram / TikTok / Wikipedia / Amazon / Google フォト / 調整 / カラーピッカー / メモ帳 / 設定） |
 | YouTube 機能拡張 カテゴリ数 | 5 | `SearchFixer.CATEGORIES`（menu_ui / video_filter / watch_page / search_only / integration） |
 

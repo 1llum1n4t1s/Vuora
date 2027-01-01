@@ -104,8 +104,6 @@
   /** 起動ボタン・画面・popup で同じ名前を使う。 */
   const appName = () => msg("gphotosLauncher", "Clean up photos");
 
-  // ---------- 部品 ----------
-
   function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(props)) {
@@ -205,8 +203,6 @@
     heading.focus();
   }
 
-  // ---------- 開閉 ----------
-
   function openDialog() {
     if (dialog || !enabled) return;
     head = el("div", { class: cls("head") });
@@ -223,7 +219,6 @@
     dialog.addEventListener("close", destroyDialog);
     document.body.append(dialog);
     dialog.showModal();
-    // OFF → ON の直後など、前の送信がまだ終わっていないとき。終わると結果の画面に替わる。
     if (mutation) show(appName(), [para(msg("gphotosBusy", "Please wait until the current step finishes."))]);
     else showHome();
   }
@@ -256,14 +251,11 @@
     if (!dialog?.open) return;
     event.stopImmediatePropagation();
     if (event.key === "Escape") {
-      // 押し続けた Esc で、1 段戻った後にさらに戻ったり、画面まで閉じたりしないようにする。
       if (mutation || goBack || event.repeat) event.preventDefault();
       if (event.type !== "keydown") return;
       if (mutation) requestClose(); else if (!event.repeat) goBack?.();
     } else if (event.type === "keydown") viewer?.onKey(event);
   }
-
-  // ---------- 進行 ----------
 
   /** 読み取りの処理を 1 つだけ走らせる。中止は静かに終わり、失敗は理由と再試行を出す。 */
   async function runJob(task, retry, back) {
@@ -329,7 +321,6 @@
    */
   async function loadLibrary(signal, report, onPage = () => {}) {
     if (library && reusable && Date.now() - library.loadedAt < REUSE_MS) return library;
-    // 読み直しが中止・失敗したとき、次の検索で古い一覧に戻らないようにする。
     library = null;
     reusable = true;
     const loadedAt = Date.now();
@@ -358,8 +349,6 @@
     skipped > 0 ? para(msg("gphotosSkipped", "Items that couldn't be read and are not included: $1", count(skipped)), "warning") : null,
     short > 0 ? para(msg("gphotosAlbumsShort", "Albums with items that couldn't be checked: $1. Those items may be treated as not in an album.", count(short)), "warning") : null,
   ];
-
-  // ---------- ホーム ----------
 
   function showHome() {
     if (mutation) return;
@@ -390,7 +379,7 @@
         node.append(el("br"), msg("gphotosStorageSplit", "Google Photos: $1 / Gmail, Drive and others: $2",
           bytes(storage.photos), bytes(storage.used - storage.photos)));
       }
-    } catch { /* 容量は参考表示なので、読めなければ出さない */ }
+    } catch { }
   }
 
   const reasonOf = (error) => (error instanceof Api.SignInError
@@ -404,7 +393,6 @@
   const reloadLoses = () => msg("gphotosReloadLoses", "Reloading clears the search results and your selection.");
 
   function showError(error, retry, back = toHome()) {
-    // ログインの確認は、ページを読み直さない限り何度試しても直らない。
     const signIn = error instanceof Api.SignInError;
     show(msg("gphotosErrorTitle", "Couldn't continue"), [
       para(reasonOf(error)),
@@ -412,8 +400,6 @@
       actions(backButton(back), button(msg("gphotosRetry", "Try again"), retry, signIn ? "plain" : "primary"), signIn ? reloadButton("primary") : null),
     ], { back });
   }
-
-  // ---------- 重複の検索 ----------
 
   function startScan() {
     void runJob(async (signal) => {
@@ -425,7 +411,6 @@
       let loaded;
       let failed;
       try {
-        // 一覧を読み終わるのを待たず、届いた分からサムネイルを取り始める。
         const reader = startPrints(account, linked, parts(2));
         [loaded, failed] = await Promise.all([
           loadLibrary(linked, parts, reader.add).then((result) => { reader.finish(result.items); return result; }),
@@ -438,7 +423,6 @@
       const photos = loaded.items;
       if (enabled) await Cache.prune(account, photos).catch(() => {});
       const { neighbours, rest } = await findNeighbours(photos.filter((item) => prints.get(item.mediaKey)), signal, report);
-      // 絵がずれた・真っ暗な動画の複製は指紋では見つからないので、名前と容量を読んでから確かめる。
       const videos = Core.videoCandidates(photos, prints);
       const related = photos.filter((item) => neighbours.has(item.mediaKey) || videos.has(item.mediaKey));
       await Api.fillInfo(related, signal, (n, total) =>
@@ -462,7 +446,6 @@
    * result は、読めなかった枚数。1 枚も読めなければ失敗する。
    */
   function startPrints(account, signal, report) {
-    // 前の検索で混雑して減らした同時取得数を戻す（まだ混雑していれば、また減る）。
     Api.resetThumbWidth();
     const queue = [];
     const seen = new Set();
@@ -478,7 +461,6 @@
     const wake = () => { for (const resolve of waiting.splice(0)) resolve(); };
     signal.addEventListener("abort", wake, { once: true });
 
-    // 同じ中身の写真は、最初に届いた 1 件だけを読む。一覧がそろって代表が別の行に決まったものは、最後に読み足す。
     function add(items, final = false) {
       for (const item of items) {
         if (!item.owned || seen.has(final ? item.mediaKey : item.dedupKey)) continue;
@@ -502,9 +484,6 @@
         signal.throwIfAborted();
         failed++;
         lastError = error;
-        // 1 枚も読めないまま失敗が続くのは個別の写真の問題ではないので、全件を試さずに止める。
-        // 前に読めた写真があるなら、今回の取得が読めない写真ばかりなだけなので続ける。
-        // 混雑が解けないときも同じ。読めた写真があるなら、残りは取得せずに比べられなかった扱いにする。
         const usable = (entry) => prints.has(entry.mediaKey) || saved(entry) !== undefined;
         const stuck = error instanceof Api.BusyError;
         if ((stuck || failed >= MAX_FAILURES) && fetched === 0 && !queue.some(usable)) throw error;
@@ -513,7 +492,6 @@
     }
 
     async function work(id, saved) {
-      // 混雑で同時取得数が減ったら、その分の担当は抜ける。
       while (id < Api.thumbWidth()) {
         signal.throwIfAborted();
         if (next >= queue.length) {
@@ -531,7 +509,6 @@
         }
         done++;
         if (done % 20 === 0 || (closed && done === queue.length)) {
-          // 総数が決まるまでは棒を動かさない。
           report(msg("gphotosStepThumbs", "Reading thumbnails: $1 / $2", count(done), count(queue.length)), done, closed ? queue.length : 0);
         }
       }
@@ -542,7 +519,6 @@
       try {
         await Promise.all(Array.from({ length: Api.thumbWidth() }, (_, id) => work(id, saved)));
       } finally {
-        // 途中で中止しても、読めた分は残す。
         await flush();
       }
       if (failed > 0 && failed === queue.length) throw lastError;
@@ -602,8 +578,6 @@
     };
     return { neighbours, rest };
   }
-
-  // ---------- 結果 ----------
 
   function describe(item) {
     const parts = [];
@@ -679,7 +653,6 @@
     let checked = library;
     /** ゴミ箱へ移したもの（dedupKey）。元に戻せば、一覧へ戻す。 */
     const gone = new Set();
-    // 移動や読み直しで組を作り直しても、同じ組だと分かるように番号を付ける。
     found.forEach((group, i) => { group.id = i; });
     /** 手で選び直したか、このままでよいと決めた組の番号。 */
     const reviewed = new Set();
@@ -723,8 +696,6 @@
       return msg("gphotosSelected", "Selected: $1 ($2)", count(items.length), bytes(spaceOf(items)));
     }
 
-    // ---------- 選択 ----------
-
     /** 組の全部は選べない。切り替えられなければ理由を出す。 */
     function toggle(group, item) {
       if (isOn(item)) selected.delete(item.mediaKey);
@@ -742,7 +713,6 @@
     }
     const setGroup = (group, items) => {
       for (const item of group.items) selected.delete(item.mediaKey);
-      // 残す側だけを先に移した組では、全部が選ばれないように先頭を残す。
       for (const item of items.length === group.items.length ? items.slice(1) : items) selected.add(item.mediaKey);
     };
     /** 1 件だけを残す。選ばずに残したお気に入り・アルバム内の件数を返す。 */
@@ -774,7 +744,6 @@
         kept += pick(group);
         if (group.items.some((item) => isOn(item) !== was.includes(item))) changed.set(group.id, was);
       }
-      // 何も変わらなかったときは、その前の一括選択を取り消せるままにする。
       if (changed.size > 0) before = changed;
       refresh();
       announce([selectedText(), keptText(kept), skipped > 0 ? msg("gphotosBulkSkipped", "Reviewed groups left unchanged: $1", count(skipped)) : ""].filter(Boolean).join(" "));
@@ -787,8 +756,6 @@
       }
       return -1;
     };
-
-    // ---------- 移動の前後 ----------
 
     /**
      * 確認画面へ進む。検索から時間がたったか、ページを離れていたら、お気に入りなどが変わっていることがあるので、
@@ -804,18 +771,14 @@
         const loaded = await loadLibrary(signal, splitReport(showProgress(msg("gphotosRechecking", "Checking for recent changes"), toResults(showSeen))));
         const chosenIn = (group) => group.items.filter(isOn).length;
         const was = groups.map(chosenIn);
-        // 残す側が消えたか編集された組は、移動済みのものも、元に戻したときに複製として扱わない。
         const thumbs = new Map(loaded.items.map((item) => [item.mediaKey, item.thumb]));
-        // 残す側が後からアーカイブされた組も同じ（元に戻したときに、表示中の写真だけを選び直させない）。
         const archived = new Set(loaded.items.filter((item) => item.archived).map((item) => item.mediaKey));
         const broken = new Set(groups.filter((group) => group.items.some((item) => !isOn(item)
           && (thumbs.get(item.mediaKey) !== item.thumb || (!item.archived && archived.has(item.mediaKey))))).map((group) => group.id));
         const dropped = Core.refreshGroups(groups, selected, loaded.items);
-        // 手で決めた選択が変わった組は、もう一度見てもらう。
         groups.forEach((group, i) => { if (broken.has(group.id) || chosenIn(group) !== was[i]) reviewed.delete(group.id); });
         checked = library;
         before = new Map();
-        // 移動したものは、元に戻したときに同じ組へ戻せるように残しておく。
         const latest = new Map(groups.map((group) => [group.id, group]));
         found = found.map((group) => {
           const now = latest.get(group.id) ?? group;
@@ -856,15 +819,12 @@
       shownGroups = groups.filter((group) => FILTERS[filter](group, isOn, isReviewed));
     }
 
-    // ---------- 表示 ----------
-
     function card(group, item, number, same) {
       const state = stateMark();
       const node = el("button", { type: "button", class: cls("photo"), onclick: () => { toggle(group, item); refresh(); } },
         el("img", { class: cls("thumb"), src: item.thumb + "=w336-h336", alt: item.fileName, loading: "lazy", decoding: "async" }), state.node,
         item === group.items[0] ? el("span", { class: cls("suggested") }, suggestedText(group)) : null,
         el("span", { class: cls("meta") }, ...marked(describe(item), same)),
-        // 画像の代替文字で読み上げるので、ここは見た目だけにする。
         item.fileName ? el("span", { class: cls("name"), title: item.fileName, "aria-hidden": "true" }, ...marked([item.fileName], same)) : null);
       let shownState;
       const update = () => {
@@ -918,7 +878,6 @@
       /** 最後に移った先か、フォーカスのある組。 */
       let cursor = -1;
       listNode.addEventListener("focusin", (event) => { cursor = [...listNode.children].findIndex((node) => node.contains(event.target)); });
-      // 最後まで出すとこのボタンは消えるので、追加した最初の組へフォーカスを移す。
       const more = button(msg("gphotosShowMore", "Show more"), () => {
         const first = listNode.children.length;
         visible = first + GROUPS_PER_PAGE;
@@ -1001,7 +960,6 @@
             button(msg("gphotosSelectAll", "Keep one per group"), bulk((group) => keepOne(group))),
             button(msg("gphotosSelectNone", "Clear selection"), bulk((group) => { setGroup(group, []); return 0; })),
             undoBulk, switchRow(msg("gphotosProtectReviewed", "Don't change reviewed groups"), protect, (value) => { protect = value; }))));
-      // 使い方は、最初に出したときだけ開いておく（狭い画面では、一覧を先に見せるため開かない）。
       const help = helpBox(msg("gphotosHelpResults", "Click an item to choose whether to move it.\nVideos are compared only by their first frame, length and file details, not by the rest of the footage."), { open: helpOpen });
       helpOpen = false;
       visible = Math.max(visible, focusOn + 1);
@@ -1021,6 +979,7 @@
       const opened = Viewer.create({
         el, cls, button, iconButton, linkButton, setLink, helpBox, actions, msg, count, factsOf, commonFacts, marked, photoUrl, announce, groupTitle, groupNote, isReviewed,
         isOn, toggle, keepOnly, keepAsIs, nextTodo, refresh, review, canReview: () => chosen().length > 0, back: showList, seen: (items) => { lastSeen = items; },
+        locale: locale(),
       }, shownGroups, number, key);
       refreshers = [];
       show(msg("gphotosCompare", "Enlarge and compare"), [opened.node],
@@ -1061,14 +1020,11 @@
       if (!more.isConnected) { observer.disconnect(); return; }
       if (!entries.at(-1).isIntersecting) return;
       add();
-      // 足しても見えたままなら、もう一度知らせてもらう。
       observer.unobserve(more);
       observer.observe(more);
     }, { root: body, rootMargin: "800px 0px" });
     observer.observe(more);
   }
-
-  // ---------- 期間を指定した削除 ----------
 
   /** 端末の時刻帯での "YYYY-MM-DD"。 */
   const isoDay = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
@@ -1089,7 +1045,6 @@
     const to = date("to", msg("gphotosTo", "To"));
     /** 日付の誤りを、一覧を読み込む前に、原因のある欄で知らせる。 */
     function check() {
-      // 入力途中の日付は値が空になる。「指定なし」と取り違えて範囲を広げない。
       const broken = [from, to].find(({ name, input }) => input.validity?.badInput
         || (rangeForm[name] && Core.selectRange([], { ...rangeForm, from: rangeForm[name], to: "" }) === null));
       if (broken) broken.fail(msg("gphotosDateIncomplete", "Enter the full year, month and day, from 1900 on."));
@@ -1107,7 +1062,6 @@
     const last = today.getFullYear() - 1;
     const older = (years) => {
       const until = new Date(today.getFullYear() - years, today.getMonth(), today.getDate());
-      // 2 月 29 日に開くと翌日へずれるので、月末に戻す。
       if (until.getMonth() !== today.getMonth()) until.setDate(0);
       return preset(msg("gphotosOlder", "$1 or more years ago", count(years)), "", isoDay(until));
     };
@@ -1211,7 +1165,6 @@
         more.hidden = grid.children.length >= group.length;
         return grid.children[first];
       };
-      // 最後まで出すとこのボタンは消えるので、追加した最初の 1 枚へフォーカスを移す。
       const more = button(msg("gphotosShowMore", "Show more"), () => add().children[0].focus());
       const whole = button("", () => {
         const include = out() === group.length;
@@ -1225,7 +1178,6 @@
             bytes(spaceOf(group.filter((item) => !excluded.has(item.dedupKey)))));
         whole.textContent = left === 0 ? msg("gphotosMonthOn", "Include this month") : msg("gphotosMonthOff", "Exclude this month");
       });
-      // 月が 1 つだけなら、開いた状態で見せる。
       const box = el("details", { class: cls("panel", "month"), open: months.size === 1, ontoggle: () => { if (box.open && grid.children.length === 0) add(); } },
         label, actions(whole), grid, more);
       return box;
@@ -1234,8 +1186,6 @@
     for (const update of refreshers) update();
     return nodes;
   }
-
-  // ---------- 確認・移動・取り消し ----------
 
   /** 重複の確認に出す見本。先頭の組に偏らないよう全体から均等に選び、残すものと並べる。 */
   function samplePairs(groups, moving) {
@@ -1305,7 +1255,6 @@
     let failed = false;
     let reason = "";
     let signIn = false;
-    // 途中でページを離れると、残りが送られず、元に戻すボタンも失われる。
     const onSending = (event) => event.preventDefault();
     window.addEventListener("beforeunload", onSending);
     const label = para("", "progress-label");
@@ -1321,7 +1270,6 @@
       slow.textContent = msg("gphotosStopping", "Stopping. Waiting for the items already sent to finish.");
       heading.focus();
     });
-    // 混雑などで応答が遅い間は、止まったように見えないよう知らせる。
     const slow = para("");
     slow.setAttribute("role", "status");
     show(title, [label, speaker.node, bar, slow, actions(stop)]);
@@ -1341,9 +1289,7 @@
         bar.value = done.length;
       }
     } catch (error) {
-      // 送る前に止めただけなら失敗ではない。前の試行を送っていれば、結果は分からない。
       failed = error.sent !== false;
-      // ログインの問題は、前の試行の結果が分からないときも、再読み込みが必要なことを伝える。
       signIn = error instanceof Api.SignInError;
       if (signIn || (!failed && !(error instanceof Api.StoppedError))) reason = reasonOf(error);
     } finally {
@@ -1388,7 +1334,6 @@
     const rest = keys.slice(result.done.length);
     const unsure = Math.max(0, before - result.done.length, result.failed ? Math.min(size, rest.length) : 0);
     if (all.length > 0) lastMove = { keys: all, unsure };
-    // 直前の移動の結果が分からないのに、その前の移動を「直前」として戻させない。
     else if (result.failed) lastMove = null;
     const stoppedAt = Date.now();
     /** 古くなっていれば始めずに false を返す。 */
@@ -1435,11 +1380,9 @@
    * undoable はまだ戻せるもの（移動の直後は移したぶん、復元が途中で止まったときは残り）、resume は残りの続きを始める関数。
    */
   function showDone({ failed, reason, signIn }, { title, finished, unknown, left, undoable, resume = null, note = null }) {
-    // 見直す組が残っている間は、再読み込みを勧めない（検索結果と選択が消える）。
     const reviewing = Boolean(results?.left());
     const toList = results?.any() ? toResults(() => results.open()) : null;
     const mustReload = signIn;
-    // 残りが古くなっても、移したぶんを元に戻すボタンと注意は残す。
     const next = resume ? button(msg("gphotosContinue", "Continue with the rest"), guarded(() => {
       if (resume()) return;
       next.hidden = true;
@@ -1461,7 +1404,6 @@
       para(reviewing && signIn ? reloadLoses() : reviewing
         ? msg("gphotosReloadLater", "Google Photos shows the change after you reload the page. Finish reviewing first: reloading clears the search results and your selection.")
         : msg("gphotosReloadHint", "Reload the page to see the change in Google Photos.")),
-      // 戻る操作を先、いちばん勧める操作を最後に置く（ほかの画面と同じ並び）。
       actions(
         other ? backButton(other) : null,
         backIsMain ? null : backButton(main),
@@ -1473,8 +1415,6 @@
         backIsMain ? backButton(main, "primary") : null),
     ], { back: toList ?? toHome() });
   }
-
-  // ---------- 起動ボタンと後始末 ----------
 
   /** ページから離れている間にお気に入りなどを変えられるので、次は一覧を読み直す（移動の期限は変えない）。 */
   function onAway() { reusable = false; }
@@ -1495,12 +1435,12 @@
     if (value !== enabled) {
       if (value) setup(); else teardown();
     }
-    // 保存した指紋は OFF で消す。ページを開いていない間に OFF にされた分は、次に開いたときに消える。
     if (!value) void Cache.clear().catch(() => {});
   }
 
   function setup() {
     enabled = true;
+    for (const name of [ROOT + "-launcher", ROOT]) document.querySelectorAll("." + name).forEach((node) => node.remove());
     fonts = el("style", {}, fontFaces());
     document.head.append(fonts);
     launcher = el("button", { type: "button", class: ROOT + "-launcher", lang: uiLanguage(), onclick: openDialog },
@@ -1514,7 +1454,6 @@
 
   function teardown() {
     enabled = false;
-    // すぐ ON に戻されても、画面を失った移動の続きを送らない。
     if (mutation) mutation.abort();
     clearInterval(timer);
     for (const type of ["keydown", "keypress", "keyup"]) window.removeEventListener(type, guardKeys, true);
@@ -1531,7 +1470,6 @@
     excluded.clear();
     prints.clear();
     sources.clear();
-    // 実行中の移動は、終わってから容量を出すのに使う（ON に戻されると結果の画面が出る）。
     if (!mutation) sizes.clear();
   }
 

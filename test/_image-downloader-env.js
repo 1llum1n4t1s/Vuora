@@ -31,8 +31,6 @@ const HOSTS = {
   unsupported: { hostname: "example.com", master: "unused", features: "unused" },
 };
 
-// --- セレクタ（本番が使う範囲だけ解釈する。未対応の記法は黙って外れず例外にする） ---
-
 const splitTopLevel = (text) => {
   const parts = [];
   let depth = 0;
@@ -90,8 +88,6 @@ const matchesCompound = (el, c) => {
     return op === "=" ? a === v : a.includes(v);
   });
 };
-
-// --- 偽要素 ---
 
 const LAYOUT_ANCHOR = Object.freeze({});
 
@@ -208,8 +204,6 @@ const sizedImage = (image, { src, width = 300, height = 300, rect }) => {
   return image;
 };
 
-// --- 環境 ---
-
 /**
  * @param {object} [options]
  * @param {"tiktok"|"instagram"|"x"} [options.site] 実行するサイト
@@ -217,14 +211,16 @@ const sizedImage = (image, { src, width = 300, height = 300, rect }) => {
  * @param {boolean} [options.running] true で二重実行ガードを立てた状態にする
  * @param {unknown} [options.localizer] globalThis.Localizer の値（未指定なら無し）
  * @param {typeof AbortController} [options.AbortControllerClass] OFF 切替の割り込み用に差し替える
+ * @param {(body: FakeImageElement) => void} [options.prepare] 読み込みより前に body を組み立てる（前の script の残骸など）
  */
 const ORIGIN = "https://x.com";
-const createEnv = ({ site = "tiktok", topFrame = true, running = false, localizer, AbortControllerClass = AbortController, cleanerCore } = {}) => {
+const createEnv = ({ site = "tiktok", topFrame = true, running = false, localizer, AbortControllerClass = AbortController, cleanerCore, prepare } = {}) => {
   const hostInfo = HOSTS[site];
   const documentElement = new FakeImageElement("html");
   documentElement.isRoot = true;
   const body = new FakeImageElement("body");
   documentElement.appendChild(body);
+  prepare?.(body);
   const documentListeners = [];
   const document = {
     documentElement,
@@ -279,7 +275,6 @@ const createEnv = ({ site = "tiktok", topFrame = true, running = false, localize
     const respond = () => {
       const response = fetchResponses.get(url) ?? {};
       if (response.error) throw response.error;
-      // blob を指定しない応答（404 など）も中身のある blob を返し、状態判定だけで弾かれることを確かめられるようにする。
       const blob = "blob" in response ? response.blob : new Blob([url], { type: "image/jpeg" });
       return { type: response.type ?? "basic", ok: response.ok ?? true, status: response.status ?? 200, blob: async () => blob,
         headers: new Headers({ "content-type": blob?.type ?? "" }), body: blob?.stream?.() };

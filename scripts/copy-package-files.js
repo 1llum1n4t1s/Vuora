@@ -1,11 +1,10 @@
-// 配布先ごとのファイル選択を、ローカルと CI の全パッケージ経路で共有する。
 const fs = require('node:fs');
 const path = require('node:path');
 
 const [variant, destination] = process.argv.slice(2);
 const excluded = {
-  chrome: ['src/content/volume-booster-mes.js'],
-  firefox: ['src/offscreen'],
+  chrome: ['icons/icon.svg', 'src/content/volume-booster-mes.js'],
+  firefox: ['icons/icon.svg', 'src/offscreen'],
 };
 if (!Object.hasOwn(excluded, variant) || !destination) {
   throw new Error('Usage: bun scripts/copy-package-files.js <chrome|firefox> <destination>');

@@ -122,7 +122,6 @@
     const container = playerOverlay || findPositionedContainer(video);
     if (!container) return;
     const fallbackParent = playerOverlay === null;
-    // 拡張更新直後、旧 isolated world の context cleanup より先に再注入された場合の孤児 UI を除去する。
     for (const orphan of container.querySelectorAll(":scope > ." + CONTROL_CLASS)) {
       if (!controlVideos.has(orphan)) orphan.remove();
     }
@@ -157,7 +156,6 @@
       video.addEventListener(type, listener);
       record.listeners.push([type, listener]);
     };
-    // 再生中に操作が途切れたら、キャプション・字幕を覆わないようバーを薄くする（hover / focus は CSS が優先して再表示する）。
     const wake = () => wakeControl(video, record);
     for (const type of ["pointermove", "pointerdown"]) {
       container.addEventListener(type, wake);
@@ -207,7 +205,6 @@
       lastActiveVideo = video;
       updateTime(record, next, duration);
     });
-    // 矢印キーは 0.01 秒刻みでは使えないため ±5 秒（Shift で ±10 秒）にする。Home / End は range の標準動作に任せる。
     range.addEventListener("keydown", (event) => {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (direction === 0 || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -220,15 +217,12 @@
       lastActiveVideo = video;
       updateTime(record, next, duration);
     });
-    // 投稿モーダルの前後移動・カルーセル送りへキー操作を届かせない。
     for (const type of ["keydown", "keyup"]) {
       root.addEventListener(type, (event) => {
         if (SEEK_KEYS.has(event.key)) event.stopPropagation();
       });
     }
-    // React の modal close / swipe / click handler へシーク操作を伝播させない。
     for (const type of ["click", "dblclick", "pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) {
-      // bubble で止め、range 自身の pointer/input 処理は先に実行させる。
       root.addEventListener(type, (event) => event.stopPropagation());
     }
     syncControl(video, record);
@@ -411,11 +405,9 @@
 
   function onKeyDown(event) {
     if (!running || !InstagramCleaner.isSpaceKey(event.key, event.code)) return;
-    // 新しい押下。別ウィンドウへ移って keyup を取りこぼした前回の印を捨てる。
     if (!event.repeat) handledSpace = false;
     if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     const ownControlVideo = isControlTarget(event.target) ? controlVideo(event.target) : null;
-    // 動画にフォーカスがあるときだけ処理する。ボタン・リンク等の操作できる要素は本来の Space 操作を優先する。
     if (!InstagramCleaner.shouldHandleSpace({
       insideControl: ownControlVideo !== null,
       editable: isEditableTarget(event.target),
@@ -442,7 +434,6 @@
   function isBlockedVideo(video) {
     if (features.blockVideos !== true) return false;
     const article = video.closest("article");
-    // 利用者が「この動画を再生」で個別に解除した投稿は許可する。
     return article !== null && !article.classList.contains(InstagramCleaner.ARTICLE_ALLOW_CLASS);
   }
 })();

@@ -1,9 +1,4 @@
 "use strict";
-// video-crop.js（YouTube 以外の動画のゲーム画面拡大）を、本番ソースと共有部品 crop-core.js ごと vm で動かす。
-// 範囲の計算・エディタの操作そのものは crop-core.test.js / youtube-game-crop-render.test.js が見る。
-// ここでは、有効化の切り替え（保存値・通知・OFF→ON）、チップ、範囲の確定から映像への適用と復元、
-// 黒帯除去・回転を外す目印、YouTube 本体の除外を確かめる。
-// 判定: 全テスト「残す」（IIFE 内の関数で直接呼べない。シャドウ DOM・ストレージ・通知の接続は vm でしか証明できない）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -14,17 +9,16 @@ const { FakeElement, createDocument, createObserverClass } = require("./_fake-do
 
 const source = fs.readFileSync(path.join(__dirname, "../src/content/video-crop.js"), "utf8");
 const coreSource = fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8");
+const placeSource = fs.readFileSync(path.join(__dirname, "../src/content/video-place.js"), "utf8");
 const chipSource = fs.readFileSync(path.join(__dirname, "../src/content/overlay-chip.js"), "utf8");
-const HOLD_ATTR = "data-cpa-game-crop";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** 800x450 の動画（映像 1920x1080）を 1 本置いたページ。 */
-const load = async ({ stored = false, hostname = "example.com", top = true, modals = [] } = {}) => {
+const load = async ({ stored = false, hostname = "example.com", top = true, modals = [], objectFit = "contain" } = {}) => {
   const document = createDocument();
   const querySelectorAll = document.querySelectorAll.bind(document);
   document.querySelectorAll = (selector) => (selector === ":modal" ? modals : querySelectorAll(selector));
   document.elementFromPoint = () => null;
-  // シャドウ DOM は closed なので、テストが中身へ届くよう attachShadow を差し替える。
   const hosts = [];
   document.createElement = (tag) => {
     const el = new FakeElement(tag);
@@ -33,7 +27,6 @@ const load = async ({ stored = false, hostname = "example.com", top = true, moda
   };
   const resizeObservers = [];
   const frames = [];
-  const holds = [];
   let timer = null;
   let message;
   const storageChanged = [];
@@ -41,7 +34,6 @@ const load = async ({ stored = false, hostname = "example.com", top = true, moda
   document.body.append(video);
   Object.assign(video, { offsetWidth: 800, offsetHeight: 450, videoWidth: 1920, videoHeight: 1080 });
   video.rect = { left: 0, top: 0, right: 800, bottom: 450, width: 800, height: 450 };
-  video.dispatchEvent = (event) => { holds.push(video.hasAttribute(HOLD_ATTR)); return event && true; };
   const events = {};
   const window = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { events[type] = fn; }, removeEventListener() {} };
   const values = { [StorageKeys.VIDEO_CROP_ENABLED]: stored };
@@ -52,16 +44,17 @@ const load = async ({ stored = false, hostname = "example.com", top = true, moda
     i18n: { getMessage: () => "" } };
   const context = vm.createContext({ window, document, chrome, location: { hostname }, StorageKeys, Actions, Event,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
-    getComputedStyle: () => ({ objectFit: "contain" }),
+    getComputedStyle: () => ({ objectFit }),
     ResizeObserver: createObserverClass(resizeObservers),
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
-    setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout: () => { timer = null; }, setInterval: () => 1, clearInterval() {} });
+    setTimeout: (fn, ms) => { if (ms !== 250) timer = fn; return ms; }, clearTimeout: (id) => { if (id !== 250) timer = null; }, performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {} });
   vm.runInContext(coreSource, context);
+  vm.runInContext(placeSource, context);
   vm.runInContext(chipSource, context);
   vm.runInContext(source, context);
   await settle();
   const env = { document, video, values,
-    async pageshow(persisted = true) { events.pageshow?.({ persisted }); await settle(); }, hosts, resizeObservers, holds, storageChanged,
+    async pageshow(persisted = true) { events.pageshow?.({ persisted }); await settle(); }, hosts, resizeObservers, storageChanged,
     flush() { for (let i = 0; i < 10 && frames.length; i++) frames.splice(0).forEach((fn) => fn()); },
     send(data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_CROP_CS) { message({ action, data }, sender); },
     hover(x = 100, y = 100) { document.dispatch("pointermove", { clientX: x, clientY: y }); env.flush(); },
@@ -87,6 +80,66 @@ const selectHalf = (env) => {
   env.click(frame.querySelector(".__cpa-gc-confirm"));
   env.flush();
 };
+
+/** 範囲の指定を始めて from から to へ引き、「確定」する。 */
+const selectArea = (env, from, to) => {
+  env.hover();
+  env.click(env.button(2));
+  const frame = env.hosts[0].shadow.children.find((child) => child !== env.chip);
+  const layer = frame.querySelector(".__cpa-gc-layer");
+  const event = ([x, y]) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, preventDefault() {}, stopPropagation() {} });
+  layer.dispatch("pointerdown", event(from));
+  layer.dispatch("pointermove", event(to));
+  layer.dispatch("pointerup", event(to));
+  env.click(frame.querySelector(".__cpa-gc-confirm"));
+  env.flush();
+};
+
+describe("object-fit: cover の映像", () => {
+  const cover = async () => {
+    const env = await load({ stored: true, objectFit: "cover" });
+    Object.assign(env.video, { videoWidth: 1000, videoHeight: 1000 });
+    return env;
+  };
+
+  const applied = (env) => [Math.round(Number(env.prop("scale")[0]) * 100) / 100, env.prop("translate")[0].split(" ").map((v) => Math.round(parseFloat(v)) + 0)];
+
+  it("枠の左上 1/4 を囲むと、はみ出しを含めた映像の表示矩形で拡大する", async () => {
+    const env = await cover();
+    selectArea(env, [0, 0], [400, 225]);
+    assert.deepEqual(applied(env), [2, [400, 225]]);
+  });
+
+  it("枠の外まで引いても、範囲は見えている映像に収まる", async () => {
+    const env = await cover();
+    selectArea(env, [400, 225], [900, 600]);
+    assert.deepEqual(applied(env), [2, [-400, -225]]);
+  });
+});
+
+describe("入れ直しに備えた退避の記録", () => {
+  const MARK = "--cpa-own";
+
+  it("当てている間だけ、元の値と当てた値を属性に持つ", async () => {
+    const env = await load({ stored: true });
+    env.video.style.setProperty("scale", "1.5", "");
+    selectHalf(env);
+    assert.deepEqual(JSON.parse(env.prop(MARK)[0]).scale, ["1.5", "", "2", "important"]);
+    env.send({ enabled: false });
+    assert.deepEqual([env.prop("scale"), env.prop(MARK)[0]], [["1.5", ""], ""]);
+  });
+
+  it("サイトが書き換えた値は、当て直すときに元の値として取り直す", async () => {
+    const env = await load({ stored: true });
+    selectHalf(env);
+    env.video.style.setProperty("scale", "3", "");
+    for (const observer of env.resizeObservers) observer.callback([{ target: env.video }]);
+    env.flush();
+    assert.deepEqual([env.prop("scale"), JSON.parse(env.prop(MARK)[0]).scale], [["2", "important"], ["3", "", "2", "important"]]);
+    env.send({ enabled: false });
+    assert.deepEqual(env.prop("scale"), ["3", ""]);
+  });
+});
 
 describe("起動条件", () => {
   it("YouTube 本体の top frame では何も始めない（専用の content script が担当する）", async () => {
@@ -170,14 +223,13 @@ describe("有効化の切り替え", () => {
 });
 
 describe("範囲の確定から映像への適用", () => {
-  const HALF_STYLE = [["0 0", "important"], ["2", "important"], ["-400px -225px", "important"]];
-  const styleOf = (env) => [env.prop("transform-origin"), env.prop("scale"), env.prop("translate")];
+  const HALF_STYLE = [["2", "important"], ["0px 0px", "important"]];
+  const styleOf = (env) => [env.prop("scale"), env.prop("translate")];
 
-  it("囲んで確定すると、映像へ拡大・移動を important で当て、黒帯除去・回転を外す目印を付ける", async () => {
+  it("囲んで確定すると、映像へ拡大・移動を important で当てる", async () => {
     const env = await load({ stored: true });
     selectHalf(env);
     assert.deepEqual(styleOf(env), HALF_STYLE);
-    assert.equal(env.video.hasAttribute(HOLD_ATTR), true);
   });
 
   it("元の inline 値は、削除したときに元へ戻る", async () => {
@@ -186,14 +238,14 @@ describe("範囲の確定から映像への適用", () => {
     selectHalf(env);
     env.hover();
     env.click(env.button(3));
-    assert.deepEqual([env.prop("scale"), env.prop("translate"), env.video.hasAttribute(HOLD_ATTR)], [["1.1", ""], ["", ""], false]);
+    assert.deepEqual([env.prop("scale"), env.prop("translate")], [["1.1", ""], ["", ""]]);
   });
 
   it("OFF にすると映像を元に戻し、ON に戻すと保持している範囲を当て直して監視も張り直す", async () => {
     const env = await load({ stored: true });
     selectHalf(env);
     env.send({ enabled: false });
-    assert.deepEqual([env.prop("scale"), env.video.hasAttribute(HOLD_ATTR)], [["", ""], false]);
+    assert.deepEqual(env.prop("scale"), ["", ""]);
     env.send({ enabled: true });
     assert.deepEqual(styleOf(env), HALF_STYLE);
     const observed = env.resizeObservers.at(-1);

@@ -15,6 +15,10 @@
 (() => {
   if (globalThis.__cpaOverlayChip) return;
 
+  /** ホストの識別属性。入れ直し（Firefox の拡張の更新・再有効化）前のチップは閉じたシャドウ DOM ごと残るので外す。 */
+  const HOST_ATTR = "data-cpa-overlay-chip";
+  for (const old of document.querySelectorAll?.(`[${HOST_ATTR}]`) ?? []) old.remove();
+
   /** ポインターが止まってから、チップを消すまでの時間（ミリ秒）。 */
   const HIDE_DELAY_MS = 2500;
   /** これより狭い動画・画像では、項目名を省く・段を下げるなどして、ほかのチップと重ならないようにする。 */
@@ -45,7 +49,6 @@
       flex: "none", height: "28px", padding: "0 8px", border: "0", "border-radius": "14px",
       background: "transparent", color: TEXT, font: FONT, "white-space": "nowrap", cursor: "pointer", ...styles,
     });
-    // クリックでフォーカスを奪わない（奪うとスペース・矢印などのサイトのキー操作がこのボタンへ向かう）。
     button.tabIndex = -1;
     button.addEventListener("mousedown", (event) => event.preventDefault());
     return button;
@@ -76,8 +79,8 @@
     const host = setStyle(document.createElement("div"), {
       position: "fixed", left: "0", top: "0", width: "0", height: "0", "z-index": "2147483647", "pointer-events": "none",
     });
+    host.setAttribute(HOST_ATTR, "");
     const chip = setStyle(document.createElement("div"), { ...styles, position: "fixed", display: "none", "pointer-events": "auto", "user-select": "none" });
-    // チップ上の操作を、プレーヤーの再生切り替え・画像のリンク・外側クリックの判定・ショートカットへ届かせない。
     for (const type of SHIELDED_EVENTS) chip.addEventListener(type, (event) => event.stopPropagation());
     chip.addEventListener("pointerenter", onEnter);
     chip.addEventListener("pointerleave", onLeave);
@@ -93,7 +96,6 @@
   function watchPointer(onPointer) {
     const onMove = (event) => onPointer({ x: event.clientX, y: event.clientY });
     const onOut = (event) => {
-      // タッチは指を離しただけで届く。ここで消すと、タップで出したチップを押せない。
       if (event.pointerType === "touch") return;
       if (!event.relatedTarget) onPointer(null);
       else if (/^I?FRAME$/.test(event.relatedTarget.tagName)) onMove(event);
@@ -109,7 +111,6 @@
   /** ホストをページへ置く。全画面表示中は全画面の要素の中へ移す（外に置いたままだと見えない）。 */
   function mountHost(host) {
     const full = document.fullscreenElement;
-    // 動画・画像そのものの全画面では、中に要素を置いても表示されない。
     const parent = full && !/^(VIDEO|IMG)$/.test(full.tagName) ? full : document.documentElement;
     if (host.parentNode !== parent) parent.append(host);
   }
@@ -119,16 +120,13 @@
    * 背後の動画に出したチップは、手前のダイアログの操作を邪魔する。
    */
   function isBehindDialog(video, box, x, y) {
-    // :modal には全画面の要素も含まれる。
     const modals = [...document.querySelectorAll(":modal")];
     const outside = modals.filter((modal) => !modal.contains(video));
     if (modals.length && outside.length === modals.length) return true;
     const hit = document.elementFromPoint(x, y);
-    // 動画を含むもの（全画面など）の上に、別のモーダルが開いている場合。
     if (outside.some((modal) => modal.contains(hit))) return true;
     const dialog = hit?.closest(DIALOG_SELECTOR);
     if (!dialog || dialog.contains(video)) return false;
-    // 動画の枠に収まるダイアログは、プレーヤー自身の表示とみなす。
     const rect = dialog.getBoundingClientRect();
     return rect.left < box.left - 1 || rect.top < box.top - 1 ||
       rect.left + rect.width > box.left + box.width + 1 || rect.top + rect.height > box.top + box.height + 1;
@@ -153,14 +151,11 @@
     let bottom = top + box.height;
     let { position } = getComputedStyle(video);
     let node = video;
-    // 全画面・モーダルの要素は最前面に出るので、その外側の祖先には切り取られない。
     while (node !== document.fullscreenElement && !node.matches?.(":modal")) {
       node = node.assignedSlot ?? node.parentElement ?? node.parentNode?.host;
-      // html / body の overflow はページ全体のスクロールになり、枠では切り取らない。
       if (!node || node === document.body || node === document.documentElement) break;
       const style = getComputedStyle(node);
       if (style.display === "contents") continue;
-      // absolute / fixed の要素は、位置の基準より内側にある祖先には切り取られない。
       if ((position === "fixed" || (position === "absolute" && style.position === "static")) && !isFixedContainer(style)) continue;
       position = style.position;
       if (style.display === "inline") continue;

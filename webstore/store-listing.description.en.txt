@@ -32,7 +32,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Article text, editing links and attribution stay in place, and nothing is redirected or fetched from elsewhere. Turning it off restores the original page.
 
 ・📦 Amazon Subscribe & Save total per delivery (OFF by default)
-  Shows a per-month total (unit price × quantity) on the Subscribe & Save management page of amazon.co.jp. When a price isn't listed, the current Subscribe & Save price is retrieved from Amazon, falling back to the previous delivery's unit price for a reference total. Billed amounts may change and coupons aren't included. No partial total is shown unless every item's price is available.
+  Shows a total for each delivery (unit price × quantity) on the Subscribe & Save management page of amazon.co.jp. When a price isn't listed, the current Subscribe & Save price is retrieved from Amazon, falling back to the previous delivery's unit price for a reference total. Billed amounts may change and coupons aren't included. No partial total is shown unless every item's price is available.
 
 ・🏆 Amazon jump-to-ranking button (OFF by default)
   Bestseller rank links sit in a different spot on every product page. This shows a "Best Sellers Rank" link under the product title, with the rank and the most specific category, that takes you to that subcategory ranking.

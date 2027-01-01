@@ -50,3 +50,5 @@ jobs:
         run: bun --bun run lint
       - name: Validate 4
         run: bun --bun run build:assets
+      - name: Verify release packages
+        run: bun --bun run verify:packages

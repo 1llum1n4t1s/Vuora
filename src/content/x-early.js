@@ -36,10 +36,8 @@
     hideWhoToFollow: CLS_WHO_TO_FOLLOW,
   };
 
-  // x-cleaner.css と同じ構造マッチ（data-testid + :has()）。文言に依存しない。
   const CSS_TEXT =
     "html." + CLS_RIGHT_PANE + ' [data-testid="sidebarColumn"]{display:none!important;}' +
-    // 右ペインを消したぶんタイムラインを広げる分も早期に当てる（幅が後から変わるとガタつくため）
     "html." + CLS_RIGHT_PANE + ' [data-testid="primaryColumn"]' +
     "{max-width:none!important;width:100%!important;}" +
     "html." + CLS_RIGHT_PANE + ' [data-testid="primaryColumn"] div:has(> section)' +
@@ -49,7 +47,6 @@
     "html." + CLS_TRENDS +
     ' [data-testid="sidebarColumn"] div:has(> div > div > [data-testid^="news_sidebar_article_"])' +
     "{display:none!important;}" +
-    // 中身だけ消すと空の枠が残るため、枠 div（2 段）も一緒に消す（x-cleaner.css と同じ理由）
     "html." + CLS_WHO_TO_FOLLOW + ' [data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]),' +
     "html." + CLS_WHO_TO_FOLLOW +
     ' [data-testid="sidebarColumn"] div:has(> aside [data-testid="UserCell"]),' +

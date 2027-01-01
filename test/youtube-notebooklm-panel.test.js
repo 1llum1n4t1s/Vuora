@@ -29,7 +29,6 @@ describe("scrolling with the panel open", () => {
     "the notebook panel": openedPanel,
     "the notebook link panel": async () => {
       const env = await openedPanel();
-      env.openResult = null;
       env.handlers[Actions.NOTEBOOK_LM_SEND] = () => ({ ok: true, opened: false, url: "https://example.com/n1" });
       keyed(env, "new").click();
       await env.settle();

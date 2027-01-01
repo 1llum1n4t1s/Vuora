@@ -1,4 +1,3 @@
-// seedChromeProfile: Chrome を起動せず、一時フォルダーに書かれる Local State / Preferences だけを確かめる。
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

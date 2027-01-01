@@ -1,6 +1,4 @@
 "use strict";
-// 設定同期（src/background/settings-sync.js）を、偽の chrome.storage（local / sync）と偽の時計・タイマーで確かめる。
-// 実装は即時関数でクロージャに閉じているため、公開境界（storage の変更通知・storage の内容・enqueueSettingsWrite）だけを見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -11,7 +9,6 @@ const { loadBackground } = require("./_background-harness");
 const K = G.StorageKeys;
 const PREFIX = "vuora.settings.v2.";
 const JOIN_COUNT_BASE = 8640000000000000;
-// 毎テストの再コンパイルを避けるため、ファイル単位でコンパイル済みの Script を使い回す（評価は新しい context で行う）。
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/background/settings-sync.js"), "utf8"));
 const copy = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)); };
@@ -34,7 +31,6 @@ const host = (local = {}, remote = {}, options = {}) => {
   let beforeRead;
   let beforeLocalSet;
   const emit = (changes, area) => {
-    // Chrome/Firefox とも、set の完了後に onChanged が届くケースを扱う。
     setImmediate(() => listeners.forEach((fn) => fn(copy(changes), area)));
   };
   const set = (name, values) => {
@@ -153,7 +149,6 @@ describe("SettingsSync", () => {
       await a.edit({ videoCropEnabled: true, videoToolsEnabled: true, wikipediaEnabled: true,
         wikipediaAppearance: G.WikipediaReader.normalizeAppearance({ fontSize: 22 }) });
       await a.tick();
-      // B は A の変更を受け取る前に更新される。onInstalled が実際に書いた値をそのまま B の編集にする。
       const installed = await loadBackground();
       await Promise.all(installed.listeners.onInstalled.map((listener) => listener({ reason: "update" })));
       b.now(9000); await b.edit(installed.data); await b.tick();
@@ -217,7 +212,6 @@ describe("SettingsSync", () => {
       const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) =>
         [`${K.X_CLEANER_FEATURES}/later${String(i).padStart(3, "0")}`, { value: true, stamp: [3000, 0, "N"] }]));
       const [a] = await peers();
-      // 8KB を超える項目は実際の sync には置けないので、取得結果だけを差し替える。
       Object.assign(a.state.sync[bucket].items, many);
       await editKnown(a);
       assert.equal(a.state.local[K.SETTINGS_SYNC_STATUS], "ready");
@@ -438,7 +432,6 @@ describe("SettingsSync", () => {
       custom.quality.enabled[1] = true;
       custom.rate.enabled[0] = true;
       custom.volume.enabled[0] = true;
-      // 旧版が未設定の端末から送る、時刻0の既定値。
       const oldDefaults = (device) => Object.assign({}, ...Object.keys(defaults).map((group) =>
         entry(`${KEY}/${group}`, copy(defaults[group]), [0, 0, device])));
       const assertCustom = async (a, b) => {
@@ -488,7 +481,6 @@ describe("SettingsSync", () => {
         const [a, b] = await peers({ [KEY]: defaults });
         const c = host({ settingsSyncEnabled: true }, oldDefaults("z"), { device: "C" }); await c.tick();
 
-        // 偽の端末ごとのクラウドを、3台の内容がそろうまで行き来させる。
         await exchange(a, b); await exchange(b, c); await exchange(a, b);
 
         await assertSettled(a, b);
@@ -503,7 +495,6 @@ describe("SettingsSync", () => {
     const latency = { ...copy(defaults.latency), playbackRate: 1.25 };
     const channel = { key: "@kept", name: "Kept" };
     const channelRecordId = `${K.SEARCH_FIXER_BLOCKED_CHANNELS}/${encodeURIComponent(channel.key)}`;
-    // 固定32分割の保存先は、一度同期した内容から調べる。
     const channelBucket = async () => {
       const h = host({ settingsSyncEnabled: true, [K.SEARCH_FIXER_BLOCKED_CHANNELS]: [channel] }); await h.tick();
       return Object.keys(h.state.sync).find((key) => key.startsWith(`${PREFIX}channels.`)).slice(PREFIX.length);
@@ -1244,7 +1235,6 @@ describe("SettingsSync", () => {
         const disable = async () => {
           h.beforeRead(undefined);
           h.beforeLocalSet(undefined);
-          // OFFの保存は完了し、onChangedだけがイベントキューに残っている状態。
           await h.storage.local.set({ settingsSyncEnabled: false });
         };
         if (phase === "before reading settings") {
@@ -1259,7 +1249,6 @@ describe("SettingsSync", () => {
 
         await h.tick();
 
-        // OFFより前に完了した削除は維持し、OFF後の後続設定だけを保護する。
         const size = phase === "after the removal finished" ? undefined : 450;
         assert.equal(h.state.local.settingsSyncEnabled, false);
         assert.equal(h.state.local.loupeSize, size);
@@ -1472,7 +1461,9 @@ describe("SettingsSync", () => {
 
     it("a channel record whose key does not match its id", async () => {
       const id = K.SEARCH_FIXER_BLOCKED_CHANNELS + "/" + encodeURIComponent("@a");
-      const bucket = "channels.0";
+      const seed = host({ settingsSyncEnabled: true, [K.SEARCH_FIXER_BLOCKED_CHANNELS]: [{ key: "@a", name: "A" }] });
+      await seed.tick();
+      const bucket = Object.keys(seed.state.sync).find((key) => key.startsWith(`${PREFIX}channels.`)).slice(PREFIX.length);
       const { h } = await refused(entryIn(bucket, id, { value: { key: "@b", name: "B" }, stamp: STAMP_OK }));
 
       assert.deepEqual(h.state.local.searchFixerBlockedChannels ?? [], []);
@@ -1486,7 +1477,6 @@ describe("SettingsSync", () => {
     });
   });
 
-  // 新しい PC のブラウザがクラウドの記録をまだ受け取っていないうちに参加すると、参加時の値どうしがぶつかる。
   describe("joining before the cloud records have arrived", () => {
     for (const [first, second] of [["A", "B"], ["B", "A"]]) {
       it(`the settings of the PC that joined first win (first ${first})`, async () => {

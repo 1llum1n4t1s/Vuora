@@ -1,8 +1,4 @@
 "use strict";
-// wikipedia-reader.js の部品（目次・目次の現在位置・画像の表示用 canvas・参照のプレビュー・言語メニューの代替）。
-// 押し下げ判定: どのテストも実ノードの生成・属性・イベントが対象で、src に純粋関数が無いため「残す」。
-// 取り出し候補（報告のみ）: allowedImageSource（URL → 真偽）、buildContents 内の見出し署名の組み立て、
-// showReference 内の「脚注リンクか」の判定（URL → 対象 id）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadWikipediaReader, buildArticlePage, el, FakeText } = require("./_wikipedia-harness");
@@ -550,7 +546,6 @@ describe("wikipedia-reader.js parts", () => {
   });
 
   describe("showReference", () => {
-    // ハーネスの textContent は子から組み立てないため、テキストノードも持たせ、カードは子の文字列をつないで読む。
     const filled = (node, text) => { node.textContent = text; node.replaceChildren(); node.append(new FakeText(text)); return node; };
     const shown = (node) => node.childNodes.map((child) => child.textContent).join("");
     const referencePage = (options = {}) => {

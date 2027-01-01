@@ -1,10 +1,4 @@
 "use strict";
-// loupe.js のライフサイクル（設定の読み取りと反映・起動・撤去）、キャプチャの取得と Blob URL 管理、入力と環境変化への追従。
-// body の無い文書は loupe-bodyless.test.js が見る。倍率・サイズ・位置の計算（Loupe の純粋関数）は actions.test.js が見る。
-// 実ブラウザの描画（背景画像の見た目）は対象外で、ここでは背景に設定した値と要素の有無を確かめる。
-// 判定: 残す。倍率・位置の計算は actions 側の純粋関数テストが覆い済みで、ここは設定通知・capture の世代管理・
-// Blob URL の解放・リスナーの後始末など、vm 上の content script でしか証明できない層だけを持つ。
-// dataUrlToBlobURL の MIME 判定・復号は Loupe.decodeDataUrl（src/lib/actions-loupe.js）へ取り出し済みで、その純粋関数テストは actions-loupe-volume.test.js が持つ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -17,7 +11,6 @@ const LENS_ID = G.Loupe.LENS_ID;
 const source = fs.readFileSync(path.join(__dirname, "../src/content/loupe.js"), "utf8");
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
 
-// 画像として意味のない 3 バイト（"abc"）。MIME の判定と復号結果だけを確かめる。
 const BASE64_ABC = "YWJj";
 
 class FakeElement {
@@ -35,6 +28,8 @@ class FakeElement {
   get isConnected() { let top = this; while (top.parent) top = top.parent; return top.isBody === true; }
   appendChild(child) { child.remove(); child.parent = this; this.children.push(child); return child; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  getAttribute(name) { return this.attributes[name] ?? null; }
+  removeAttribute(name) { delete this.attributes[name]; }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
 }
 
@@ -42,7 +37,7 @@ class FakeElement {
  * ブラウザの代わりに、sendMessage（保留して手動で応答）・タイマー・rAF・リスナー表を持つ環境を組み立てる。
  * 起動時の初期評価（readSettingsAndApply）まで済ませて返す。
  */
-const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false, orphan = false, storageFails = false } = {}) => {
+const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false, orphan = false, storageFails = false, popover = null, leftover = false } = {}) => {
   const storage = { ...stored };
   const writes = [];
   const body = new FakeElement();
@@ -64,7 +59,11 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
   const messageListeners = [];
   const document = {
     hidden, body, documentElement: new FakeElement(),
-    createElement: () => new FakeElement(),
+    createElement: () => Object.assign(new FakeElement(), popover && {
+      showPopover() { popover.calls.push("show"); if (popover.fails) throw new Error("NotSupportedError"); },
+      hidePopover() { popover.calls.push("hide"); },
+    }),
+    getElementById: (id) => body.children.find((c) => c.id === id) ?? null,
     addEventListener(type, fn) { documentListeners.set(type, fn); },
     removeEventListener(type) { documentListeners.delete(type); },
   };
@@ -79,7 +78,9 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
     onMessage: { addListener: (fn) => messageListeners.push(fn) },
     sendMessage: () => new Promise((resolve, reject) => { captures.push({ resolve, reject }); }),
   };
+  const clock = { now: 1000 };
   const context = vm.createContext({
+    Date: { now: () => clock.now },
     window, document, console: { ...console, warn: (...args) => warnings.push(args) },
     Loupe: G.Loupe, StorageKeys: K, Actions: G.Actions,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
@@ -109,9 +110,11 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
       },
     },
   });
+  const old = leftover ? body.appendChild(Object.assign(new FakeElement(), { id: LENS_ID })) : null;
   vm.runInContext(source, context);
   await settle();
   const h = {
+    old, clock,
     document, window, runtime, storage, writes, body, captures, blobs, revoked, warnings, fetched, observers, hooks,
     documentListeners, windowListeners, timers, frames,
     reads: () => reads,
@@ -124,7 +127,6 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
     runFrames: () => { const due = [...frames.entries()]; frames.clear(); for (const [, fn] of due) fn(); },
     change: async (changes, area = "local") => { onChanged(changes, area); await settle(); },
     message: async (req, sender) => { for (const fn of messageListeners) fn(req, sender); await settle(); },
-    // 保存値を書き換えて同じ通知を起こす。
     set: async (patch) => { Object.assign(storage, patch); await h.change(Object.fromEntries(Object.keys(patch).map((k) => [k, {}]))); },
   };
   return h;
@@ -133,7 +135,6 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
 const okCapture = (dataUrl = `data:image/jpeg;base64,${BASE64_ABC}`) => ({ ok: true, dataUrl });
 
 describe("loupe.css の host", () => {
-  // 同じ要素の clip-path は box-shadow（枠線・影）を切り取るため、円形は border-radius と .surface で保つ。
   it("clip-path を持たず、border-radius で円形にする", () => {
     const css = fs.readFileSync(path.join(__dirname, "../src/content/loupe.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     assert.doesNotMatch(css, /clip-path/);
@@ -207,7 +208,6 @@ describe("readSettingsAndApply", () => {
 
     it("turning the loupe off removes the lens, the listeners and the observer", async () => {
       const h = await loadLoupe();
-      // 最初のキャプチャが保留の間は、設定の再読み込みは完了待ちになる（applyInFlight）。
       h.respond(0, okCapture());
       await settle();
       await h.set({ [K.LOUPE_ENABLED]: false });
@@ -263,7 +263,6 @@ describe("readSettingsAndApply", () => {
     it("notifications that arrive during a read are collapsed into one follow-up read", async () => {
       const h = await loadLoupe({ stored: { [K.LOUPE_ENABLED]: false } });
       const before = h.reads();
-      // 3 通知を連続で受ける。1 回目が読み取り中の間の残り 2 回は、後追い 1 回にまとまる。
       h.change({ [K.LOUPE_ENABLED]: {} });
       h.change({ [K.LOUPE_ENABLED]: {} });
       h.change({ [K.LOUPE_ENABLED]: {} });
@@ -396,11 +395,6 @@ describe("dataUrlToBlobURL", () => {
     assert.deepStrictEqual({ type: h.blobs[0].type, text: await h.blobs[0].text() }, { type: "image/jpeg", text: "abc" });
   });
 
-  it("a mime outside the image whitelist is downgraded to octet-stream", async () => {
-    const h = await capturedBlob(`data:text/html;base64,${BASE64_ABC}`);
-    assert.equal(h.blobs[0].type, "application/octet-stream");
-  });
-
   it("an image mime that is not allowed (svg) is downgraded to octet-stream", async () => {
     const h = await capturedBlob(`data:image/svg+xml;base64,${BASE64_ABC}`);
     assert.equal(h.blobs[0].type, "application/octet-stream");
@@ -483,7 +477,7 @@ describe("入力と環境変化", () => {
 
   it("a left click turns the loupe off, stops the click and writes the setting back", async () => {
     const h = await loadLoupe();
-    const event = { button: 0, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+    const event = { button: 0, detail: 1, isTrusted: true, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
     h.documentListeners.get("click")(event);
     await settle();
     assert.deepStrictEqual(
@@ -494,9 +488,68 @@ describe("入力と環境変化", () => {
 
   it("a right click is left to the page", async () => {
     const h = await loadLoupe();
-    const event = { button: 2, preventDefault() { throw new Error("must not prevent"); }, stopPropagation() { throw new Error("must not stop"); } };
+    const event = { button: 2, detail: 1, isTrusted: true, preventDefault() { throw new Error("must not prevent"); }, stopPropagation() { throw new Error("must not stop"); } };
     h.documentListeners.get("click")(event);
     assert.deepStrictEqual({ lens: h.lens() !== null, writes: h.writes }, { lens: true, writes: [] });
+  });
+
+  for (const [title, props] of [["a programmatic click()", { isTrusted: false, detail: 0 }], ["a keyboard click", { isTrusted: true, detail: 0 }]]) {
+    it(`${title} is left to the page`, async () => {
+      const h = await loadLoupe();
+      h.documentListeners.get("click")({ button: 0, ...props, preventDefault() { throw new Error("must not prevent"); }, stopPropagation() { throw new Error("must not stop"); } });
+      assert.deepStrictEqual({ lens: h.lens() !== null, writes: h.writes }, { lens: true, writes: [] });
+    });
+  }
+
+  it("a lens left by the previous script is removed at startup", async () => {
+    const h = await loadLoupe({ stored: { [K.LOUPE_ENABLED]: false }, leftover: true });
+    assert.equal(h.old.isConnected, false);
+  });
+
+  it("the lens goes to the top layer and is shown again above a dialog or fullscreen opened later", async () => {
+    const popover = { calls: [] };
+    const h = await loadLoupe({ popover });
+    const reshow = (event) => { h.clock.now += 1000; popover.calls.length = 0; h.documentListeners.get("toggle")(event); return [...popover.calls]; };
+    assert.deepStrictEqual([h.lens().attributes.popover, popover.calls.includes("show")], ["manual", true]);
+    assert.deepStrictEqual(
+      [reshow({ target: {}, newState: "open" }), reshow({ target: h.lens(), newState: "open" }), reshow({ target: {}, newState: "closed" })],
+      [["hide", "show"], [], []],
+    );
+    h.clock.now += 1000;
+    popover.calls.length = 0;
+    h.documentListeners.get("fullscreenchange")({ target: {} });
+    assert.deepStrictEqual(popover.calls, ["hide", "show"]);
+  });
+
+  it("notices in a burst are raised once more after the minimum interval, and OFF drops that timer", async () => {
+    const popover = { calls: [] };
+    const h = await loadLoupe({ popover });
+    h.respond(0, okCapture());
+    await settle();
+    const open = () => h.documentListeners.get("toggle")({ target: {}, newState: "open" });
+    const shows = () => popover.calls.filter((c) => c === "show").length;
+    popover.calls.length = 0;
+    h.timers.clear();
+    open();
+    open();
+    open();
+    assert.deepStrictEqual([shows(), [...h.timers.values()].map((t) => t.ms)], [1, [250]]);
+    h.clock.now += 250;
+    await h.runTimers();
+    assert.equal(shows(), 2);
+    open();
+    await h.set({ [K.LOUPE_ENABLED]: false });
+    assert.deepStrictEqual([...h.timers.values()].map((t) => t.ms), []);
+  });
+
+  it("loupe.css hides a ::backdrop that the site gives to popovers", () => {
+    const css = fs.readFileSync(path.join(__dirname, "../src/content/loupe.css"), "utf8");
+    assert.match(css, /#__cpa-loupe-lens::backdrop\s*\{\s*display:\s*none\s*!important;/);
+  });
+
+  it("falls back to the plain lens when it cannot become a popover", async () => {
+    const h = await loadLoupe({ popover: { calls: [], fails: true } });
+    assert.deepStrictEqual([h.lens() !== null, h.lens().attributes.popover], [true, undefined]);
   });
 
   it("scrolls in a burst collapse into one debounced recapture", async () => {

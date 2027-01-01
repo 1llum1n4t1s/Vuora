@@ -26,7 +26,6 @@ target = Path(artifact).resolve(strict=True)
 root = Path(__file__).resolve().parent.parent
 expected_version = os.environ["EXPECTED_VERSION"]
 
-# ZIP 内の実 bytes を展開して照合する。再コピー・再パッケージはしない。
 if target.is_file():
     zip_bytes = target.read_bytes()
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
@@ -59,12 +58,9 @@ for name in files:
     require(name == "manifest.json" or name.startswith(("icons/", "src/", "_locales/")),
             f"Unexpected package entry: {name}")
 
-# copy-package-files.js の選択範囲と一致させ、動的読込み用ファイルの欠落も止める。
 expected_files = {"manifest.json"}
 source_name = "manifest.firefox.json" if variant == "firefox" else "manifest.json"
 source_manifest = json.loads((root / source_name).read_text(encoding="utf-8"))
-# PNG は package job で生成するため、公開 job の checkout には存在しない。
-# 期待するファイルは manifest の参照からも加え、実物の寸法は後段で検証する。
 expected_files.update(source_manifest.get("icons", {}).values())
 expected_files.update(source_manifest.get("action", {}).get("default_icon", {}).values())
 for directory in ("icons", "src", "_locales"):
@@ -72,6 +68,8 @@ for directory in ("icons", "src", "_locales"):
         if not item.is_file() or re.search(r"(?:\.DS_Store|\.swp|~)$", item.name):
             continue
         name = item.relative_to(root).as_posix()
+        if name == "icons/icon.svg":
+            continue
         if variant == "chrome" and name == "src/content/volume-booster-mes.js":
             continue
         if variant == "firefox" and name.startswith("src/offscreen/"):
@@ -135,7 +133,6 @@ for group in manifest.get("web_accessible_resources", []):
 for name in references:
     present(name.lstrip("/"))
 
-# default_locale に加え、製品が同梱する両言語の JSON と manifest 内 MSG 参照を確認する。
 for locale in {manifest["default_locale"], "en", "ja"}:
     name = f"_locales/{locale}/messages.json"
     present(name)
@@ -177,14 +174,10 @@ for name, data in files.items():
         for value in re.findall(r"url\(\s*['\"]?([^'\")\s]+)", data.decode("utf-8")):
             local_reference(name, value)
     elif name.endswith(".js"):
-        # 参照の検出はコードだけを対象にする。共通モジュール（ui-localizer.js 等）の説明コメントにある
-        # `importScripts("src/shared/ui-localizer.js")` のような使用例を、実際の参照として扱わないため、
-        # ブロックコメントと行頭の行コメントを取り除いてから探す（文字列中の "//" を壊さないよう行末コメントは残す）。
         source = data.decode("utf-8")
         source = re.sub(r"/\*[\s\S]*?\*/", "", source)
         source = re.sub(r"(?m)^\s*//.*$", "", source)
         for value in re.findall(r"runtime\.getURL\(\s*['\"]([^'\"]+)['\"]\s*\)", source):
-            # Firefox が background.scripts から実行時に作るページで、パッケージには入らない。
             if value.lstrip("/") == "_generated_background_page.html":
                 continue
             present(value.lstrip("/"))
@@ -192,7 +185,6 @@ for name, data in files.items():
             for value in re.findall(r"['\"]([^'\"]+)['\"]", arguments):
                 local_reference(name, value)
 
-# MAIN-world 等、manifest 以外から動的参照されるファイルも全件の identity に含む。
 inventory = "".join(f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in sorted(files))
 inventory_hash = hashlib.sha256(inventory.encode("utf-8")).hexdigest()
 identity = identity or inventory_hash

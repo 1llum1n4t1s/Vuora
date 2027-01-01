@@ -1,11 +1,4 @@
 "use strict";
-// background.js を vm 上で評価するテスト用の組み立て部品（test/background-*.test.js 専用）。
-//
-// - chrome API は拡張機能の外の端（storage / runtime / tabs / offscreen / tabCapture / fetch）だけ fake にする。
-//   lib 側の定義（Actions・SenderCheck・NotebookLm など）は本物を同じ context の中で評価する。
-//   host 側の定義を seed すると SenderCheck が host の `chrome`（未定義）を参照して使えない。
-// - context の外へ出す値（応答・保存内容・送信記録）は JSON で host realm へ複製してから比較する。
-// - 時刻・乱数・タイマー・ID は固定し、タイマーは記録して手動で発火する（実時間を待たない）。
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -18,7 +11,6 @@ const SOURCE_FILES = [
   "lib/actions-volume.js", "lib/actions.js", "lib/settings-backup.js", "background/settings-sync.js",
 ];
 
-// ファイルごとに 1 回だけ読み込み・構文解析し、各テストでは評価だけを行う。
 const compiled = new Map();
 const compile = (relative) => {
   if (!compiled.has(relative)) {
@@ -162,7 +154,6 @@ const loadBackground = async (options = {}) => {
     chrome,
     console: { log() {}, error() {}, warn: (...args) => warnings.push(args.map((arg) => (Object.prototype.toString.call(arg) === "[object Error]" ? arg.message : String(arg))).join(" ")) },
     URL, URLSearchParams, TextEncoder, TextDecoder, AbortController,
-    // 実時間の timeout を作らず、渡された値を記録して assert できるようにする。
     AbortSignal: { timeout: (ms) => ({ kind: "timeout", ms }), any: (signals) => ({ kind: "any", signals }) },
     fetch: async (url, init) => {
       calls.fetch.push({ url, method: init?.method, body: init?.body, headers: init?.headers, credentials: init?.credentials,
@@ -178,10 +169,8 @@ const loadBackground = async (options = {}) => {
   for (const file of SOURCE_FILES) compile(file).runInContext(context);
   compile("background/background.js").runInContext(context);
   await vm.runInContext("Localizer.ready", context).catch(() => {});
-  // 起動時の確認が失敗した場合、本体は次に必要になったときにやり直す。
   await vm.runInContext("offscreenHydratePromise", context)?.catch(() => {});
   await settle();
-  // 起動時の他の書込み・ログ・送信は対象外。以降に起きたものだけを観測する。
   writes.length = 0; removals.length = 0; warnings.length = 0;
   calls.runtimeSend.length = 0; calls.setTitle.length = 0; calls.mediaStreamRequests.length = 0; calls.createDocument = 0; calls.closeDocument = 0;
 

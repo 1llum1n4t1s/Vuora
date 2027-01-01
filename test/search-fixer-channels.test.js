@@ -1,11 +1,4 @@
 "use strict";
-// search-fixer.js のチャンネル単位の除外（ブロックリストの登録ボタン・海外チャンネル除外・about 取得の待ち行列）。
-// 一覧の storage 通知と500件上限は search-fixer-blocked-channels.test.js が持つ。ここは各関数の分岐を直接確かめる。
-//
-// 押し下げ判定（全 describe 共通）: 残す。対象は search-fixer.js の IIFE 内関数で、seam 経由の直接呼び出しが
-// 最速の層（vm 全体を動かす層より下）。cccc 基準で low の ensureBlockButton・pump/abortForeignCountryFetch は
-// 既存の分岐を残すだけにして、新規の網羅は足さない（max はそれぞれ 4・4・1）。
-// Cases 対応表（非 low の関数ごとの it 名）は各 describe の先頭コメントに書く。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-harness");
@@ -28,7 +21,6 @@ const WEEK = SearchFixer.FOREIGN_CACHE_TTL_MS;
 const never = () => new Promise(() => {});
 
 const setup = (flags, options = {}) => {
-  // 起動時に呼ばれる API（onMessage・storage）を、指定された chrome にも足す。
   if (options.chrome) {
     const { runtime, i18n } = options.chrome;
     runtime.onMessage ??= { addListener() {} };
@@ -52,8 +44,6 @@ const warnings = () => {
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
 describe("resolveChannelInfo", () => {
-  // Cases: 表示中の名前 / 全て非表示なら先頭 / 名前要素なしは #main-link / 名前要素にリンクなしも #main-link /
-  //        名前の取り方（リンクの文字・#text・key）/ key が取れない / リンクが無い
   const infoOf = (card) => setup([]).fns.resolveChannelInfo(card);
 
   it("非表示と表示中の名前があれば、表示中のリンクから key・名前・挿入先を解決する", () => {
@@ -108,7 +98,6 @@ describe("resolveChannelInfo", () => {
 });
 
 describe("ensureBlockButton", () => {
-  // 判定: low（max 4）。既存の分岐を全体比較で残す。
   const hostWith = (existing = null) => {
     const inserted = [];
     const host = fakeNode({ find: [[`:scope > .${BTN}`, existing]] });
@@ -183,8 +172,6 @@ describe("ensureBlockButton", () => {
 const inHiddenPage = (selector) => (selector.includes("ytd-browse") ? fakeNode({ attrs: { hidden: "" } }) : null);
 
 describe("applyChannelBlocklist", () => {
-  // Cases: OFF（ボタンを全撤去）/ 登録済みを除去 / 未登録にボタン注入 / 切り離し済みを飛ばす /
-  //        key が取れないカードを飛ばす / 判定の間に切り離されたカード / 走査の例外を握りつぶす
   const channelCard = (handle) => {
     const inserted = [];
     const nameEl = fakeNode({ offsetParent: {}, find: [["a[href]", link(`/${handle}`, handle)]], parentElement: null });
@@ -271,8 +258,6 @@ describe("applyChannelBlocklist", () => {
 });
 
 describe("onBlockButtonClick", () => {
-  // Cases: 追記要求の送信 / 名前なしは key を名前に / key なし・currentTarget なし・失効は送らない /
-  //        応答が ok でない（error あり・なし・応答なし）/ 送信の例外
   const clicking = (chrome, dataset) => {
     const calls = [];
     const event = { preventDefault: () => calls.push("prevent"), stopPropagation: () => calls.push("stop"), currentTarget: dataset === null ? null : { dataset } };
@@ -394,8 +379,6 @@ describe("onBlockButtonClick", () => {
 });
 
 describe("getForeignHomeInfo", () => {
-  // Cases: languages あり / languages 空で language / 両方空 / 未知の言語 / 自国名と既知の国名の集合 /
-  //        html の lang の追加 / 同じロケールは 1 回だけ引く / 引けないロケールは飛ばす / 初回の結果を使い回す
   const homeInfoOf = (options) => setup([], options).fns.getForeignHomeInfo();
   const aliasesOf = (info) => [...info.aliases].sort();
   const countingIntl = (constructed) => Object.create(Intl, {
@@ -473,8 +456,6 @@ describe("getForeignHomeInfo", () => {
 });
 
 describe("readForeignCache", () => {
-  // Cases: メモリ / sessionStorage（有効・unknown）/ 無い / 空文字 / 期限（内側すれすれ・ちょうど・外側すれすれ）/
-  //        ts なし / 値の形（不正な origin・null・壊れた JSON）/ sessionStorage の例外
   const withEntry = (value) => {
     const env = setup([]);
     env.store.set(CACHE_PREFIX + "@k", typeof value === "string" ? value : JSON.stringify(value));
@@ -588,8 +569,6 @@ describe("海外チャンネルの about 取得", () => {
   const fetching = (rec, options = {}) => setup(["hideForeignChannels"], { fetch: rec.fetch, ...options });
 
   describe("enqueueForeignCountryFetch", () => {
-    // Cases: 同一オリジンの about へ取りにいく / パスの取り出し（@handle・channel/UC・クエリ・fragment）/
-    //        パスに直せない href / 取得中・待機中の重複 / 同時実行数 / 予算（残り 1・上限）/ 警告は 1 回
     it("取得の設定は同一オリジンで、リダイレクトを辿らない", () => {
       const rec = fetchRecorder();
       fetching(rec).fns.enqueueForeignCountryFetch("@h", "/@h");
@@ -681,7 +660,6 @@ describe("海外チャンネルの about 取得", () => {
   });
 
   describe("pumpForeignCountryFetch", () => {
-    // 判定: low（max 4）。OFF の 3 経路（機能・マスター・失効）を 1 例ずつ残す。
     const queued = (rec, options) => {
       const env = fetching(rec, options);
       for (const key of ["@a", "@b", "@c"]) env.fns.enqueueForeignCountryFetch(key, `/${key}`);
@@ -713,7 +691,6 @@ describe("海外チャンネルの about 取得", () => {
   });
 
   describe("abortForeignCountryFetch", () => {
-    // 判定: low（max 1）。既存の 1 例に、予算が 0 を下回らない境界だけ足す。
     it("待機中の分の予算だけを返し、進行中の取得を中断する", () => {
       const rec = fetchRecorder();
       const env = fetching(rec);
@@ -739,8 +716,6 @@ describe("海外チャンネルの about 取得", () => {
   });
 
   describe("fetchChannelOrigin", () => {
-    // Cases: 他国→foreign（保存・再スキャン予約）/ 自国→home / 国の記載なし→unknown / 解決できない表記→unknown /
-    //        非 OK・通信失敗（保存せず予算を返さない）/ 明示的な中断（予算を返す）/ 失効 / 次の発射 / 取得中の印を外す
     const started = (key = "@us") => {
       const rec = fetchRecorder();
       const env = fetching(rec);
@@ -857,12 +832,8 @@ describe("海外チャンネルの about 取得", () => {
 });
 
 describe("applyForeignChannelFilter", () => {
-  // Cases: OFF / 他国の文字種を除去 / 自国・判定できない（ラテン文字）を残す / リンクが無くても文面で判定 /
-  //        切り離し済み / 判定できないカードは about 取得を予約するだけ / 保存済みの判定（foreign・home）/
-  //        key が無く判定できない / 自国が特定できない環境 / 走査の例外（警告は 1 回）
   const RESULT_CARDS = /#primary ytd-item-section-renderer ytd-video-renderer, /;
   const searchCard = ({ href, title = "", name = "", channelName }) => {
-    // 名前欄が別にあるカードでは、先頭のリンク（サムネイル）は文字を持たない。
     const first = href ? link(href, channelName === undefined ? name : "") : null;
     return fakeNode({
       find: [

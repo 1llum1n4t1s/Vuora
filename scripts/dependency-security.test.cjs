@@ -1,6 +1,4 @@
 "use strict";
-// GHSA-gcqx-w48m-w2h4 の攻撃入力を、web-ext が実際に解決する依存へ渡す（依存パッチの維持を見る契約テスト）。
-// 判定: 残す。web-ext が実際に解決する node_modules の版を使う検証で、より速い階層には移せない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -172,7 +170,6 @@ describe("deepmerge", () => {
   }
 });
 
-// cheerio 1.2 系は domutils 4 で外れた isTag などを使う。patches/domutils の再 export が無いと select が例外になる。
 describe("addons-linter cheerio (domutils 4 / parse5 8)", () => {
   const cheerio = addonsRequire("cheerio");
 

@@ -1,6 +1,4 @@
 "use strict";
-// popup.js の画面を組み立てる関数のうち、DOM を作って保存の操作を結び付けるもの
-// （チャンネルブロック一覧の描画・Wikipedia の設定）を偽の DOM で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
@@ -122,7 +120,6 @@ describe("the NG word editor", () => {
     );
     const root = document.createElement("div");
     context._buildNgWordsEditor(root);
-    // 偽の getElementById は自分で作った要素しか返さないので、組み立てた要素を引けるようにする
     const byId = (id) => root.querySelector(`#${id}`);
     document.getElementById = byId;
     const input = byId("ngWordsInput");

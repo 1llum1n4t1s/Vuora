@@ -59,12 +59,9 @@
       onUpdate(patch);
     };
 
-    // 経路 1: 初期 storage.get — master / features 両方を通知
-    // 選んだ表示言語の読み込みを待ってから適用し、最初の描画から同じ言語で表示する。
     Promise.resolve(globalThis.Localizer?.ready).catch(() => {})
       .then(() => chrome.storage.local.get([masterKey, featuresKey]))
       .then((stored) => {
-        // 初期取得より後の通知をキーごとに優先し、未通知キーだけを補完する。
         const patch = {};
         if (!masterNotified) patch.active = stored[masterKey] === true;
         if (!featuresNotified) patch.features = mergeFeatures(stored[featuresKey]);
@@ -85,7 +82,6 @@
       }).catch(() => {});
     });
 
-    // 経路 2: background からの APPLY_*_CS — enabled / features 両方を通知
     chrome.runtime.onMessage.addListener((request, sender) => {
       if (!SenderCheck.isFromBackground(sender)) return;
       if (request?.action !== applyAction) return;
@@ -98,7 +94,6 @@
       });
     });
 
-    // 経路 3: storage.onChanged — 変わったキーだけ通知 (片方だけ変わるケースに対応)
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== "local") return;
       const patch = {};
@@ -122,7 +117,6 @@
       last = value;
       onUpdate(value);
     };
-    // 選んだ表示言語の読み込みを待ってから適用し、最初の描画から同じ言語で表示する。
     Promise.resolve(globalThis.Localizer?.ready).catch(() => {})
       .then(() => chrome.storage.local.get(masterKey))
       .then((stored) => {
@@ -173,8 +167,7 @@
       }
       inFlight = true;
       try {
-        // 選択した表示言語の読み込みを待ってから適用し、最初の描画から同じ言語で表示する。
-        try { await globalThis.Localizer?.ready; } catch { /* 標準の言語で続ける */ }
+        try { await globalThis.Localizer?.ready; } catch { }
         const stored = await chrome.storage.local.get(keys);
         if (!chrome?.runtime?.id) return;
         const signature = JSON.stringify(stored);
@@ -183,7 +176,6 @@
         onStored(stored);
         applied = signature;
       } catch {
-        // 次の storage.onChanged / APPLY で再試行する。
       } finally {
         inFlight = false;
         if (queued) {
@@ -225,7 +217,7 @@
     const events = [[document, "visibilitychange"], [window, "focus"], [window, "pageshow"]];
     let watching = false;
     const onResume = () => {
-      try { if (chrome.runtime?.id) return; } catch { /* 失効として扱う */ }
+      try { if (chrome.runtime?.id) return; } catch { }
       sync(false);
       cleanup();
     };

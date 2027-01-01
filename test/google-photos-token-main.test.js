@@ -1,5 +1,4 @@
 "use strict";
-// MAIN world のリーダーは IIFE で何も公開しないため、postMessage の要求と応答だけで確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

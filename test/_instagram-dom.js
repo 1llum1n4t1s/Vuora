@@ -195,6 +195,10 @@ class FakeElement {
     const siblings = this.parentElement?.children ?? [];
     return siblings[siblings.indexOf(this) + 1] ?? null;
   }
+  get previousElementSibling() {
+    const siblings = this.parentElement?.children ?? [];
+    return siblings[siblings.indexOf(this) - 1] ?? null;
+  }
   insertAdjacentElement(position, node) {
     if (position !== "afterend" || !this.parentElement) throw new Error(`未対応の位置: ${position}`);
     node.remove();

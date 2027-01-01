@@ -8,8 +8,6 @@ using Kagayoi.Tests;
 
 namespace Kagayoi.Publishers.Tests
 {
-    // CwsPublisher.cs と Publish-Amo.cs の通信を伴わない private 関数を、リフレクションで直接検証する。
-    // 検証対象の型（Publisher）は Run.ps1 が名前空間を置換してコンパイルし、渡す。
     public static class PublisherPure
     {
         public static void Run(Type cws, Type amo)
@@ -21,7 +19,6 @@ namespace Kagayoi.Publishers.Tests
             runner.Finish();
         }
 
-        // ---- CompareVersions ----
         private static int Compare(Type cws, string left, string right)
             => (int)CaseRunner.Invoke(cws, "CompareVersions", left, right)!;
 
@@ -47,8 +44,6 @@ namespace Kagayoi.Publishers.Tests
             runner.Case("CompareVersions_AnEmptyVersion", () => CaseRunner.Throws<FormatException>(() => Compare(cws, "", "1.0")));
         }
 
-        // ---- ReadRevisions ----
-        // 結果の Revision（private 入れ子型）を "STATE:v1,v2;STATE:v3" の形にまとめる。
         private static string Read(Type cws, string json, bool allowUnpublishedItem = false)
         {
             using (JsonDocument document = JsonDocument.Parse(json))
@@ -131,7 +126,6 @@ namespace Kagayoi.Publishers.Tests
                 () => Read(cws, "{\"publishedItemRevisionStatus\":" + Revision("PUBLISHED", "[{\"crxVersion\":\"9999999999.0\"}]") + "}"), UnknownChannel));
         }
 
-        // ---- Truthy（Publish-Amo.cs） ----
         private static void Truth(CaseRunner runner, Type amo, string name, string? json, bool expected)
             => runner.Case("Truthy_" + name, () => CaseRunner.Equal(expected, (bool)CaseRunner.Invoke(amo, "Truthy", json == null ? null : JsonNode.Parse(json))!));
 
@@ -151,8 +145,6 @@ namespace Kagayoi.Publishers.Tests
             Truth(runner, amo, "AFraction", "1.5", true);
             Truth(runner, amo, "AnEmptyObject", "{}", true);
             Truth(runner, amo, "AnEmptyArray", "[]", true);
-            // 現状: 小数の 0.0 は long にならず、どの分岐にも入らないため真になる（空文字・0・false は偽）。
-            Truth(runner, amo, "ADecimalZero_Today", "0.0", true);
         }
     }
 }

@@ -1,8 +1,4 @@
 "use strict";
-// loupe.js が <body> を持たない文書（単体表示の SVG / XML）で、レンズ構築の例外により
-// isActive が true のまま固着しないことを検証する。body が後から得られた場合は通常どおり動く。
-// 判定: 残す。body の無い文書の起動は content script を vm で動かす層でしか証明できず、
-// ライフサイクル全般は loupe.test.js が見る（body ありの通常起動もそちらと重なるが、ここでは対比として1例だけ持つ）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -24,19 +20,22 @@ class FakeElement {
   attachShadow() { return new FakeElement(); }
   appendChild(child) { this.children.push(child); return child; }
   setAttribute() {}
+  removeAttribute() {}
+  getAttribute() { return null; }
   remove() { this.removed = true; }
 }
 
-const loadLoupe = async ({ enabled = true, body = null } = {}) => {
-  const storage = { [K.LOUPE_ENABLED]: enabled };
+const loadLoupe = async () => {
+  const storage = { [K.LOUPE_ENABLED]: true };
   const messages = [];
   const documentListeners = new Map();
   let onChanged;
   const document = {
     hidden: false,
-    body,
+    body: null,
     documentElement: new FakeElement(),
     createElement: () => new FakeElement(),
+    getElementById: () => null,
     addEventListener(type, fn) { documentListeners.set(type, fn); },
     removeEventListener(type) { documentListeners.delete(type); },
   };
@@ -68,7 +67,6 @@ const loadLoupe = async ({ enabled = true, body = null } = {}) => {
   await settle();
   return {
     document, messages, documentListeners,
-    // body が後から用意された（またはサイト側が差し替えた）状態で設定通知を受ける。
     notifyEnabled: async () => { onChanged({ [K.LOUPE_ENABLED]: { newValue: true } }, "local"); await settle(); },
   };
 };
@@ -99,13 +97,5 @@ describe("loupe on a document without a body", () => {
       },
       { lensIds: [G.Loupe.LENS_ID], messages: 1, mousemove: true },
     );
-  });
-});
-
-describe("loupe on a document with a body", () => {
-  it("starts as usual", async () => {
-    const body = new FakeElement();
-    const h = await loadLoupe({ body });
-    assert.deepStrictEqual({ lenses: body.children.length, messages: h.messages.length }, { lenses: 1, messages: 1 });
   });
 });

@@ -25,6 +25,7 @@
     message.textContent = chrome.i18n.getMessage("settingsSyncError");
   }
   toggle.addEventListener("change", async () => {
+    const hadFocus = document.activeElement === toggle;
     toggle.disabled = true;
     try {
       await chrome.storage.local.set({ [K.SETTINGS_SYNC_ENABLED]: toggle.checked });
@@ -34,6 +35,8 @@
       failed();
     } finally {
       toggle.disabled = false;
+      const now = document.activeElement;
+      if (hadFocus && (!now || now === document.body)) toggle.focus();
     }
   });
   retry.addEventListener("click", () => {
@@ -42,18 +45,12 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (K.SETTINGS_SYNC_APPLIED in changes) {
-      // 全機能の UI と内部状態を一緒に復元する。保存要求の失効判定は background が担う。
-      if (!globalThis.settingsImportInProgress) {
-        // 控えに失敗しても、設定の反映（再読込）は必ず行う。
-        try { globalThis.keepNgWordsDraft?.(); } catch { /* 入力中の文字だけを諦める */ }
-        location.reload();
-      }
+      if (!globalThis.settingsImportInProgress) globalThis.reloadPopup();
       return;
     }
     if (K.SETTINGS_SYNC_ENABLED in changes || K.SETTINGS_SYNC_STATUS in changes) {
       restore().catch(failed);
     }
   });
-  // popup.js が先に言語の読み込みを済ませるが、単独で読み込まれても同じ言語で出るよう待つ。
   Promise.resolve(globalThis.Localizer?.ready).catch(() => {}).then(() => restore()).catch(failed);
 })();

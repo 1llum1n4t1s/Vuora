@@ -1,9 +1,4 @@
 "use strict";
-// search-fixer.js の除外リスト購読（storage の初期取得・onChanged 通知 → blockedChannelKeys → カード除去 / 登録ボタン）。
-// 押し下げ判定: 残す。初期取得と通知を受けてカードを除去する流れは、search-fixer.js を vm で動かす層でしか証明できない
-// （正規化・500 件上限の純粋関数は lib 側のテストが持ち、ここはその結果が除去へ届くことだけを確かめる）。
-// Cases（購読の入口）: 初期取得（登録あり・空）/ 通知（追加・解除・他の key だけ・local 以外の area）/
-// 通知と初期取得の前後関係 / 上限 500 件の内側・外側 / 解除後に描画されたカード / 登録ボタン（未登録・空の一覧）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -11,7 +6,6 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { SearchFixer, StorageKeys, Actions, SenderCheck } = require("./_load-actions");
 
-// 解析は 1 回だけ。テストごとの context へ同じ Script を流す。
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/search-fixer.js"), "utf8"));
 
 const fixture = (pathname) => {

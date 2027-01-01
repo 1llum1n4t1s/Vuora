@@ -9,6 +9,15 @@ while ($ancestor) {
     if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'WorkDirectory crosses a reparse point' }
     $ancestor = [IO.Path]::GetDirectoryName($ancestor)
 }
+if (-not $env:POWERSHELL_TELEMETRY_OPTOUT) {
+    $previousOptOut = $env:POWERSHELL_TELEMETRY_OPTOUT
+    try {
+        $env:POWERSHELL_TELEMETRY_OPTOUT = '1'
+        & ([Environment]::ProcessPath) -NoProfile -File $PSCommandPath -WorkDirectory $WorkDirectory
+        $childExitCode = $LASTEXITCODE
+    } finally { $env:POWERSHELL_TELEMETRY_OPTOUT = $previousOptOut }
+    exit $childExitCode
+}
 [IO.Directory]::CreateDirectory($fixtureRoot) | Out-Null
 Add-Type -TypeDefinition @"
 using System; using System.Net; using System.Net.Http; using System.Threading; using System.Threading.Tasks; using System.Collections.Generic; using System.Text;
@@ -48,7 +57,6 @@ $previousProxy=[Net.Http.HttpClient]::DefaultProxy
 $blockedProxy=[AmoNoExternalProxy]::new()
 [Net.Http.HttpClient]::DefaultProxy=$blockedProxy
 try {
- # handler の取り違えでも外部へ接続しない。HTTP と CONNECT を所有 proxy が403で拒否する。
  $probe=[Net.Http.HttpClient]::new()
  $probe.Timeout=[TimeSpan]::FromSeconds(10)
  try{
@@ -76,7 +84,6 @@ foreach($case in 'success','pagination-success','duplicate','external-next','inc
  if($case -eq 'pagination-success'){$page.count=2;$page.results=@(@{id=1;version='0.1.0';channel='listed'});$page.next='https://addons.mozilla.org/api/v5/addons/addon/fixture%40example.com/versions/?filter=all_without_unlisted&page=2'}
  $handler.Bodies.Enqueue(($page|ConvertTo-Json -Depth 5 -Compress))
  if($case -eq 'pagination-success'){$handler.Bodies.Enqueue((@{count=2;next=$null;results=@(@{id=2;version='0.2.0';channel='listed'})}|ConvertTo-Json -Depth 5 -Compress))}
- # AMO の実応答と同じハイフンなし32桁（UUIDField(format='hex')）にして、受付形式の回帰を検出する。
  $uuid='1234567812341234123412345678901a'
  $handler.Bodies.Enqueue((@{uuid=$uuid;processed=$true;valid=($case -ne 'invalid-validation')}|ConvertTo-Json -Compress))
  $guid=if($case -eq 'wrong-submit'){'wrong'}else{'fixture@example.com'}
@@ -115,7 +122,6 @@ foreach($case in 'success','pagination-success','duplicate','external-next','inc
  Write-Output "PASS $case"
 }
 
-# 応答の安全性を公開入口から確認する。失敗後の upload/PUT 再送を許さない。
 $versionPath='https://addons.mozilla.org/api/v5/addons/addon/fixture%40example.com/versions/'
 foreach($case in 'wrong-path','missing-filter','repeated-page','count-changed','duplicate-id','duplicate-version','lookup-redirect','upload-http','upload-communication','submission-http','invalid-json','invalid-uuid','poll-identity','metadata-reuse','metadata-license','submission-id-string','submission-id-object','submission-id-zero','submission-id-negative','submission-id-decimal','submission-id-boolean') {
  $handler=[AmoFixtureHandler]::new();$handler.Expected=[IO.File]::ReadAllBytes($archive)
@@ -175,7 +181,6 @@ foreach($case in 'wrong-path','missing-filter','repeated-page','count-changed','
  Write-Output "PASS $case"
 }
 
-# 同一版の再ロードと異なる版のロードを、同じ pwsh プロセスで検証する。
 $versioned=Join-Path $fixtureRoot 'versioned-entry'
 [IO.Directory]::CreateDirectory($versioned)|Out-Null
 $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Publish-Amo.cs'))
@@ -190,7 +195,6 @@ foreach($suffix in '',"`n// alternate version"){
 }
 Write-Output 'PASS source-version-reload'
 
-# process の cwd と異なる PowerShell 現在地でも相対入力を解決する。
 $publisher=Join-Path $PSScriptRoot 'Publish-Amo.ps1'
 $handler=[AmoFixtureHandler]::new();$handler.Expected=[IO.File]::ReadAllBytes($archive)
 $handler.Bodies.Enqueue('{"count":0,"next":null,"results":[]}')

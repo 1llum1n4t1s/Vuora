@@ -1,6 +1,4 @@
 "use strict";
-// background.js の LOUPE_REQUEST_CAPTURE（ルーペ用の captureVisibleTab 中継）を検証する。
-// 別タブのピクセルを返さないこと、どの完了経路でも応答がちょうど 1 回であることが要点。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground, senders } = require("./_background-harness");

@@ -6,10 +6,11 @@
 |---|---|
 | `test/actions.test.js` | 純粋関数の境界値 + FEATURES 件数 + `globalThis` 公開名 + SettingsSchema 整合 + EQ 定数とコミュニティ 4 プリセットの値固定 |
 | `test/syntax-check.test.js` | `src/**/*.js` の構文 check（classic script は `vm.Script`、HTML の module は `SourceTextModule()`） |
-| `test/manifest-drift.test.js` | `manifest.json` と `manifest.firefox.json` の content_scripts 一致 |
+| `test/manifest-drift.test.js` | `manifest.json` と `manifest.firefox.json` の content_scripts・commands 一致、permissions の差（Chrome だけの `offscreen`・`tabCapture`）、`background.js` の importScripts と Firefox の `background.scripts` の順序一致 |
 | `test/audio-pipeline.test.js` | `src/lib/audio-pipeline.js` の DSP ヘルパー |
 | `test/kagayoi-support.test.js` | 同梱した問い合わせ部品と popup / manifest / プライバシーポリシーの契約・正本一致 |
-| `test/privacy-policy-storage.test.js` | プライバシーポリシー日英の保存データの記載と、実際の保存キーの一致 |
+| `test/privacy-policy-storage.test.js` | プライバシーポリシー日英の保存データの記載と、実際の保存キーの一致、EQ プリセット id の記載 |
+| `test/store-listing.test.js` | CWS 説明文 8 言語の文字数（16,000 以内）・行構造・機能数と、掲載情報の概要が appDescription と一致すること |
 | `test/settings-backup.test.js` | 設定 JSON の往復・許可リスト・型と容量 |
 | `test/settings-sync.test.js` | 設定同期のオプトイン・競合解決・削除伝播・再起動回復・容量超過時の保持 |
 | `test/memo-crypto.test.js` | `MemoCrypto` の往復、AAD・改訂番号の改ざんと別鍵での復号失敗、容量上限、チャンク分割・結合 |

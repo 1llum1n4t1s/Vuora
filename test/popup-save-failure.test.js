@@ -1,5 +1,4 @@
 "use strict";
-// popup が直接保存する設定の保存失敗: 通知と表示の復元を、popup.js 全体を起動して確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
@@ -132,7 +131,6 @@ describe("the notice of a failed save", () => {
     env.fail = false;
     await env.change("hexHashCheck", { checked: false });
     assert.equal(env.status(), "");
-    // 文の無い成功の帯（✓ だけ）を残さない。
     assert.equal(env.$("statusMsg").className, "footer-status");
   });
 

@@ -22,5 +22,12 @@ describe("privacy-policy の保存キー", () => {
       const missing = Object.values(G.StorageKeys).filter((key) => !text.includes(`\`${key}\``));
       assert.deepEqual(missing, []);
     });
+
+    it(`${name} の EQ プリセットの行が実装の全 id を記載している`, () => {
+      const text = fs.readFileSync(path.join(__dirname, "..", name), "utf8");
+      const line = text.split("\n").find((l) => l.includes("`volumeBoosterEqPreset`")) ?? "";
+      const missing = Object.keys(G.VolumeBooster.EQ_PRESETS).filter((id) => !line.includes(`\`${id}\``));
+      assert.deepEqual(missing, []);
+    });
   }
 });

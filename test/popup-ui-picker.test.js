@@ -1,6 +1,4 @@
 "use strict";
-// popup.js のカテゴリ切替とカラーピッカーの画面更新（setActiveTab・syncValueInputs・renderPalette・onPaletteKeydown・
-// renderCurrentHistory）を、偽の要素と記録する依存で確かめる。純粋な変換（rgbToHsl・sanitizeHistory など）は popup-color.test.js が持つ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
@@ -263,16 +261,16 @@ describe("renderPalette", () => {
     assert.equal(s.$paletteResetBtn.disabled, true);
   });
 
-  it("the reset button while the color equals the base", () => {
+  it("the reset button while the color equals the base stays focusable, only marked aria-disabled", () => {
     const s = setup({ baseHex: "#40bf40" });
     s.context.renderPalette();
-    assert.equal(s.$paletteResetBtn.disabled, true);
+    assert.deepEqual([s.$paletteResetBtn.disabled, s.$paletteResetBtn.getAttribute("aria-disabled")], [false, "true"]);
   });
 
   it("the reset button after the color moved from the base", () => {
     const s = setup({ baseHex: "#ff0000" });
     s.context.renderPalette();
-    assert.equal(s.$paletteResetBtn.disabled, false);
+    assert.deepEqual([s.$paletteResetBtn.disabled, s.$paletteResetBtn.getAttribute("aria-disabled")], [false, null]);
   });
 });
 
@@ -560,5 +558,43 @@ describe("commitInputColor", () => {
     });
     await context.commitInputColor("#ff8000");
     assert.deepEqual(updates, []);
+  });
+});
+
+describe("formatTime", () => {
+  const format = (language, ts) => loadPopupFunctions(["formatTime"], { chrome: { i18n: { getUILanguage: () => language } } }).formatTime(ts);
+  const otherDay = new Date(2020, 2, 1, 14, 5).getTime();
+
+  it("today is the time only", () => {
+    const today = new Date();
+    today.setHours(9, 7, 0, 0);
+    assert.equal(format("de", today.getTime()), "09:07");
+  });
+
+  it("another day follows the month and day order of the UI language", () => {
+    assert.match(format("de", otherDay), /^1\.3\..*14:05$/);
+    assert.match(format("en-US", otherDay), /^3\/1.*14:05$/);
+  });
+
+  it("an invalid value is a dash", () => {
+    assert.deepEqual([format("de", NaN), format("de", 9e15), format("de", null)], ["—", "—", "—"]);
+  });
+});
+
+describe("onPaletteReset", () => {
+  const press = (currentHex) => {
+    const calls = [];
+    loadPopupFunctions(["onPaletteReset"], {
+      paletteBaseHex: "#40bf40", currentHex, setCurrentColor: (hex) => calls.push(hex),
+    }).onPaletteReset();
+    return calls;
+  };
+
+  it("does nothing while the color equals the base", () => {
+    assert.deepEqual(press("#40bf40"), []);
+  });
+
+  it("returns to the base color after the color moved", () => {
+    assert.deepEqual(press("#ff0000"), ["#40bf40"]);
   });
 });

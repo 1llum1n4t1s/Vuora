@@ -1,14 +1,4 @@
 "use strict";
-// 押し下げ判定: apply・scheduleScan・purgeShortsDom は IIFE 非公開で vm 経由でしか動かせないため全テスト「残す」。
-// Cases 対応表（欠落 0）: 読込、機能フラグ（onUpdate）、html のクラス、観察の開始と停止、削除の対象、
-// スキャンの予約、/shorts/ URL のリダイレクト（ポーリング・失効・例外）を同名の describe が覆う。
-// 省いた low 関数（max）: computeFlags 1、onUpdate 2、startObserver 3、stopObserver 2、onYtNavigateFinish 0、
-// startUrlRedirectPoll 1、stopUrlRedirectPoll 1、maybeRedirectShortsUrl 4（いずれも上の describe 経由で状態遷移として確認済み）。
-// YouTube Shorts 関連の content script（youtube-shorts.js）を、本番ソースをそのまま実行して検証する。
-// 設定通知（CleanerCore.subscribe の onUpdate）・MutationObserver・yt-navigate-finish・タイマーを手で駆動し、
-// DOM の削除・html のクラス・/shorts/ URL のリダイレクトを結果として確かめる。
-// apply / purgeShortsDom / maybeRedirectShortsUrl などは IIFE の中にあり公開されていないため、
-// 公開面を広げず、これらの入口（onUpdate・observer のコールバック・イベント・タイマー）を通す。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -44,7 +34,7 @@ const createHarness = ({ pathname = "/", runtimeId = "test", top = true, already
   const timers = new Map();
   const intervals = new Map();
   let nextId = 0;
-  const h = { nodes, queries, classes, docListeners, observers, timers, intervals, replaced: [], subscribed: 0, intervalsCreated: 0 };
+  const h = { nodes, queries, classes, docListeners, observers, timers, intervals, replaced: [], subscribed: 0, intervalsCreated: 0, now: 1000 };
 
   const documentElement = { classList: { toggle: (name, force) => { if (force) classes.add(name); else classes.delete(name); } } };
   h.documentElement = documentElement;
@@ -73,6 +63,7 @@ const createHarness = ({ pathname = "/", runtimeId = "test", top = true, already
   const context = vm.createContext({
     window, document, location, chrome, encodeURIComponent,
     SearchFixer, StorageKeys, Actions, YouTubeShorts,
+    Date: { now: () => h.now },
     CleanerCore: { subscribe: (options) => { h.subscribed++; h.options = options; } },
     MutationObserver: class {
       constructor(callback) { this.callback = callback; this.observed = null; this.disconnected = false; observers.push(this); }
@@ -502,6 +493,47 @@ describe("/shorts/ URL のリダイレクト", () => {
     h.location.pathname = "/shorts/abcdef";
     h.firePoll();
     assert.deepEqual([h.intervals.size, h.replaced, [...h.classes]], [0, [], []]);
+  });
+
+  it("同じ動画 ID は 2 周期たっても出し直さない（進行中の遷移を取り消さない）", () => {
+    const h = createHarness({ pathname: "/shorts/abcdef" });
+    h.set(true, REDIRECT_ON);
+    h.now += 1000;
+    h.firePoll();
+    h.now += 1000;
+    h.firePoll();
+    assert.equal(h.replaced.length, 1);
+  });
+
+  it("10 秒たっても Shorts のままなら出し直す", () => {
+    const h = createHarness({ pathname: "/shorts/abcdef" });
+    h.set(true, REDIRECT_ON);
+    h.now += 9999;
+    h.firePoll();
+    assert.equal(h.replaced.length, 1);
+    h.now += 1;
+    h.firePoll();
+    assert.equal(h.replaced.length, 2);
+  });
+
+  it("別の動画 ID はすぐに置き換える", () => {
+    const h = createHarness({ pathname: "/shorts/abcdef" });
+    h.set(true, REDIRECT_ON);
+    h.location.pathname = "/shorts/ghijkl";
+    h.firePoll();
+    assert.deepEqual(h.replaced.map((url) => url.split("=")[1]), ["abcdef", "ghijkl"]);
+  });
+
+  it("Shorts を離れる・OFF にすると記録を消し、同じ動画でもすぐに置き換える", () => {
+    const h = createHarness({ pathname: "/shorts/abcdef" });
+    h.set(true, REDIRECT_ON);
+    h.location.pathname = "/";
+    h.firePoll();
+    h.location.pathname = "/shorts/abcdef";
+    h.firePoll();
+    h.set(true, {});
+    h.set(true, REDIRECT_ON);
+    assert.equal(h.replaced.length, 3);
   });
 
   it("置き換えが例外でも握りつぶして次の周期に任せる", () => {

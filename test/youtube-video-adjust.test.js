@@ -1,7 +1,4 @@
 "use strict";
-// youtube-video-adjust.js（YouTube のオーバーレイに出す「動画ガンマ補正」「動画の回転」）。
-// 本番の youtube-player-overlay.js・video-adjust-core.js と同じ vm に載せ、設定ごとの出し入れと、保存・公開口への受け渡しを確かめる。
-// 判定: 残す。設定の変更への追従と、保存の失敗で元の値へ戻ることは、本番の 3 つのスクリプトを並べて動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -39,7 +36,7 @@ const load = async ({ stored = {}, save = async () => ({ ok: true }) } = {}) => 
   for (const source of sources) vm.runInContext(source, context);
   await settle();
   const section = (name) => area.querySelector(`.__cpa-adjust-${name}`);
-  return { section, rotated, previews, messages,
+  return { section, rotated, previews, messages, player, document,
     slider: () => section("gamma").querySelector("input"), reset: () => section("gamma").querySelector("button"),
     change: (changes) => listeners.forEach((fn) => fn(Object.fromEntries(Object.entries(changes).map(([k, newValue]) => [k, { newValue }])), "local")) };
 };
@@ -122,6 +119,27 @@ describe("回転の操作", () => {
     const env = await load({ stored: { [K.VIDEO_ROTATE_ENABLED]: true } });
     for (const button of env.section("rotate").querySelectorAll("button")) button.dispatch("click", event());
     assert.deepEqual(env.rotated, [["left", null], ["right", null], ["reset", null]]);
+  });
+
+  it("別の動画が再生中でも、自分のプレーヤーの本編の動画を渡す", async () => {
+    const env = await load({ stored: { [K.VIDEO_ROTATE_ENABLED]: true } });
+    const preview = new FakeElement("video");
+    env.document.body.prepend(preview);
+    const video = new FakeElement("video");
+    video.className = "html5-main-video";
+    env.player.append(video);
+    env.section("rotate").querySelectorAll("button")[0].dispatch("click", event());
+    assert.equal(env.rotated[0][1], video);
+  });
+
+  it("操作欄がプレーヤーの外にあっても、プレーヤーの動画を渡す", async () => {
+    const env = await load({ stored: { [K.VIDEO_ROTATE_ENABLED]: true } });
+    const video = new FakeElement("video");
+    env.player.append(video);
+    const section = env.section("rotate");
+    env.document.body.append(section);
+    section.querySelectorAll("button")[0].dispatch("click", event());
+    assert.equal(env.rotated[0][1], video);
   });
 
   it("チップ上の dblclick・キー・ポインター操作は動画へ伝えない", async () => {

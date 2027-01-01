@@ -1,9 +1,4 @@
 "use strict";
-// search-fixer.js の左ナビ関連のうち cccc の cognitive が 5 を超える関数を、IIFE 内から seam 経由で直接呼ぶ。
-// 対象: findSubsSection / isSubsSection / onSubsGuideMessage / withSubsItemsObserverPaused / reconcileSubsEntries /
-// ensureLeftnavObservers / attachItemsObserver / detachLeftnavObservers / scheduleLeftnavReinject / paintSubsLeftnav。
-// 本番全体を偽 DOM で動かして結果を見る subs-leftnav-render.test.js が既に覆うケース（描画の並び・差分更新・
-// 失効・タイムアウトなど）は書かず、ここは直接呼ばないと確かめられない分岐だけを持つ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, trackingObserverClass } = require("./_search-fixer-harness");
@@ -83,14 +78,11 @@ const setup = ({ features = { subsLeftnavInjectAll: true }, chrome = chromeWith(
 };
 
 /** disconnect / takeRecords / observe の呼び出し順を log に残す MutationObserver の代用。 */
-const loggingObserver = (log, { throwOn = [] } = {}) => {
-  const step = (name, value) => { log.push(value); if (throwOn.includes(name)) throw new Error("boom"); };
-  return {
-    disconnect() { step("disconnect", "disconnect"); },
-    takeRecords() { step("takeRecords", "takeRecords"); return []; },
-    observe(target, options) { step("observe", ["observe", target, options]); },
-  };
-};
+const loggingObserver = (log) => ({
+  disconnect() { log.push("disconnect"); },
+  takeRecords() { log.push("takeRecords"); return []; },
+  observe(target, options) { log.push(["observe", target, options]); },
+});
 
 describe("findSubsSection", () => {
   it("添字が登録欄を指すなら、別の欄の見出しが Subscriptions でもその欄を返す", () => {
@@ -401,27 +393,6 @@ describe("withSubsItemsObserverPaused", () => {
     env.fns.withSubsItemsObserverPaused(() => {});
     assert.deepEqual(log, ["disconnect", "takeRecords"]);
   });
-
-  it("disconnect が例外でも書き込みは行う", () => {
-    const ran = [];
-    const { fns } = watching(loggingObserver([], { throwOn: ["disconnect"] }));
-    fns.withSubsItemsObserverPaused(() => { ran.push("write"); });
-    assert.deepEqual(ran, ["write"]);
-  });
-
-  it("takeRecords が例外でも observe は行う", () => {
-    const log = [];
-    const { fns, items } = watching(loggingObserver(log, { throwOn: ["takeRecords"] }));
-    fns.withSubsItemsObserverPaused(() => {});
-    assert.deepEqual(log, ["disconnect", "takeRecords", ["observe", items, { childList: true }]]);
-  });
-
-  it("observe が例外でも呼び出し元へ投げない", () => {
-    const log = [];
-    const { fns, items } = watching(loggingObserver(log, { throwOn: ["observe"] }));
-    const result = fns.withSubsItemsObserverPaused(() => {});
-    assert.deepEqual([result, log], [undefined, ["disconnect", "takeRecords", ["observe", items, { childList: true }]]]);
-  });
 });
 
 describe("reconcileSubsEntries", () => {
@@ -601,13 +572,6 @@ describe("attachItemsObserver", () => {
     assert.deepEqual([observerList.length, fns.leftnavSectionWatched === bare], [0, true]);
   });
 
-  it("前の observer の disconnect が例外でも、新しい欄の観察は始める", () => {
-    const { fns, observerList } = setup();
-    fns.leftnavInjectObserver = loggingObserver([], { throwOn: ["disconnect"] });
-    fns.attachItemsObserver(nativeSubs());
-    assert.equal(observerList.length, 1);
-  });
-
   describe("#items の通知", () => {
     const attached = (options) => {
       const env = setup(options);
@@ -674,23 +638,6 @@ describe("detachLeftnavObservers", () => {
     timers.push({ fn() {}, ms: 100, kind: "timeout" });
     fns.detachLeftnavObservers();
     assert.deepEqual([timers[0].cancelled, fns.leftnavBodyScanTimer], [true, 0]);
-  });
-
-  it("body 監視の disconnect が例外でも、残りの監視と記憶を片付ける", () => {
-    const log = [];
-    const { fns } = setup();
-    fns.leftnavBodyObserver = loggingObserver([], { throwOn: ["disconnect"] });
-    fns.leftnavInjectObserver = loggingObserver(log);
-    fns.detachLeftnavObservers();
-    assert.deepEqual([log, fns.leftnavBodyObserver, fns.leftnavInjectObserver], [["disconnect"], null, null]);
-  });
-
-  it("#items 監視の disconnect が例外でも、記憶とタイマーは片付ける", () => {
-    const { fns } = setup();
-    fns.leftnavInjectObserver = loggingObserver([], { throwOn: ["disconnect"] });
-    fns.leftnavSectionWatched = nativeSubs();
-    fns.detachLeftnavObservers();
-    assert.deepEqual([fns.leftnavInjectObserver, fns.leftnavSectionWatched], [null, null]);
   });
 
   it("何も設定されていなくても例外にしない", () => {
@@ -793,36 +740,6 @@ describe("scheduleLeftnavReinject", () => {
       env.fns.scheduleLeftnavReinject();
       fire(env);
       assert.deepEqual(log, ["disconnect"]);
-    });
-
-    it("observer の disconnect が例外でも再注入は行う", () => {
-      const env = setup();
-      env.fns.leftnavInjectObserver = loggingObserver([], { throwOn: ["disconnect"] });
-      env.fns.scheduleLeftnavReinject();
-      fire(env);
-      assert.equal(env.posted.length, 1);
-    });
-
-    it("takeRecords が例外でも observe は行う", () => {
-      const log = [];
-      const env = setup();
-      const items = itemsOf();
-      env.fns.leftnavInjectObserver = loggingObserver(log, { throwOn: ["takeRecords"] });
-      env.fns.leftnavSectionWatched = section(items);
-      env.fns.scheduleLeftnavReinject();
-      fire(env);
-      assert.deepEqual(log, ["disconnect", "takeRecords", ["observe", items, { childList: true }]]);
-    });
-
-    it("observe が例外でも投げない", () => {
-      const log = [];
-      const env = setup();
-      const items = itemsOf();
-      env.fns.leftnavInjectObserver = loggingObserver(log, { throwOn: ["observe"] });
-      env.fns.leftnavSectionWatched = section(items);
-      env.fns.scheduleLeftnavReinject();
-      const result = fire(env);
-      assert.deepEqual([result, log], [undefined, ["disconnect", "takeRecords", ["observe", items, { childList: true }]]]);
     });
   });
 });

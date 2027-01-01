@@ -1,10 +1,7 @@
-/* Instagram 動画シークバー。親の position は動画レイアウトを壊すため変更しない。 */
-
 html .__cpa-ig-video-control {
   position: absolute;
   z-index: 2147483647;
   right: 12px;
-  /* Instagram 純正のタグ / ミュートボタン列（下端 12px 前後）を避ける。 */
   bottom: 54px;
   left: 12px;
   display: flex;
@@ -26,7 +23,6 @@ html .__cpa-ig-video-control[hidden] {
   display: none !important;
 }
 
-/* 再生中に操作がない間は、下端のキャプション・字幕を覆わないよう薄くする。hover / focus では完全表示に戻す。 */
 html .__cpa-ig-video-control.__cpa-ig-video-control-idle {
   opacity: 0;
 }
@@ -42,7 +38,6 @@ html .__cpa-ig-video-control.__cpa-ig-video-control-idle:focus-within {
   }
 }
 
-/* 明暗どちらの動画の上でも見えるよう、白い実線の外側へ暗いリングを重ねる二重リングにする。 */
 html .__cpa-ig-video-control input[type="range"]:focus-visible,
 html .__cpa-ig-video-control:focus-visible {
   outline: 2px solid #fff;

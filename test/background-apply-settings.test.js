@@ -1,6 +1,4 @@
 "use strict";
-// background.js の APPLY_SETTINGS（popup の設定変更の保存と、active tab への即時通知）と、
-// キーボードショートカット（commands.onCommand）の YouTube プレーヤー操作を検証する。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground, senders, settle } = require("./_background-harness");
@@ -39,12 +37,44 @@ describe("APPLY_SETTINGS", () => {
     assert.deepStrictEqual(h.writes, [{ [K.SEARCH_FIXER_FEATURES]: { ...G.SearchFixer.mergeFeatures({ hideComments: true, hideLiveChat: true }) } }]);
   });
 
-  it("the same change sent twice writes the same value twice", async () => {
+  it("every SettingsSchema field is saved under its storageKey", async () => {
+    const inverted = (features) => Object.fromEntries(Object.entries(features).map(([key, on]) => [key, !on]));
+    const values = {
+      wikipediaEnabled: true,
+      wikipediaFeatures: inverted(G.WikipediaReader.DEFAULT_FEATURES),
+      wikipediaAppearance: { ...G.WikipediaReader.DEFAULT_APPEARANCE, theme: "dark" },
+      searchFixerEnabled: true,
+      searchFixerFeatures: inverted(G.SearchFixer.DEFAULT_FEATURES),
+      searchFixerGridItems: 5,
+      amazonDeliveryTotalEnabled: true,
+      amazonRankingJumpEnabled: true,
+      amazonMerchantInfoEnabled: true,
+      googlePhotosCleanupEnabled: true,
+      instagramCleanerEnabled: true,
+      instagramCleanerFeatures: inverted(G.InstagramCleaner.DEFAULT_FEATURES),
+      tiktokCleanerEnabled: true,
+      tiktokCleanerFeatures: inverted(G.TikTokCleaner.DEFAULT_FEATURES),
+      xCleanerEnabled: true,
+      xCleanerFeatures: inverted(G.XCleaner.DEFAULT_FEATURES),
+      videoGammaEnabled: true,
+      videoGammaValue: G.VideoGamma.MAX,
+      videoFillEnabled: true,
+      videoFillMode: "stretch",
+      videoFillTarget: "16:10",
+      videoCropEnabled: true,
+      videoToolsEnabled: true,
+      videoRotateEnabled: true,
+      imageGammaEnabled: true,
+      imageGammaValue: G.VideoGamma.MAX,
+      imageRotateEnabled: true,
+      loupeEnabled: true,
+    };
+    assert.deepStrictEqual(Object.keys(values).sort(), G.SettingsSchema.map((entry) => entry.field).sort());
     const h = await loadBackground();
-    await h.send(apply({ loupeEnabled: true }), senders.popup());
-    const second = await h.send(apply({ loupeEnabled: true }), senders.popup());
-    assert.deepStrictEqual(second, { returned: true, responses: [{ ok: true }] });
-    assert.deepStrictEqual(h.writes, [{ [K.LOUPE_ENABLED]: true }, { [K.LOUPE_ENABLED]: true }]);
+
+    await h.send(apply(values), senders.popup());
+
+    assert.deepStrictEqual(h.writes, [Object.fromEntries(G.SettingsSchema.map(({ field, storageKey }) => [storageKey, values[field]]))]);
   });
 
   it("a tab that never answers does not hold back later saves", async () => {
@@ -118,10 +148,12 @@ describe("APPLY_SETTINGS", () => {
       assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_SEARCH_FIXER_CS]);
     });
 
-    it("an Amazon auto-deliveries tab", async () => {
-      const h = await notified("https://www.amazon.co.jp/auto-deliveries/x");
-      assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_AMAZON_DELIVERY_TOTAL_CS, A.APPLY_AMAZON_RANKING_JUMP_CS, A.APPLY_AMAZON_MERCHANT_INFO_CS]);
-    });
+    for (const path of ["/auto-deliveries/x", "/-/en/auto-deliveries/landing"]) {
+      it(`an Amazon auto-deliveries tab: ${path}`, async () => {
+        const h = await notified(`https://www.amazon.co.jp${path}`);
+        assert.deepStrictEqual(sentActions(h), [...COMMON, A.APPLY_AMAZON_DELIVERY_TOTAL_CS, A.APPLY_AMAZON_RANKING_JUMP_CS, A.APPLY_AMAZON_MERCHANT_INFO_CS]);
+      });
+    }
 
     it("another Amazon tab", async () => {
       const h = await notified("https://www.amazon.co.jp/dp/B000");

@@ -1,8 +1,4 @@
 "use strict";
-// wikipedia-reader.js の新レイアウト（buildModernLayout / restoreModernLayout / revealHashTarget）。
-// 実ノードを組み込み先へ移し、解除時に元の位置へ戻す契約を、偽の記事ページで確かめる。
-// 押し下げ判定: どのテストも DOM の移動・復元そのものが対象で、src に純粋関数は無いため「残す」
-// （基本情報のコンパクト判定は buildModernLayout の内側にあり、取り出せば純粋関数テストへ移せる。報告のみ）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadWikipediaReader, buildArticlePage, el } = require("./_wikipedia-harness");
@@ -28,6 +24,195 @@ const compactOf = (tBodies) => {
   fns.buildModernLayout();
   return fns.modern.facts.classList.contains("__cpa-wiki-facts-compact");
 };
+
+describe("wikipedia-reader.js の再注入", () => {
+  const snapshot = (node) => [node.className || node.id || node.tagName, ...node.children.map(snapshot)];
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  /** 代表画像つきの基本情報を持つ記事を、前の script が全面表示で描いた状態にする。 */
+  const staged = () => {
+    const ctx = setup({ infobox: true, description: "説明" });
+    const { doc, page, fns } = ctx;
+    const image = el(doc, "img", { attrs: { width: "200" } });
+    page.infobox.append(el(doc, "a", { classes: ["mw-file-description"], children: [image] }));
+    page.article.append(el(doc, "div", { classes: ["navbox"], text: "nav" }));
+    const before = snapshot(doc.body);
+    const siteNodes = descendants(doc.body);
+    fns.enabled = true;
+    fns.features = { ...fns.features, readableLayout: true, stickyContents: false };
+    fns.appearance = { ...fns.appearance, articleStyle: "compact" };
+    fns.render();
+    return { ...ctx, before, siteNodes };
+  };
+  const reinject = ({ doc }) => loadWikipediaReader({ doc });
+  const lost = ({ siteNodes }) => siteNodes.filter((node) => !node.isConnected);
+  const own = (doc) => doc.body.querySelectorAll('[class*="__cpa-wiki-"]').map((node) => node.className);
+
+  it("前の構造を元の配置へ戻し、自分の表示とクラスを外す", () => {
+    const ctx = staged();
+    assert.ok(ctx.page.infobox.closest(".__cpa-wiki-lead") === null && ctx.doc.querySelector(".__cpa-wiki-lead"));
+    assert.ok(ctx.doc.querySelector(".__cpa-wiki-omitted"));
+    reinject(ctx);
+    assert.deepStrictEqual(
+      { tree: snapshot(ctx.doc.body), own: own(ctx.doc), html: ctx.doc.documentElement.className, lost: lost(ctx).length,
+        marks: ctx.siteNodes.filter((node) => node.getAttribute("data-cpa-wiki-moved") !== null).length },
+      { tree: ctx.before, own: [], html: "", lost: 0, marks: 0 }
+    );
+  });
+
+  it("移動先の枠へサイトが足したノードも失わない", () => {
+    const ctx = staged();
+    const added = el(ctx.doc, "div", { id: "site-added" });
+    ctx.doc.querySelector(".__cpa-wiki-footer").append(added);
+    reinject(ctx);
+    assert.deepStrictEqual([added.isConnected, lost(ctx).length, own(ctx.doc)], [true, 0, []]);
+  });
+
+  const breakages = [
+    ["目印が複製された", ({ doc, page }) => doc.querySelector(".__cpa-wiki-notices").append(
+      el(doc, "div", { attrs: { "data-cpa-wiki-moved": page.header.getAttribute("data-cpa-wiki-moved") } }))],
+    ["位置のコメントが消えた", ({ page, doc }) => {
+      const number = page.header.getAttribute("data-cpa-wiki-moved");
+      const walk = (node) => node.children.forEach((child) => {
+        if (child.nodeType === 8 && child.textContent.endsWith(":" + number)) child.remove(); else walk(child);
+      });
+      walk(doc.body);
+    }],
+    ["移動先が自分の子孫になった", ({ page, doc }) => {
+      const number = page.header.getAttribute("data-cpa-wiki-moved");
+      page.header.append(doc.createComment("vuora-article-position:" + number));
+      const walk = (node) => [...node.children].forEach((child) => {
+        if (child.nodeType === 8 && child.parentElement !== page.header && child.textContent.endsWith(":" + number)) child.remove(); else walk(child);
+      });
+      walk(doc.body);
+    }],
+  ];
+  for (const [name, breakIt] of breakages) {
+    it(`${name}ときも、サイトのノードを失わず枠を外す`, () => {
+      const ctx = staged();
+      breakIt(ctx);
+      reinject(ctx);
+      assert.deepStrictEqual([lost(ctx), ctx.doc.querySelector(".__cpa-wiki-shell"), ctx.page.header.isConnected], [[], null, true]);
+    });
+  }
+
+  /** 前の script が描いた明暗指定・書体指定・除外クラスを持つ状態にする。 */
+  const themed = (readableLayout) => {
+    const ctx = setup();
+    const { doc, env, fns } = ctx;
+    const root = doc.documentElement;
+    root.classList.add("skin-theme-clientpref-day");
+    const own = el(doc, "div", { classes: ["notheme"] });
+    const frame = el(doc, "div", { attrs: { style: 'background-image: url("a.png")' } });
+    env.styles.set(frame, { get backgroundImage() { return frame.classList.contains("notheme") ? 'url("a.png")' : "none"; } });
+    ctx.page.article.append(own, frame);
+    fns.enabled = true;
+    fns.features = { ...fns.features, readableLayout, stickyContents: false };
+    fns.appearance = { ...fns.appearance, theme: "one-dark", font: "noto" };
+    fns.render();
+    return { ...ctx, root, own, frame };
+  };
+  const themeState = ({ root, own, frame, doc }) => ({
+    html: root.className, base: root.getAttribute("data-cpa-wiki-site-theme"), styles: doc.head.children.length,
+    notheme: [own.classList.contains("notheme"), frame.classList.contains("notheme")],
+  });
+
+  for (const readableLayout of [true, false]) {
+    it(`サイトの明暗指定・書体指定・足した notheme を戻す（全面表示 ${readableLayout}）`, () => {
+      const ctx = themed(readableLayout);
+      assert.deepStrictEqual([ctx.root.classList.contains("skin-theme-clientpref-night"), ctx.frame.classList.contains("notheme"), ctx.doc.head.children.length], [true, true, 1]);
+      reinject(ctx);
+      assert.deepStrictEqual(themeState(ctx), { html: "skin-theme-clientpref-day", base: null, styles: 0, notheme: [true, false] });
+    });
+  }
+
+  it("通常の解除は控えた明暗指定を消す", () => {
+    const ctx = themed(true);
+    ctx.fns.cleanup();
+    assert.equal(ctx.root.getAttribute("data-cpa-wiki-site-theme"), null);
+  });
+
+  const siteScript = (theme, anonymous) => `(function(){var className="client-js ${theme} vector-toc-available";` +
+    (anonymous ? "var cookie=document.cookie.match(/(?:^|; )enwikimwclientpreferences=([^;]+)/);" : "") + "}());";
+  const NIGHT = "skin-theme-clientpref-night";
+  const DAY = "skin-theme-clientpref-day";
+  for (const [name, script, cookie, expected] of [
+    ["ページの既定", siteScript(DAY, true), "", DAY],
+    ["利用者が選んだ設定", siteScript(DAY, true), "a=1; enwikimwclientpreferences=vector-toc-clientpref-0%2Cskin-theme-clientpref-os", "skin-theme-clientpref-os"],
+    ["ログイン中の設定", siteScript(NIGHT, false), "enwikimwclientpreferences=skin-theme-clientpref-day", NIGHT],
+    ["手がかりなし", null, "enwikimwclientpreferences=skin-theme-clientpref-day", NIGHT],
+  ]) {
+    it(`明暗の控えがない 1.3.2 からの更新では、サイト本来の明暗へ戻す（${name}）`, () => {
+      const ctx = themed(true);
+      ctx.root.removeAttribute("data-cpa-wiki-site-theme");
+      ctx.doc.cookie = cookie;
+      if (script) {
+        const node = el(ctx.doc, "script");
+        node.textContent = script;
+        ctx.doc.head.append(node);
+      }
+      reinject(ctx);
+      assert.equal(ctx.root.className, expected);
+    });
+  }
+
+  it("控えた明暗指定が既知の値でなければ使わない", () => {
+    const ctx = themed(false);
+    ctx.root.setAttribute("data-cpa-wiki-site-theme", "evil");
+    reinject(ctx);
+    assert.deepStrictEqual([ctx.root.className, ctx.root.getAttribute("data-cpa-wiki-site-theme")], ["skin-theme-clientpref-night", null]);
+  });
+
+  it("サイトの要素へ付けた面のクラス・背景の変数・見出しの id・脚注の参照を外す", () => {
+    const ctx = setup();
+    const { doc, page } = ctx;
+    const box = el(doc, "div", { classes: ["__cpa-wiki-surface", "__cpa-wiki-flat", "box"] });
+    box.style.setProperty("--cpa-wiki-bg", "none");
+    const text = el(doc, "span", { classes: ["__cpa-wiki-t-ink"] });
+    const heading = el(doc, "h2", { id: "__cpa-wiki-section-0" });
+    const link = el(doc, "a", { attrs: { "aria-describedby": "site-note __cpa-wiki-reference" } });
+    const alone = el(doc, "a", { attrs: { "aria-describedby": "__cpa-wiki-reference" } });
+    page.article.append(box, text, heading, link, alone);
+    reinject(ctx);
+    assert.deepStrictEqual(
+      [box.className, box.style.getPropertyValue("--cpa-wiki-bg"), text.className, heading.id, link.getAttribute("aria-describedby"), alone.getAttribute("aria-describedby")],
+      ["box", "", "", "", "site-note", null]
+    );
+  });
+
+  /** 目印を公開済み 1.3.2 の形（番号もノードの属性も無いコメント）にする。 */
+  const legacy = (ctx) => {
+    const leadNumber = ctx.doc.querySelector(".__cpa-wiki-lead").children[0].getAttribute("data-cpa-wiki-moved");
+    for (const node of ctx.siteNodes) node.removeAttribute("data-cpa-wiki-moved");
+    const walk = (node) => node.children.forEach((child) => {
+      if (child.nodeType !== 8) return walk(child);
+      child.textContent = child.textContent.endsWith(":" + leadNumber) ? "vuora-lead-image" : "vuora-article-position";
+    });
+    walk(ctx.doc.body);
+    return ctx;
+  };
+
+  it("1.3.2 の目印からも元の配置へ戻す", () => {
+    const ctx = legacy(staged());
+    reinject(ctx);
+    assert.deepStrictEqual([snapshot(ctx.doc.body), lost(ctx)], [ctx.before, []]);
+  });
+
+  it("1.3.2 の目印の数が合わなければ、ノードを失わず枠の位置へ出す", () => {
+    const ctx = legacy(staged());
+    ctx.doc.body.append(ctx.doc.createComment("vuora-article-position"));
+    reinject(ctx);
+    assert.deepStrictEqual([lost(ctx), ctx.doc.querySelector(".__cpa-wiki-shell"), ctx.page.header.parentElement], [[], null, ctx.page.inner]);
+  });
+
+  it("通常の解除は目印を残さない", () => {
+    const ctx = staged();
+    ctx.fns.cleanup();
+    assert.deepStrictEqual(
+      [snapshot(ctx.doc.body), ctx.siteNodes.filter((node) => node.getAttribute("data-cpa-wiki-moved") !== null).length],
+      [ctx.before, 0]
+    );
+  });
+});
 
 describe("wikipedia-reader.js layout", () => {
   describe("buildModernLayout", () => {
@@ -98,7 +283,7 @@ describe("wikipedia-reader.js layout", () => {
     it("移した実ノードの元の位置にはコメントの目印を残す", () => {
       const { fns } = setup();
       fns.buildModernLayout();
-      assert.deepStrictEqual(fns.modern.moves.map(({ anchor }) => [anchor.nodeType, anchor.textContent]), Array(6).fill([8, "vuora-article-position"]));
+      assert.deepStrictEqual(fns.modern.moves.map(({ anchor }) => [anchor.nodeType, anchor.textContent]), Array.from({ length: 6 }, (_, i) => [8, `vuora-article-position:${i + 1}`]));
     });
 
     it("2回目の呼び出しは何も変えない", () => {
@@ -153,7 +338,6 @@ describe("wikipedia-reader.js layout", () => {
         const { page, fns } = setup({ infobox: true });
         fns.buildModernLayout();
         const facts = page.article.children[0];
-        // 長い表を高さで切り抜けるよう、表は本体の枠に入れ、その後ろに「すべて表示」を置く。
         const [summary, body] = facts.children;
         assert.deepStrictEqual({ cls: facts.className, summary: summary.textContent, body: body.className, same: fns.modern.facts === facts }, {
           cls: "__cpa-wiki-facts __cpa-wiki-facts-compact", summary: "Info", body: "__cpa-wiki-facts-body", same: true,

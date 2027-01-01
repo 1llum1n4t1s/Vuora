@@ -1,9 +1,4 @@
 "use strict";
-// offscreen.js を vm 上で評価するテスト用の組み立て部品（test/offscreen-*.test.js 専用）。
-//
-// 外の世界（getUserMedia・AudioContext・chrome.runtime・window）だけを fake にし、
-// DSP の組み立て（audio-pipeline.js）と定義（actions-core.js / actions-volume.js）は本物を同じ context で評価する。
-// 解放の順序契約（track stop → ctx.close）を観測できるよう、log へ発生順に記録する。
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -30,8 +25,6 @@ const settle = async (turns = 8) => { for (let i = 0; i < turns; i++) await new 
 const anyNode = () => {
   const props = { value: 0, connect: (next) => next, disconnect() {} };
   return new Proxy(function node() {}, {
-    // 未定義のプロパティは入れ子の代用品を返す（gain.setValueAtTime など）。
-    // then は thenable と誤認されないよう undefined にする。
     get: (t, key) => {
       if (key === "then" || typeof key === "symbol") return undefined;
       if (!(key in props)) props[key] = anyNode();
@@ -51,7 +44,6 @@ const senders = {
  * options:
  *   failOn          ctx の指定メソッド（"createGain" など）を失敗させる
  *   deferStream     getUserMedia を resolveStream / rejectStream まで保留する
- *   mandatoryFails  1 回目（mandatory 形式）の getUserMedia だけ reject する
  *   streamFails     getUserMedia を常に reject する
  *   suspended       AudioContext を "suspended" で始める
  *   resumeFails     resume() を reject する
@@ -125,7 +117,7 @@ const loadOffscreen = (options = {}) => {
       mediaDevices: {
         getUserMedia: (request) => {
           constraints.push(plain(request));
-          if (options.streamFails || (options.mandatoryFails && constraints.length === 1)) {
+          if (options.streamFails) {
             return Promise.reject(new Error(`getUserMedia ${constraints.length} failed`));
           }
           if (options.deferStream) {

@@ -4,7 +4,7 @@
  * 動画系 content script のテスト用に、必要最小限の DOM を作るヘルパー。
  *
  * 実ブラウザは使わず、本番ソースが触る要素・セレクター・イベント・Observer だけを備える。
- * セレクターは「タグ・#id・.class・[属性(=値)]・子孫(空白)・子(>)・カンマ区切り」だけを解釈する。
+ * セレクターは「タグ・#id・.class・[属性(= / *= / ^= 値)]・子孫(空白)・子(>)・カンマ区切り」だけを解釈する。
  */
 
 const kebab = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -24,16 +24,15 @@ const compoundOf = (text) => {
   const head = /^[a-zA-Z][\w-]*/.exec(text);
   if (head) compound.tag = head[0].toUpperCase();
   const rest = text.slice(head ? head[0].length : 0);
-  for (const m of rest.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\*?=)(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)) {
+  for (const m of rest.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:([*^]?=)(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)) {
     if (m[1]) compound.id = m[1];
     else if (m[2]) compound.classes.push(m[2]);
-    else compound.attrs.push({ name: m[3], partial: m[4] === "*=", value: m[5] ?? m[6] ?? m[7] ?? null });
+    else compound.attrs.push({ name: m[3], operator: m[4], value: m[5] ?? m[6] ?? m[7] ?? null });
   }
   return compound;
 };
 
 const parseSelector = (selector) => selector.split(",").map((part) => {
-  // 属性値の中の空白では分けない
   const tokens = part.trim().replace(/\s*>\s*/g, " > ").match(/(?:\[[^\]]*\]|[^\s[])+/g) ?? [];
   const steps = [];
   let combinator = " ";
@@ -49,10 +48,12 @@ const matchesCompound = (el, c) => {
   if (c.tag && el.tagName !== c.tag) return false;
   if (c.id && el.id !== c.id) return false;
   if (!c.classes.every((name) => el.classList.contains(name))) return false;
-  return c.attrs.every(({ name, value, partial }) => {
+  return c.attrs.every(({ name, value, operator }) => {
     const actual = el.getAttribute(name);
     if (value === null) return actual !== null;
-    return partial ? actual !== null && actual.includes(value) : actual === value;
+    if (operator === "*=") return actual !== null && actual.includes(value);
+    if (operator === "^=") return actual !== null && actual.startsWith(value);
+    return actual === value;
   });
 };
 
@@ -198,6 +199,7 @@ const createObserverClass = (instances) => class FakeObserver {
     instances.push(this);
   }
   observe(target, options) { this.targets.push({ target, options }); this.connected = true; }
+  unobserve(target) { this.targets = this.targets.filter((entry) => entry.target !== target); }
   disconnect() { this.connected = false; }
 };
 

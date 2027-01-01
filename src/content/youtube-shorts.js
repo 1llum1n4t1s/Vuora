@@ -25,24 +25,20 @@
  */
 
 (() => {
-  // 二重実行ガード（content.js と同様の方針）。manifest 上は一度しか注入されないが、
-  // 開発時の手動再ロード等で IIFE が複数回走るケースに備える。
   if (window.__ytShortsRemoverRunning) return;
   window.__ytShortsRemoverRunning = true;
 
-  // top frame のみで動かす。埋め込みプレーヤー iframe では Shorts UI が出ないため。
   if (window !== window.top) return;
 
   /** @type {MutationObserver|null} */
   let observer = null;
   /** @type {number|null} */
   let urlPollTimerId = null;
+  /** 最後に置き換えを発行した動画 ID と時刻。進行中の遷移を出し直しで取り消さないために持つ。 */
+  let issuedRedirect = null;
+  /** 置き換えを出し直すまでの間隔（actions.js の REDIRECT_RETRY_MS と同じ値）。 */
+  const REDIRECT_RETRY_MS = 10000;
 
-  // 各機能の活性状態を独立に持つ（v1.0.x で 1 機能 → 4 機能に分離）。
-  //   shelfActive    = removeShortsShelf    (Shorts 棚 + チャンネルタブ: SELECTORS_SHELF + tab CSS)
-  //   chipActive     = removeShortsChip     (検索チップ: SELECTORS_CHIP)
-  //   sidebarActive  = removeShortsSidebar  (左サイドバーメニュー + モバイル pivot: SELECTORS_SIDEBAR + CSS)
-  //   urlRedirectActive = redirectShortsUrl (/shorts/<id> URL リダイレクト + フラッシュ抑制 CSS)
   let shelfActive = false;
   let chipActive = false;
   let sidebarActive = false;
@@ -88,14 +84,10 @@
     const newAnyDom = flags.shelf || flags.chip || flags.sidebar;
     const oldAnyDom = shelfActive || chipActive || sidebarActive;
 
-    // 個別フラグを更新（次の purgeShortsDom が参照する）
     shelfActive = flags.shelf;
     chipActive = flags.chip;
     sidebarActive = flags.sidebar;
 
-    // CSS 用クラスは機能ごとに付け外しして、JS の DOM 削除と同じ粒度に揃える。
-    // 単一クラスに集約すると 1 サブ機能 ON でも他カテゴリの CSS まで発火する罠（旧実装の問題）。
-    // classList.toggle(name, force) は idempotent なので毎回呼んで OK。
     const html = document.documentElement;
     html.classList.toggle("__cpa-yt-shorts-hide-shelf", flags.shelf);
     html.classList.toggle("__cpa-yt-shorts-hide-chip", flags.chip);
@@ -109,15 +101,11 @@
         stopObserver();
       }
     } else if (newAnyDom) {
-      // 観察は継続中だがフラグ構成が変わった（例: shelf を OFF にして chip を ON）→ 即時 purge し直す
       purgeShortsDom();
     }
 
-    // /shorts/ ページの overflow:hidden は redirect 機能の付随 CSS。
-    // 旧設計では shelf/chip/sidebar いずれか ON 時にしか発火しておらず redirect 単独 ON では機能していなかった。
     html.classList.toggle("__cpa-yt-shorts-redirect-active", flags.urlRedirect);
 
-    // ---- URL リダイレクト（DOM 削除とは独立に動く）----
     if (flags.urlRedirect !== urlRedirectActive) {
       urlRedirectActive = flags.urlRedirect;
       if (flags.urlRedirect) {
@@ -129,29 +117,14 @@
     }
   }
 
-  // ---------- DOM 削除 ----------
-  // パフォーマンス特性:
-  //   YouTube SPA は lazy hydrate と部分再描画で大量の mutation を発生させる。
-  //   特に /feed/channels（160 件超のチャンネルカード）では本拡張自身のサムネ inject も
-  //   加わって mutation observer が短時間に数百〜千回コールバックされる。
-  //   旧実装は queueMicrotask で coalesce していたが、microtask は同 task 内で都度 flush
-  //   されるため累計 3 秒級の CPU 食い詰まりが発生していた（trace: 3019ms / load 1 回）。
-  //   v3: setTimeout(150ms) ベースの粗い debounce + SPA navigation 時のみ即時 scan に分離。
-  //   これで観察コストは O(navigation 数) ＋少量の trailing scan に圧縮される。
   function startObserver() {
     if (observer) return;
     observer = new MutationObserver(() => {
-      // mutations の中身は問わず全 DOM をスキャン: YouTube は子孫構造を頻繁に差し替えるため
-      // mutation 単位で局所スキャンするより全 querySelectorAll の方がシンプルかつ取りこぼしが少ない。
-      // ただし microtask coalesce では追いつかないため 150ms debounce で粗く集約する。
       scheduleScan(false);
     });
-    // body が無い段階（document_start 注入を将来選ぶケース）に備えるが、
-    // manifest の run_at は document_idle なので基本 body は揃っている。
     const root = document.body || document.documentElement;
     if (!root) return;
     observer.observe(root, { childList: true, subtree: true });
-    // SPA navigation 完了時は即時 scan（Shorts 棚が一瞬も画面に出ない UX を維持）
     document.addEventListener("yt-navigate-finish", onYtNavigateFinish);
   }
 
@@ -174,7 +147,6 @@
   }
 
   function onYtNavigateFinish() {
-    // navigation 直後は即時 scan に切り替えて hydrate と同フレームで Shorts 棚を消す
     scheduleScan(true);
   }
 
@@ -187,9 +159,6 @@
    *   通常の mutation は immediate=false で 150ms debounce する。
    */
   function scheduleScan(immediate) {
-    // zombie guard (/rere レビュー B1-D3 / D-4 横展開 PATTERN SYNC):
-    // orphan content script で MutationObserver は disconnect されないと永久発火し続ける。
-    // chrome API は呼ばないため例外は出ないが、purgeShortsDom が走り続けて CPU を浪費する。
     if (!chrome.runtime?.id) {
       stopForInvalidation();
       return;
@@ -209,7 +178,6 @@
     scanTimerId = setTimeout(() => {
       scanScheduled = false;
       scanTimerId = 0;
-      // どの DOM 削除機能も OFF ならスキャン不要
       if (!shelfActive && !chipActive && !sidebarActive) return;
       purgeShortsDom();
     }, 150);
@@ -227,7 +195,6 @@
     if (sels.length === 0) return;
 
     for (const node of document.querySelectorAll(":is(" + sels.join(",") + ")")) {
-      // チップは文言が Shorts（日英）のものだけ消す（他のチップを巻き込まない）
       if (node.matches("yt-chip-cloud-chip-renderer")) {
         const text = node.querySelector("#text")?.textContent?.trim();
         if (!YouTubeShorts.CHIP_LABELS.includes(text)) continue;
@@ -236,39 +203,35 @@
     }
   }
 
-  // ---------- /shorts/ URL リダイレクト ----------
-  // YouTube は SPA で history.pushState を多用するため popstate / load では捕捉できない。
-  // setInterval(1s) で監視する。タブが非アクティブでも YouTube SPA は
-  // 動画再生のため動き続けるので throttling の影響は限定的。
   function startUrlRedirectPoll() {
     if (urlPollTimerId !== null) return;
     urlPollTimerId = setInterval(maybeRedirectShortsUrl, YouTubeShorts.URL_POLL_MS);
   }
 
   function stopUrlRedirectPoll() {
+    issuedRedirect = null;
     if (urlPollTimerId === null) return;
     clearInterval(urlPollTimerId);
     urlPollTimerId = null;
   }
 
   function maybeRedirectShortsUrl() {
-    // zombie guard (PATTERN SYNC): setInterval は orphan でも止まらないので 1 回検知で停止
     if (!chrome.runtime?.id) {
       stopForInvalidation();
       return;
     }
     try {
       const match = location.pathname.match(YouTubeShorts.SHORTS_PATH_RE);
-      if (!match) return;
-      const videoId = match[1];
-      if (!videoId) return;
-      // モバイル (m.youtube.com) でもデスクトップ (www.youtube.com) でも /watch?v= は有効。
-      // クエリ・ハッシュは Shorts 固有のものは捨てて videoId のみを保持する（再生位置等は失う割切）。
+      const videoId = match?.[1];
+      if (!videoId) {
+        issuedRedirect = null;
+        return;
+      }
+      if (issuedRedirect?.videoId === videoId && Date.now() - issuedRedirect.at < REDIRECT_RETRY_MS) return;
       const newUrl = `${location.origin}/watch?v=${encodeURIComponent(videoId)}`;
-      // replace で履歴に Shorts URL を残さない（戻るボタンで Shorts に戻ると無限ループになるため）
       location.replace(newUrl);
+      issuedRedirect = { videoId, at: Date.now() };
     } catch {
-      // location アクセスに失敗するケース（about:blank への遷移途中等）は次の tick に任せる
     }
   }
 })();

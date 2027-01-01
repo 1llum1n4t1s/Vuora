@@ -18,6 +18,7 @@ class FakeComment {
     this.classList = { contains: () => false };
   }
   getAttribute() { return null; }
+  matches() { return false; }
   get parentNode() { return this.parentElement; }
   get isConnected() { return this.parentElement ? this.parentElement.isConnected : false; }
   remove() {
@@ -50,6 +51,7 @@ class WikiElement extends FakeElement {
   get offsetHeight() { return this.rect.height; }
   get parentNode() { return this.parentElement; }
   get childNodes() { return this.children; }
+  get nextSibling() { return this.parentElement?.children[this.parentElement.children.indexOf(this) + 1] ?? null; }
   get previousElementSibling() { return this.parentElement?.children[this.parentElement.children.indexOf(this) - 1] ?? null; }
   before(...nodes) { for (const node of nodes) this.parentElement.insertBefore(node, this); }
   after(...nodes) {
@@ -65,7 +67,6 @@ class WikiElement extends FakeElement {
     if (selector.startsWith(":scope > ")) return this.children.find((child) => child.matches?.(selector.slice(9))) ?? null;
     return super.querySelector(selector);
   }
-  // 実 DOM と同じく、セレクター検索はテキストノードを返さない。
   querySelectorAll(selector) {
     const forgiving = /^:is\((.*)\)$/s.exec(selector)?.[1];
     const found = super.querySelectorAll(forgiving ? "*" : selector).filter((node) => node.nodeType === 1);

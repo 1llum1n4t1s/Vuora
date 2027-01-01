@@ -1,6 +1,4 @@
 "use strict";
-// audio-pipeline.js（音量ブースターの DSP ヘルパー）。Web Audio のノードは偽物で、設定した値と接続だけを確かめる。
-// cccc 基準: audio-pipeline.js は全関数が low（max <= 5）で、新しいテストは書かない。既存の検証は形だけ整えて残す。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -172,7 +170,6 @@ describe("applyFilterPreset", () => {
   it("applies the same preset to every filter of the bass cut", () => {
     const nodes = [createFilterNode(), createFilterNode()];
     AudioPipeline.applyFilterPreset(nodes, V.BASS_CUT_PRESET);
-    // highpass の Q は dB 指定（Butterworth = -3.0103dB）。値の正は actions-volume.js の BASS_CUT_PRESET。
     assert.deepStrictEqual(nodes.map((node) => ({ frequency: node.frequency.value, Q: node.Q.value })), [
       { frequency: 150, Q: -3.0103 },
       { frequency: 150, Q: -3.0103 },

@@ -22,7 +22,6 @@
 (() => {
   if (globalThis.__cpaCrop) return;
 
-  // 小さすぎる範囲は誤操作（クリックだけ）とみなして採用しない。
   const MIN_SIZE = 0.1;
   const MAX_ENTRIES = 100;
   /** 映像の端からこの距離（px）以内なら、端そのものへ吸着させる（端を狙いやすくする）。 */
@@ -45,7 +44,6 @@
     if (![x, y, w, h].every((v) => typeof v === "number" && Number.isFinite(v))) return null;
     const left = clamp01(x);
     const top = clamp01(y);
-    // 丸めてから最小サイズと比べる（ハンドルで最小まで縮めた範囲が浮動小数の誤差で落ちないようにする）。
     const width = round(Math.min(clamp01(w), 1 - left));
     const height = round(Math.min(clamp01(h), 1 - top));
     if (width < MIN_SIZE || height < MIN_SIZE) return null;
@@ -89,15 +87,12 @@
     const rw = r.w * content.width;
     const rh = r.h * content.height;
     const scale = Math.min(player.width / rw, player.height / rh);
-    // 範囲の中心（プレーヤー座標）
     const cx = content.left + r.x * content.width + rw / 2;
     const cy = content.top + r.y * content.height + rh / 2;
-    // 要素座標での範囲の端（clip-path inset 用）
     const top = content.top - box.top + r.y * content.height;
     const left = content.left - box.left + r.x * content.width;
     return {
       scale: round(scale),
-      // transform-origin が要素の左上なので、要素の左上が (box.left, box.top) にあるものとして平行移動量を出す
       translateX: round(player.width / 2 - box.left - scale * (cx - box.left)),
       translateY: round(player.height / 2 - box.top - scale * (cy - box.top)),
       clip: `inset(${round(top)}px ${round(box.width - left - rw)}px ${round(box.height - top - rh)}px ${round(left)}px)`,
@@ -132,22 +127,101 @@
     };
   }
 
-  /** 値（0〜1）が映像の端から SNAP_PX 以内なら 0 / 1 へ吸着させる。sizePx はその軸の映像の長さ。 */
-  function snapValue(value, sizePx) {
+  /**
+   * 値（0〜1）が端（既定は映像の端 0 / 1。object-fit: cover などで一部しか見えないときは見えている範囲 lo / hi）から
+   * SNAP_PX 以内なら端へ吸着させる。sizePx はその軸の映像の長さ。
+   */
+  function snapValue(value, sizePx, lo = 0, hi = 1) {
     if (!(sizePx > 0)) return value;
-    if (value * sizePx <= SNAP_PX) return 0;
-    if ((1 - value) * sizePx <= SNAP_PX) return 1;
+    if ((value - lo) * sizePx <= SNAP_PX) return lo;
+    if ((hi - value) * sizePx <= SNAP_PX) return hi;
     return value;
   }
 
-  /** 移動中の範囲の端を、映像の端へ吸着させる（大きさは変えない）。 */
-  function snapMoved(region, box) {
-    let { x, y } = region;
-    if (x * box.width <= SNAP_PX) x = 0;
-    else if ((1 - x - region.w) * box.width <= SNAP_PX) x = 1 - region.w;
-    if (y * box.height <= SNAP_PX) y = 0;
-    else if ((1 - y - region.h) * box.height <= SNAP_PX) y = 1 - region.h;
-    return { ...region, x, y };
+  const FULL = Object.freeze({ left: 0, top: 0, right: 1, bottom: 1 });
+
+  /** 移動中の範囲の端を、映像（見えている範囲 bounds）の端へ吸着させる（大きさは変えない）。 */
+  function snapMoved(region, box, bounds = FULL) {
+    const axis = (start, size, px, lo, hi) => {
+      if ((start - lo) * px <= SNAP_PX && size <= hi - lo) return lo;
+      if ((hi - start - size) * px <= SNAP_PX && size <= hi - lo) return hi - size;
+      return start;
+    };
+    return {
+      ...region,
+      x: axis(region.x, region.w, box.width, bounds.left, bounds.right),
+      y: axis(region.y, region.h, box.height, bounds.top, bounds.bottom),
+    };
+  }
+
+  const readInline = (element, prop) => [element.style.getPropertyValue(prop), element.style.getPropertyPriority(prop)];
+
+  function isOwnInline(element, record, prop) {
+    const applied = record.applied[prop];
+    return applied !== undefined && readInline(element, prop).every((x, i) => x === applied[i]);
+  }
+
+  /** 値を inline !important で当てる。今の値が自分の値でなければ、それを新しい元の値にする。 */
+  function writeInline(element, record, prop, value) {
+    if (!isOwnInline(element, record, prop)) record.saved[prop] = readInline(element, prop);
+    element.style.setProperty(prop, value, "important");
+    record.applied[prop] = readInline(element, prop);
+  }
+
+  /** 自分の値のままなら元の値へ戻す。サイトや別の機能が書き換えた値は残す。 */
+  function revertInline(element, record, prop) {
+    if (isOwnInline(element, record, prop)) {
+      const [value, priority] = record.saved[prop];
+      if (value) element.style.setProperty(prop, value, priority);
+      else element.style.removeProperty(prop);
+    }
+    delete record.applied[prop];
+    delete record.saved[prop];
+  }
+
+  const KINDS = ["rotate", "crop", "image"];
+  const LEFTOVER_PROPS = ["rotate", "scale", "transform", "transform-origin", "translate", "clip-path"];
+  const leftoverAttr = (kind) => `data-cpa-style-${kind}`;
+
+  function persistInline(element, kind, record) {
+    const name = leftoverAttr(kind);
+    const entries = Object.keys(record.applied).map((prop) => [prop, [...record.saved[prop], ...record.applied[prop]]]);
+    if (!entries.length) {
+      element.removeAttribute?.(name);
+      return;
+    }
+    const text = JSON.stringify(Object.fromEntries(entries));
+    if (element.getAttribute?.(name) !== text) element.setAttribute?.(name, text);
+  }
+
+  /** 要素の属性に残った書き込みを戻して属性を消す。 */
+  function restoreElement(element, kind) {
+    const name = leftoverAttr(kind);
+    const text = element.getAttribute?.(name);
+    if (text === null || text === undefined) return;
+    try {
+      const entries = JSON.parse(text);
+      for (const prop of LEFTOVER_PROPS) {
+        const entry = entries?.[prop];
+        if (!Array.isArray(entry) || entry.length !== 4 || !entry.every((x) => typeof x === "string")) continue;
+        revertInline(element, { saved: { [prop]: entry.slice(0, 2) }, applied: { [prop]: entry.slice(2) } }, prop);
+      }
+    } catch { }
+    element.removeAttribute(name);
+  }
+
+  /**
+   * 入れ直し前の書き込みを戻し、残った拡大の目印を外す。
+   */
+  function restoreLeftovers(root) {
+    if (!root?.querySelectorAll) return;
+    for (const kind of KINDS) {
+      for (const element of root.querySelectorAll(`[${leftoverAttr(kind)}]`)) restoreElement(element, kind);
+    }
+    for (const element of root.querySelectorAll("[data-cpa-game-crop]")) {
+      element.removeAttribute("data-cpa-game-crop");
+      element.dispatchEvent(new Event("__cpa-game-crop-hold"));
+    }
   }
 
   /**
@@ -168,8 +242,6 @@
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom ? "move" : null;
   }
 
-  // ---------- 範囲エディタ ----------
-
   function setStyle(element, styles) {
     for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
     return element;
@@ -186,12 +258,13 @@
    * options:
    *   - container: レイヤーを入れる要素（position: relative 相当で、囲む対象の映像と同じ範囲を覆うこと）
    *   - getContentBox: 映像部分の矩形（画面座標: left / top / width / height）を返す関数
+   *   - getVisibleBox: 映像部分のうち見えている矩形（画面座標）を返す関数。省略時は映像部分の全体
    *   - initial: 調整を始める範囲（無ければ新しく囲む）
    *   - labels: { hint, hintAdjust, confirm, cancel }
    *   - onConfirm(region) / onCancel(): 確定・取消のとき（レイヤーを片付けた後）に呼ぶ
    * 戻り値: { layer, refresh(), destroy() }。destroy は何度呼んでもよい。
    */
-  function createEditor({ container, getContentBox, initial = null, labels, onConfirm, onCancel }) {
+  function createEditor({ container, getContentBox, getVisibleBox, initial = null, labels, onConfirm, onCancel }) {
     const doc = container.ownerDocument ?? document;
     const make = (tag, styles) => setStyle(doc.createElement(tag), styles);
     const layer = make("div", {
@@ -207,11 +280,9 @@
     hint.className = "__cpa-gc-hint";
     const rect = make("div", {
       position: "absolute", "box-sizing": "border-box", border: "2px solid #3ea6ff", background: "rgba(62, 166, 255, 0.12)",
-      // 範囲の外側を暗くする（レイヤーの背景と合わせて、囲んだ範囲が浮き上がって見える）。
       "box-shadow": "0 0 0 100vmax rgba(0, 0, 0, 0.45)", "pointer-events": "none", display: "none",
     });
     rect.className = "__cpa-gc-rect";
-    // ハンドルは見た目だけ（当たり判定は hitTest が座標で行う）。辺 → 角の順に並べ、角を手前に描く。
     for (const handle of [...HANDLES].reverse()) {
       const dot = make("div", {
         position: "absolute", width: "12px", height: "12px", "box-sizing": "border-box", "border-radius": "50%",
@@ -246,7 +317,23 @@
     let destroyed = false;
 
     const toFraction = (event, box) => ({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height });
-    const clampSnap = (p, box) => ({ x: snapValue(clamp01(p.x), box.width), y: snapValue(clamp01(p.y), box.height) });
+    /** 見えている範囲（映像部分に対する割合）。 */
+    function boundsOf(box) {
+      const visible = getVisibleBox?.();
+      if (!visible || !(box.width > 0) || !(box.height > 0)) return FULL;
+      return {
+        left: clamp01((visible.left - box.left) / box.width), top: clamp01((visible.top - box.top) / box.height),
+        right: clamp01((visible.left + visible.width - box.left) / box.width), bottom: clamp01((visible.top + visible.height - box.top) / box.height),
+      };
+    }
+    const clampSnap = (p, box) => {
+      const b = boundsOf(box);
+      const clip = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      return {
+        x: snapValue(clip(p.x, b.left, b.right), box.width, b.left, b.right),
+        y: snapValue(clip(p.y, b.top, b.bottom), box.height, b.top, b.bottom),
+      };
+    };
     const toScreen = (r, box) => ({
       left: box.left + r.x * box.width, top: box.top + r.y * box.height,
       right: box.left + (r.x + r.w) * box.width, bottom: box.top + (r.y + r.h) * box.height,
@@ -302,19 +389,18 @@
       if (!drag) return;
       const mode = drag.mode;
       if (mode === "new") {
-        // 小さすぎる範囲（クリックだけなど）は採用せず、元の範囲を残す。
         region = normalizeRegion(draft) ?? drag.before;
         draft = null;
       }
       drag = null;
-      try { layer.releasePointerCapture?.(event.pointerId); } catch { /* 捕捉していない */ }
+      try { layer.releasePointerCapture?.(event.pointerId); } catch { }
       render();
     }
 
     layer.addEventListener("pointerdown", (event) => {
       stop(event);
       if (event.button !== 0) return;
-      try { layer.setPointerCapture?.(event.pointerId); } catch { /* 捕捉できなくても続ける */ }
+      try { layer.setPointerCapture?.(event.pointerId); } catch { }
       const box = getContentBox();
       const p = toFraction(event, box);
       const hit = region ? hitTest(toScreen(region, box), event.clientX, event.clientY) : null;
@@ -335,7 +421,12 @@
       }
       const p = toFraction(event, box);
       if (drag.mode === "resize") region = resizeRegion(drag.base, drag.handle, clampSnap(p, box));
-      else if (drag.mode === "move") region = snapMoved(moveRegion(drag.base, p.x - drag.origin.x, p.y - drag.origin.y), box);
+      else if (drag.mode === "move") {
+        const bounds = boundsOf(box);
+        const moved = moveRegion(drag.base, p.x - drag.origin.x, p.y - drag.origin.y);
+        const keep = (v, size, lo, hi) => (size <= hi - lo ? Math.min(Math.max(v, lo), hi - size) : v);
+        region = snapMoved({ ...moved, x: keep(moved.x, moved.w, bounds.left, bounds.right), y: keep(moved.y, moved.h, bounds.top, bounds.bottom) }, box, bounds);
+      }
       else {
         const cur = clampSnap(p, box);
         draft = {
@@ -348,7 +439,6 @@
     layer.addEventListener("pointerup", (event) => { stop(event); finishDrag(event); });
     layer.addEventListener("pointercancel", (event) => { stop(event); finishDrag(event); });
     for (const type of ["click", "dblclick", "contextmenu", "wheel"]) layer.addEventListener(type, stop);
-    // ボタン上の操作は、範囲のドラッグとして扱わない。
     for (const type of ["pointerdown", "pointermove", "pointerup"]) bar.addEventListener(type, (event) => event.stopPropagation());
 
     function destroy() {
@@ -372,8 +462,7 @@
         event.preventDefault?.();
         event.stopPropagation?.();
         cancel();
-      } else if (event.key === "Enter" && region && event.target?.tagName !== "BUTTON") {
-        // ボタンにフォーカスがあるときは、そのボタンの操作（click）に任せる。
+      } else if (event.key === "Enter" && region && !bar.contains(layer.getRootNode?.().activeElement ?? null)) {
         event.preventDefault?.();
         event.stopPropagation?.();
         confirm();
@@ -395,11 +484,11 @@
   function videoBox(video) {
     const rect = video.getBoundingClientRect();
     const parent = video.offsetParent;
-    const cropped = video.hasAttribute("data-cpa-game-crop");
+    const place = globalThis.__cpaVideoPlace;
+    const cropped = video.hasAttribute("data-cpa-game-crop") || Boolean(place?.has(video, "crop"));
     const rotated = Boolean(window.__cpaVideoRotate?.angle(video));
     if (!cropped && !rotated) return rect;
     if (!parent) {
-      // position: fixed（全画面を含む）の動画は offsetParent が無い。回転は中心が動かないので、見かけの矩形の中心から求める。
       const { offsetWidth: width, offsetHeight: height } = video;
       if (cropped || !width || !height || getComputedStyle(video).position !== "fixed") return rect;
       const left = rect.left + (rect.width - width) / 2;
@@ -410,14 +499,19 @@
     const base = root ? { left: -window.scrollX, top: -window.scrollY } : parent.getBoundingClientRect();
     const left = base.left + (root ? 0 : parent.clientLeft - parent.scrollLeft) + video.offsetLeft;
     const top = base.top + (root ? 0 : parent.clientTop - parent.scrollTop) + video.offsetTop;
-    const width = video.offsetWidth;
-    const height = video.offsetHeight;
-    return { left, top, width, height, right: left + width, bottom: top + height };
+    const site = place?.siteBox(video) ?? { left: 0, top: 0, width: video.offsetWidth, height: video.offsetHeight };
+    const { width, height } = site;
+    const x = left + site.left;
+    const y = top + site.top;
+    return { left: x, top: y, width, height, right: x + width, bottom: y + height };
   }
 
   globalThis.__cpaCrop = Object.freeze({
     MIN_SIZE, MAX_ENTRIES, SNAP_PX, HANDLE_HIT_PX, videoBox,
     normalizeRegion, regionFromPoints, normalizeStore, computeView,
     resizeRegion, moveRegion, snapValue, snapMoved, hitTest, createEditor,
+    isOwnInline, writeInline, revertInline, persistInline,
   });
+
+  restoreLeftovers(globalThis.document);
 })();

@@ -1,4 +1,3 @@
-// 権限 API・通信・保存を持たない、YouTube プレイヤー API 専用のページ側アダプター。
 (() => {
   "use strict";
   const CHANNEL = "__cpa_youtube_player_controls_v1";
@@ -33,7 +32,6 @@
       if (!automatic) return;
       const playerRate = call("getPlaybackRate");
       const changedPlayerRate = Number.isFinite(automatic.playerRate) && Number.isFinite(playerRate) && playerRate !== automatic.playerRate;
-      // 同じ 1.25x を標準 UI で選び直した場合は video 側の値が変わらないため API 側も照合する。
       if (automatic.video === video && (video.playbackRate !== automatic.last || changedPlayerRate)) {
         automatic = null;
         manualRate = true;
@@ -84,7 +82,6 @@
     function validPage() { return location.pathname === "/watch" || /^\/(embed|live)\//.test(location.pathname); }
     function finite(value, low, high) { return typeof value === "number" && Number.isFinite(value) && value >= low && value <= high; }
 
-    // MAIN world 側でも型・範囲と操作種類を固定する。ページから任意 API を呼び出すブリッジにはしない。
     function normalize(data) {
       const input = data.settings;
       if (!input || !data.features || typeof input !== "object") return null;
@@ -134,14 +131,13 @@
       const value = group.values[index];
       if (kind === "quality") {
         const available = call("getAvailableQualityLevels");
-        // API が候補を返さないときは別画質を推測して選択しない。
         if (value !== "auto" && (!Array.isArray(available) || !available.includes(value))) return;
         call("setPlaybackQualityRange", value);
       } else if (kind === "rate") {
         releaseRate();
         manualRate = true;
         call("setPlaybackRate", value);
-        try { video.playbackRate = value; } catch { /* ブラウザ非対応の速度は変更しない。 */ }
+        try { video.playbackRate = value; } catch { }
       } else if (value === 0) call("mute");
       else { call("setVolume", value); call("unMute"); }
       updateSelection();
@@ -205,7 +201,6 @@
           group.append(button);
         }
         liveControls = group;
-        // ライブ指標は一目で見る情報なので、設定の中ではなくツールバー（選択欄の列）に並べる。
         controls.append(group);
       }
       area.prepend(controls);
@@ -225,7 +220,6 @@
         const values = config.settings[kind].values;
         const value = kind === "quality" ? preferredQuality : kind === "rate" ? video.playbackRate : volume;
         const index = values.indexOf(value);
-        // 標準 UI で選んだ候補外の値も表示する。候補を勝手に近い値へ置き換えない。
         let current = select.querySelector('option[value="current"]');
         if (index < 0) {
           if (!current) {
@@ -245,7 +239,6 @@
             if (option.textContent !== label) option.textContent = label;
           }
         }
-        // 現在値が変わったときだけ選択状態を更新する。
         const selected = index < 0 ? "current" : String(index);
         if (select.value !== selected) select.value = selected;
         select.title = `${config.labels[kind]}: ${labels[kind]}`;
@@ -263,8 +256,7 @@
       const progress = call("getProgressState");
       if (!Number.isFinite(progress?.current) || progress.current < 0) return;
       const url = `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(progress.current)}s`;
-      // ユーザーが押したときだけブラウザの clipboard API を使う。権限要求や外部送信はしない。
-      try { navigator.clipboard?.writeText(url)?.then(() => { copiedUntil = Date.now() + 4000; }).catch(() => {}); } catch { /* 拒否時も再生操作は維持する。 */ }
+      try { navigator.clipboard?.writeText(url)?.then(() => { copiedUntil = Date.now() + 4000; }).catch(() => {}); } catch { }
     }
 
     function indicator(key, text, highlighted = false) {
@@ -294,7 +286,6 @@
       const latencyClass = call("getPlayerResponse")?.videoDetails?.latencyClass;
       const fallback = latencyClass?.endsWith("ULTRA_LOW") ? 1 : latencyClass?.endsWith("_LOW") ? 2 : 5;
       const threshold = settings.smoothAuto ? (Number.isFinite(segment) && segment > 0 ? segment : fallback) * 2 : settings.smoothThreshold;
-      // 手動変更した速度を以後の追従処理で上書きしない。
       detectManualRate();
       const playerRate = call("getPlaybackRate");
       if (!automatic && (video.playbackRate !== 1 || (Number.isFinite(playerRate) && playerRate !== 1))) manualRate = true;
@@ -353,7 +344,6 @@
     window.addEventListener("message", onMessage);
     document.addEventListener("yt-navigate-start", resetPlayer);
     window.addEventListener("pagehide", onPageHide);
-    // 開始だけ届いて設定が続かないセッションは自動撤去する。
     const bootstrapTimeout = setTimeout(() => {
       if (config) return;
       shutdown();
@@ -365,14 +355,12 @@
 
   let currentSession = null;
   let dispose = null;
-  // 文書単位の開始受付は残し、機能 OFF 後も新しいセッションを開始できるようにする。
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin || typeof event.data !== "string" || event.data.length > 256) return;
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
     if (data?.channel !== CHANNEL || data.type !== "start" || typeof data.session !== "string" || !/^[a-f0-9-]{36}$/.test(data.session)) return;
     if (data.session === currentSession) return;
-    // 撤去済み slot の古い開始通知で、現在のセッションを置き換えない。
     if (!document.querySelector(`.__cpa-ypc-player[data-cpa-player-session="${data.session}"]`)) return;
     dispose?.();
     currentSession = data.session;

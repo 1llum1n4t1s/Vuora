@@ -1,13 +1,4 @@
 "use strict";
-// 再生リスト逆順再生のページ側（MAIN world）アダプターの判定を、YouTube の移動イベントを模して検証する。
-// 実機で確認した YouTube の挙動を前提にしている:
-//   - 自動の次へ・次へ / 前へボタン・Shift+N/P は yt-playlist-manager が yt-navigate（watchEndpoint.index）を発火する
-//   - 最後の動画の終了時は移動が起きず、最後の動画で次へを押すと ytd-watch-flexy がリスト外の動画へ移る
-//   - playVideoAt で自分が起こした移動も yt-playlist-manager から届く
-// アダプターは IIFE で何も公開しないため、純粋な判定（direction / reversedTarget）も
-// yt-navigate / ended の入力と playVideoAt の結果を通して確かめる（公開面を広げて直接呼ばない）。
-// 押し下げ判定: 全テストを「残す（直接呼べる純粋関数が無く押し下げ不可）」。direction（cccc 6）と
-// reversedTarget（同 5）は IIFE 内の関数で、src から取り出せば純粋関数テストへ移せる（src 取り出し候補）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -47,7 +38,6 @@ const load = ({
     index,
     played: [],
     classList: { contains: (name) => name === ad },
-    // 実際の Node#contains は Node 以外を受け取ると TypeError を投げる。
     contains: (node) => {
       if (!(node instanceof HTMLVideoElement)) throw new TypeError("Node ではない");
       return node === video;
@@ -102,7 +92,6 @@ const load = ({
   window.top = top ? window : {};
   const context = vm.createContext(window);
   for (let i = 0; i < times; i++) vm.runInContext(SOURCE, context);
-  // vm 内の `window` はグローバルプロキシなので、postMessage の送信元にはそれを渡す。
   const self = vm.runInContext("window", context);
 
   const emit = (type, event) => { for (const fn of listeners.get(type) ?? []) fn(event); };

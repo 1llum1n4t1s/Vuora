@@ -98,7 +98,6 @@ describe("detectFontMismatches", () => {
     assert.deepStrictEqual(run({ text: "Hello 日" }), [{ kind: "font-mismatch", text: "Hello 日", detail: "Microsoft YaHei UI（zh_CN 向け・3 グリフ）" }]);
   });
 
-  // CJK 判定の範囲の縁（内側すれすれ・外側すれすれ）。
   const edges = [
     ["U+303F (just before kana)", "〿", false],
     ["U+3040 (first kana block char)", "぀", true],
@@ -260,9 +259,6 @@ describe("detectUiDefects", () => {
   });
 });
 
-// 押し下げ判定: verifyImages / checkOne は fs（一時フォルダーの実ファイル）を読むのが対象そのもの。
-// IHDR だけの数十バイトの画像を使うので 1 件 1 ms 未満で、より速い層（純粋関数）に置き直せない。
-// → 残す。純粋部分（寸法・カラータイプの判定、命名規則）は src から取り出せば移せる（報告の「src 取り出し候補」）。
 describe("verifyImages (checkOne through verifyImages)", () => {
   let dir;
   let n = 0;

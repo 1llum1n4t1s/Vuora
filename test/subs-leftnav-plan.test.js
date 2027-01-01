@@ -1,6 +1,4 @@
 "use strict";
-// 登録チャンネルの guide payload の正規化と、左ナビの並びの決定（どちらも純粋関数）を、入力と出力の例で確かめる。
-// 出力は項目まで含めて全体を比べる。
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");

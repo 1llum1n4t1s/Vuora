@@ -7,6 +7,7 @@
 - `src/lib/google-photos-core.js`: Google フォトの整理の純粋ロジック（内部名 `globalThis.__cpaGooglePhotos`。公開定数の件数には数えない）。`photos.google.com` のエントリだけが読み込み、`google-photos-api.js`（通信）→ `google-photos-cache.js`（指紋の端末内保存。OFF で消す）→ `google-photos-viewer.js`（2 枚を並べる拡大表示）→ `google-photos-cleanup.js`（画面と進行）の順に続く。MAIN world の `google-photos-token-main.js` は通信に要るページの値を渡すだけ。
 - `src/content/crop-core.js`: ゲーム画面拡大の範囲の計算と範囲エディタの共有部品（`globalThis.__cpaCrop`）。YouTube 用（`youtube-game-crop.js`）と YouTube 以外の全サイト用（`video-crop.js`）の両方の注入エントリで、利用するスクリプトより先に読み込む（サイト用定義の `actions.js` は全サイトへ載せないため、ここに置く）。二重に読み込まれても再評価しない。
 - `src/content/overlay-chip.js`: 動画・画像の上に出す操作チップの見た目と土台の共有部品（`globalThis.__cpaOverlayChip`）。`video-tools.js` / `video-crop.js` / `video-adjust-overlay.js` / `image-adjust.js` が使い、同じ注入エントリでこれらより先に読み込む。値と使い分けは [overlay-chip.md](../design/overlay-chip.md)。
+- `src/content/video-place.js`: 黒帯除去・回転・YouTube 以外の範囲拡大の style を 1 か所で書く共有部品（`globalThis.__cpaVideoPlace`）。サイトの `transform` を残したまま位置を合わせる。`crop-core.js` の後に読み込む。
 - `src/content/video-adjust-core.js`: 動画上のガンマ補正・回転の操作部品（`globalThis.__cpaVideoAdjust`）。YouTube 用（`youtube-video-adjust.js`）とそれ以外（`video-adjust-overlay.js`）の注入エントリで利用側より先に読み込む。補正と回転の適用は `video-gamma.js` / `video-rotate.js` が持つ。
 - `src/content/image-adjust.js` / `image-adjust.css`: 画像ガンマ補正と画像の回転。操作部品は `video-adjust-core.js`、filter の組み立ては `video-gamma.js`（`__cpaVideoGamma.buildFilter`）を使うため、同じ注入エントリでその後に読み込む。
 - `src/content/early-framework.js` と各サイトの early script は、master と対象機能が明示的に ON と確認されるまで表示を変更しない。X のセレクタはロケールで変わる aria-label の文言に依存しない。

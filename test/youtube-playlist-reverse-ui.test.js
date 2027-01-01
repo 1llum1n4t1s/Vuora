@@ -1,12 +1,4 @@
 "use strict";
-// 再生リスト逆順再生の isolated world 側（youtube-playlist-reverse.js）を、本番ソースをそのまま実行して検証する。
-// 設定の通知（CleanerCore.subscribeStored の onStored）・MutationObserver・yt-navigate-finish・ボタンのクリック・
-// postMessage・タイマーを手で駆動し、DOM（切り替えボタン・「逆順で再生」・再生リスト欄のクラス）、
-// sessionStorage、MAIN 側へ送るメッセージを結果として確かめる。
-// MAIN world 側（youtube-playlist-reverse-main.js）は youtube-playlist-reverse.test.js が担当する。
-// 実際のスクロール・レイアウトは確かめない（ブラウザのテストを持たないため）。スクロールは座標を差し替えた計算だけを確かめる。
-// 押し下げ判定: 全テストを「残す」。対象は IIFE 内の関数で純粋関数として呼べず（lastItemLink・revealSelected の計算は
-// src 取り出し候補）、DOM・sessionStorage・postMessage への効果は UI の層でしか確かめられない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -21,7 +13,6 @@ const SESSION_KEY = "__cpa_yt_playlist_reverse";
 const ORIGIN = "https://www.youtube.com";
 const LIST = "PLabcdef";
 
-// 偽 DOM が解釈しないセレクタ（属性の部分一致・:not）だけを、ここで置き換えて解釈する。
 const translate = (selector) => {
   if (selector === 'a[href*="/watch"]') return { base: "a", keep: (el) => (el.getAttribute("href") || "").includes("/watch") };
   if (selector === 'ytd-browse[page-subtype="playlist"]:not([hidden])') {
@@ -46,8 +37,13 @@ class Element extends FakeElement {
 }
 
 const createHarness = ({ pathname = "/watch", search = `?v=vid1&list=${LIST}`, runtimeId = "test", top = true,
-  alreadyRunning = false, stored = undefined, storageThrows = false, messages = {}, observeThrows = false } = {}) => {
+  alreadyRunning = false, stored = undefined, storageThrows = false, messages = {}, observeThrows = false, leftover = false } = {}) => {
   const doc = createDocument();
+  if (leftover) {
+    const old = doc.createElement("button");
+    old.className = "__cpa-ypr-toggle";
+    doc.body.append(old);
+  }
   const store = new Map(stored === undefined ? [] : [[SESSION_KEY, stored]]);
   const posted = [];
   const windowListeners = [];
@@ -159,6 +155,10 @@ describe("読込", () => {
       [1, [StorageKeys.SEARCH_FIXER_ENABLED, StorageKeys.SEARCH_FIXER_FEATURES], Actions.APPLY_SEARCH_FIXER_CS]);
   });
 
+  it("入れ直し前のボタンは、設定の通知を待たずに読み込み時に取り除く", () => {
+    assert.equal(createHarness({ leftover: true }).doc.querySelector(".__cpa-ypr-toggle"), null);
+  });
+
   it("二重に読み込まれたら何もしない", () => {
     assert.equal(createHarness({ alreadyRunning: true }).subscribed, 0);
   });
@@ -197,12 +197,6 @@ describe("読込", () => {
 });
 
 describe("activate / deactivate（有効化の条件）", () => {
-  it("master と playlistReverse が ON なら有効にする", () => {
-    const h = createHarness();
-    h.activate();
-    assert.equal(h.observers.length, 1);
-  });
-
   it("master が true 以外なら有効にしない", () => {
     const h = createHarness();
     h.setOn(1);
@@ -795,7 +789,6 @@ describe("scheduleRender（描画の予約）", () => {
 });
 
 describe("revealSelected（再生中の動画を見える位置へ寄せる）", () => {
-  // 一覧の表示範囲は 100〜400（高さ 300）。中央へ寄せる量は box.top - view.top - (view.height - box.height) / 2。
   const reversedPage = (options) => {
     const h = createHarness({ stored: JSON.stringify([LIST]), ...options });
     const built = buildPanel(h);

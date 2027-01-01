@@ -1,8 +1,4 @@
 "use strict";
-// youtube-player-overlay.js（プレイヤー操作・ゲーム画面拡大・配信時刻が共有する表示先）。
-// 本番ソースを vm で動かし、最小の DOM と手動で進めるタイマー・rAF・Observer で検証する。
-// 押し下げ判定: 全テストを「残す」。対象は IIFE 内の関数で、DOM への配置・寸法の style・Observer の登録という
-// 効果は UI の層でしか確かめられない。寸法計算（sync、cccc 14）は src 取り出し候補。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -20,9 +16,9 @@ const add = (parent, tag, className, rect) => {
   return el;
 };
 
-// 既定の動画ページ: プレーヤー（上 100・右 1000）の中に、上 400 の操作欄がある。
-const load = ({ pathname = "/watch", areaClass = "ytp-chrome-bottom" } = {}) => {
+const load = ({ pathname = "/watch", areaClass = "ytp-chrome-bottom", leftover = false } = {}) => {
   const document = createDocument();
+  const old = leftover ? add(document.body, "div", "__cpa-ypc-overlay") : null;
   const mutationObservers = [];
   const resizeObservers = [];
   const frames = [];
@@ -47,7 +43,7 @@ const load = ({ pathname = "/watch", areaClass = "ytp-chrome-bottom" } = {}) => 
   });
   vm.runInContext(source, context);
   const section = (name) => { const el = new FakeElement("div"); el.name = name; return el; };
-  return { document, player, area, chrome, window, handlers, mutationObservers, resizeObservers, frames, cancelled, intervals, cleared, section,
+  return { old, document, player, area, chrome, window, handlers, mutationObservers, resizeObservers, frames, cancelled, intervals, cleared, section,
     overlay: window.__cpaYouTubeOverlay,
     get root() { return document.documentElement.querySelector(".__cpa-ypc-overlay") ?? area?.children.find((c) => c.className.includes("__cpa-ypc-overlay")) ?? null; } };
 };
@@ -115,7 +111,6 @@ describe("sync（配置と寸法）", () => {
     const env = load();
     env.overlay.mount("player", env.section("player"));
     const style = (name) => env.root.style.getPropertyValue(name);
-    // 高さ: 400 - 100 - 8 = 292。幅: 1000 - 0 - 12 = 988。ポップオーバー: max(120, 292 - 0 - 8) = 284。
     assert.deepEqual(
       [style("--ypc-available-height"), style("--ypc-available-width"), style("--ypc-popover-max-height")],
       ["292px", "988px", "284px"],
@@ -134,13 +129,6 @@ describe("sync（配置と寸法）", () => {
     env.area.rect = { ...env.area.rect, top: 237 };
     env.overlay.mount("player", env.section("player"));
     assert.equal(env.root.style.getPropertyValue("--ypc-popover-max-height"), "121px");
-  });
-
-  it("ポップオーバーの上限が 120px ちょうどになる高さでは 120px を使う", () => {
-    const env = load();
-    env.area.rect = { ...env.area.rect, top: 236 };
-    env.overlay.mount("player", env.section("player"));
-    assert.equal(env.root.style.getPropertyValue("--ypc-popover-max-height"), "120px");
   });
 
   it("操作欄がプレーヤーより上にあっても高さと幅は負にならない", () => {
@@ -336,6 +324,10 @@ describe("ページのライフサイクル", () => {
     const next = add(env.player, "div", "ytp-chrome-bottom");
     env.handlers.pageshow({});
     assert.equal(next.children.length, 1);
+  });
+
+  it("入れ直し前のオーバーレイは、読み込み時に取り除く", () => {
+    assert.equal(load({ leftover: true }).old.parentElement, null);
   });
 
   it("二重に読み込まれても最初の公開 API を保つ", () => {

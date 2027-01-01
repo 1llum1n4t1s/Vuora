@@ -9,7 +9,6 @@ const zlib = require("node:zlib");
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-// 仕様の CRC32（多項式 0xEDB88320）。本体の実装とは別に、ビット単位で計算する。
 const crc32Bitwise = (buffer) => {
   let crc = 0xffffffff;
   for (const byte of buffer) {

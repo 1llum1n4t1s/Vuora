@@ -61,14 +61,11 @@
   /** バックグラウンドタブでも走査を保証する間隔（youtube-notebooklm.js と同じ理由・同じ値）。 */
   const RESCAN_FALLBACK_MS = 250;
 
-  // master が false ならすべて false 扱い。
   const f = (key) => active && features[key] === true;
 
   /** 失効した後に残るクラスと監視を、ページへ戻ったときに撤去する。 */
   const syncInvalidationWatch = CleanerCore.watchInvalidation(() => onSettingsChanged());
 
-  // ---------- 状態購読 ----------
-  // 設定購読 3 経路 (初期 get / onMessage / onChanged 部分更新) は CleanerCore に集約。
   CleanerCore.subscribe({
     masterKey: StorageKeys.X_CLEANER_ENABLED,
     featuresKey: StorageKeys.X_CLEANER_FEATURES,
@@ -81,7 +78,6 @@
     },
   });
 
-  // ---------- 設定変更ディスパッチャ ----------
   function onSettingsChanged() {
     applyBodyClasses();
     syncTabWatcher();
@@ -92,8 +88,6 @@
 
   /** 各機能フラグに応じて `<html>` にクラスを付け外し。 */
   function applyBodyClasses() {
-    // zombie guard (PATTERN SYNC): orphan 化した content script が遅延発火した場合でも
-    // body class を確実に剥がして UI を素に戻す保険。
     if (!chrome.runtime?.id) {
       active = false;
     }
@@ -104,11 +98,9 @@
     }
   }
 
-  // ---------- followingTabDefault（ホームを「フォロー中」で開く） ----------
-
   /** 機能 ON のときだけ observer を張り、OFF / orphan で確実に外す。 */
   function syncTabWatcher() {
-    if (!f("followingTabDefault") || !chrome.runtime?.id) {
+    if (!f("followingTabDefault") || userChoseForYou || !chrome.runtime?.id) {
       detachTabWatcher();
       return;
     }
@@ -132,9 +124,8 @@
       clearTimeout(staleTabTimer);
       staleTabTimer = null;
     }
-    try { observer?.disconnect(); } catch { /* 切断済みなら無視 */ }
+    try { observer?.disconnect(); } catch { }
     observer = null;
-    // 監視していない間の選択変更は追えないので、確認済みの状態は持ち越さない。
     followingSeen = null;
   }
 
@@ -187,17 +178,14 @@
 
     const tabs = document.querySelectorAll('[role="tablist"] [role="tab"]');
     if (!XCleaner.isHomePath(path)) {
-      // 投稿画面（/compose/…）は背後の画面に重なる。直接開くと背後がホームなので、別ページのタブとして数えない。
-      // /compose/articles は自分のタブを持つ独立したページなので含めない。
       if (/^\/(?:compose|intent)\/(?:post|tweet)(?:\/|$)/.test(path)) return;
       for (const tab of tabs) if (!homeTabs.has(tab)) otherPageTabs.add(tab);
       return;
     }
     const forYou = tabs[XCleaner.TAB_INDEX.FOR_YOU];
     const following = tabs[XCleaner.TAB_INDEX.FOLLOWING];
-    if (!forYou || !following) return;  // まだ描画されていない → 次の走査に任せる
+    if (!forYou || !following) return;
     if (otherPageTabs.has(following)) {
-      // 前のページのタブがまだ残っている。押さずに、描き直しを待つ。
       const rest = STALE_TAB_WAIT_MS - (Date.now() - pathChangedAt);
       if (rest > 0) {
         staleTabTimer ??= setTimeout(() => {
@@ -211,21 +199,22 @@
     homeTabs.add(forYou);
     homeTabs.add(following);
 
-    // すでに「フォロー中」なら何もしない（X は最後に見たタブを覚えているのでこの分岐が普通）
     if (following.getAttribute("aria-selected") === "true") {
       tabSwitchDone = true;
       followingSeen = following;
       return;
     }
     if (forYou.getAttribute("aria-selected") !== "true") return;
-    if (followingSeen === following) userChoseForYou = true;
-    if (tabSwitchDone || userChoseForYou) return;
+    if (followingSeen === following) {
+      userChoseForYou = true;
+      detachTabWatcher();
+      return;
+    }
+    if (tabSwitchDone) return;
 
-    tabSwitchDone = true;  // click 前に立てて、再入で連打しないようにする
+    tabSwitchDone = true;
     following.click();
   }
-
-  // ---------- hideReplies（投稿の返信を隠す） ----------
 
   const CELL_SELECTOR = '[data-testid="cellInnerDiv"]';
   /** 表示中の投稿。一覧の投稿は tabindex="0"、開いている投稿だけ "-1" になる */
@@ -329,7 +318,6 @@
       else replyPosts.delete(list);
     }
     let post = replyPosts.get(list);
-    // 一覧の要素が別の投稿に使い回されたときは、前の投稿の判定を持ち越さない。
     const pathId = /\/status\/(\d+)/.exec(location.pathname)?.[1];
     if (!focal && post && pathId && pathId !== post.id) post = undefined;
     if (!post) {
@@ -356,8 +344,6 @@
     const value = `${Math.ceil(height)}px`;
     if (list.style.getPropertyValue(REPLY_HEIGHT_VAR) !== value) list.style.setProperty(REPLY_HEIGHT_VAR, value);
   }
-
-  // ---------- mediaAspectRatio / mediaExpand（プロフィールのメディア欄） ----------
 
   /** プロフィールのメディア欄の 1 枚。拡大表示中は URL が変わるので、パスではなく id で見分ける */
   const MEDIA_ITEM_SELECTOR = 'li[id^="verticalGridItem-"][id*="-profile-"]';
@@ -396,10 +382,8 @@
       return;
     }
     if (!mediaObserver) {
-      // 描画前に高さを決めたいので、フレームやタイマーへ遅らせず、その場で処理する。
       mediaObserver = new MutationObserver(scanMediaGrid);
       mediaObserver.observe(document.documentElement, { childList: true, subtree: true });
-      // load / error は伝播しないので capture で受ける。
       document.addEventListener("load", onMediaImageSettled, true);
       document.addEventListener("error", onMediaImageSettled, true);
       window.addEventListener("message", onMediaMessage);
@@ -436,12 +420,9 @@
     const img = item.querySelector('a img[src^="https://pbs.twimg.com/"]');
     if (!img) return 0;
     const key = img.src.split("?")[0];
-    // X は表示幅に合わせて別サイズの画像へ差し替える。端数で縦横比がわずかに変わり、幅の変更と差し替えが
-    // 繰り返されないよう、最初に分かった値を使い続ける。
     const known = mediaRatios.get(key);
     if (known) return known;
     if (!img.complete) return 0;
-    // 読み込みに失敗した画像は正方形のままにして、同じ行のほかの画像を待たせない。
     if (!(img.naturalWidth > 0 && img.naturalHeight > 0)) return 1;
     const ratio = img.naturalWidth / img.naturalHeight;
     mediaRatios.set(key, ratio);
@@ -468,7 +449,6 @@
   }
 
   function scanMediaRow(row, items, unknown) {
-    // X は列数を `width: calc(33.3333% - …)` の割合で表す。
     const percent = Number(/([\d.]+)%/.exec(items[0].style.width)?.[1] ?? 100);
     const columns = Math.round(100 / percent);
     const keepRatio = f("mediaAspectRatio");
@@ -497,8 +477,6 @@
     const value = number.toFixed(5);
     if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
   }
-
-  // ---------- mediaExpand（複数枚の投稿を全部並べる） ----------
 
   /** 1 枚目に続けて並べる写真。データがまだ無い投稿は unknown へ入れ、X の表示のままにする。 */
   function extraPhotos(item, unknown) {
@@ -542,7 +520,6 @@
       for (const cell of current) cell.remove();
       items.forEach((item, index) => item.after(...extras[index].map((photo) => buildMediaExtra(photo, keyOf(photo)))));
     }
-    // 動画が混ざった投稿は全部は並ばないので、複数枚の印を残す。
     items.forEach((item, index) => item.toggleAttribute(MEDIA_EXPANDED_ATTR, extras[index].length > 0 && extras[index].length + 1 === extras[index][0].total));
     if (!row.hasAttribute(MEDIA_ROW_ATTR)) row.setAttribute(MEDIA_ROW_ATTR, "");
     return [...row.children].filter((cell) => items.includes(cell) || cell.hasAttribute(MEDIA_EXTRA_ATTR));
@@ -562,7 +539,6 @@
     link.href = photo.href;
     const img = document.createElement("img");
     img.alt = photo.alt || `${photo.n}/${photo.total}`;
-    // 画像の取得では Cookie とリファラを送らない（docs/privacy-policy.md の例外 1）。src より先に設定する。
     img.crossOrigin = "anonymous";
     img.referrerPolicy = "no-referrer";
     img.src = photo.src;
@@ -621,12 +597,9 @@
     }];
   }
 
-  // SPA 遷移（pushState / popstate）でも走査する。X は history API で画面遷移するため、
-  // MutationObserver だけだと「DOM が変わらない遷移」を取りこぼす。
   window.addEventListener("popstate", scheduleTabScan);
 
   window.addEventListener("pagehide", (ev) => {
-    // bfcache 凍結（persisted=true）は observer も凍結されるので温存する。
     if (ev.persisted) return;
     detachTabWatcher();
     detachReplyWatcher();

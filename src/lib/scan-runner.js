@@ -168,9 +168,6 @@
       try {
         render();
       } finally {
-        // disconnect 中に積まれていた pending records は破棄して捨てる。
-        // disconnect 後の DOM 変更は observer に届かないため、takeRecords は基本空を返すが
-        // 仕様上一応呼んでおき、再 observe 時にゴーストレコードが残らないようにする。
         observer.takeRecords();
         const target = getTarget();
         if (target) observer.observe(target, observeOptions);
@@ -208,7 +205,6 @@
    */
   function safeMsg(key, fallback, substitutions) {
     try {
-      // 置換値（$1 など）が要るメッセージだけ第 2 引数を渡す。
       return (substitutions === undefined
         ? chrome.i18n.getMessage(key)
         : chrome.i18n.getMessage(key, substitutions)) || fallback;

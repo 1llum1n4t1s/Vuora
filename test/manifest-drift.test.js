@@ -14,6 +14,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const acorn = require("acorn");
 const G = require("./_load-actions.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -33,7 +34,6 @@ describe("content_scripts", () => {
   it("manifest.json and manifest.firefox.json match except for the Firefox-only entries", () => {
     const chromeCs = stripFirefoxOnly(readManifest("manifest.json").content_scripts || []);
     const firefoxCs = stripFirefoxOnly(readManifest("manifest.firefox.json").content_scripts || []);
-    // 画像ガンマ補正の CSS は、Firefox だけ利用者のスタイルとして入れ、サイト自身の filter より弱くする。
     const imageAdjust = firefoxCs.find((entry) => entry.css?.includes("src/content/image-adjust.css"));
     assert.equal(imageAdjust.css_origin, "user");
     delete imageAdjust.css_origin;
@@ -43,6 +43,51 @@ describe("content_scripts", () => {
       "(Firefox 専用エントリ以外に) drift がある。片方だけ content script を追加・変更していないか確認すること。",
     );
   });
+});
+
+describe("background", () => {
+  const importedScripts = () => {
+    const calls = [];
+    const walk = (node) => {
+      if (!node || typeof node.type !== "string") return;
+      if (node.type === "CallExpression" && node.callee.name === "importScripts") calls.push(node.arguments.map((arg) => arg.value));
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach(walk);
+        else if (value && typeof value === "object") walk(value);
+      }
+    };
+    walk(acorn.parse(fs.readFileSync(path.join(ROOT, "src/background/background.js"), "utf8"), { ecmaVersion: "latest", sourceType: "script" }));
+    assert.equal(calls.length, 1);
+    return calls[0].map((file) => file.replace(/^\//, ""));
+  };
+
+  it("the Firefox background.scripts are the Chrome imports followed by background.js, in order", () => {
+    assert.deepStrictEqual(readManifest("manifest.firefox.json").background.scripts, [...importedScripts(), "src/background/background.js"]);
+  });
+});
+
+describe("commands and permissions", () => {
+  it("both manifests declare the same commands", () => {
+    assert.deepStrictEqual(readManifest("manifest.firefox.json").commands, readManifest("manifest.json").commands);
+  });
+
+  it("the permissions differ only by offscreen and tabCapture on Chrome", () => {
+    const chrome = readManifest("manifest.json").permissions;
+    const firefox = readManifest("manifest.firefox.json").permissions;
+    assert.deepStrictEqual(
+      { chromeOnly: chrome.filter((name) => !firefox.includes(name)).sort(), firefoxOnly: firefox.filter((name) => !chrome.includes(name)) },
+      { chromeOnly: ["offscreen", "tabCapture"], firefoxOnly: [] },
+    );
+  });
+});
+
+describe("Amazon Subscribe & Save matches", () => {
+  for (const name of MANIFESTS) {
+    it(`${name} also runs on pages with a display-language prefix`, () => {
+      const entry = readManifest(name).content_scripts.find((script) => script.js?.includes("src/content/amazon-delivery-total.js"));
+      assert.deepStrictEqual(entry.matches, ["*://www.amazon.co.jp/auto-deliveries*", "*://www.amazon.co.jp/-/*/auto-deliveries*"]);
+    });
+  }
 });
 
 describe("Wikipedia bundled fonts", () => {

@@ -1,6 +1,5 @@
 "use strict";
 
-// 定義を globalThis で共有し、同じフレームでの再評価時も参照を維持する。
 (() => {
   if (globalThis.__cpaActionsVolumeLoaded === true) return;
   globalThis.__cpaActionsVolumeLoaded = true;
@@ -17,7 +16,6 @@
  * 100% かつ全サブトグル OFF かつミュート OFF のときは AudioContext を解放し、それ以外の状態でブーストを起動する。
  */
 const VolumeBooster = Object.freeze({
-  // EQ preset は表示用で、実行時は gains を使用する。
   SETTINGS_KEYS: Object.freeze([
     StorageKeys.VOLUME_BOOSTER_ENABLED,
     StorageKeys.VOLUME_BOOSTER_LAST_GAIN,
@@ -107,16 +105,6 @@ const VolumeBooster = Object.freeze({
    */
   percentToGain(percent) {
     return VolumeBooster.clampValue(percent) / 100;
-  },
-  /**
-   * percentToGain の逆関数。実 gain 倍率からスライダー上の整数 percent を復元する。
-   * 線形マッピングなので gain × 100 を四捨五入して 0..MAX にクランプするだけ。
-   * popup syncCurrentTabVolume などで AudioContext 内の現在 gain を表示値に戻すときに使う。
-   */
-  gainToPercent(gain) {
-    const g = Number(gain);
-    if (!Number.isFinite(g) || g <= 0) return VolumeBooster.MIN;
-    return VolumeBooster.clampValue(Math.round(g * 100));
   },
   /**
    * UI スライダー位置 (0..200) を実音量 percent (0..MAX) に変換する。
@@ -251,7 +239,6 @@ const VolumeBooster = Object.freeze({
     Q: -3.0103,
   }),
 
-  // ===== Firefox 専用 MES (MediaElementSource) 経路 =====
   /**
    * EME (DRM) 動画を多用するサイトの hostname ブラックリスト (Firefox MES 経路専用)。
    *
@@ -275,9 +262,6 @@ const VolumeBooster = Object.freeze({
   EME_HOSTS: Object.freeze([
     /(^|\.)netflix\.com$/,
     /(^|\.)primevideo\.com$/,
-    // Amazon Prime Video は amazon.co.jp / amazon.com の `/gp/video/` 配下に統合されているため
-    // 親ドメイン全体を入れる。Amazon ランキング機能 (amazon-ranking-jump.js) と同居するが、
-    // ランキングは商品ページ DOM 操作 + 外部送信ゼロなので衝突しない (volume-booster-mes だけ EME skip)。
     /(^|\.)amazon\.co\.jp$/,
     /(^|\.)amazon\.com$/,
     /(^|\.)dazn\.com$/,
@@ -345,14 +329,11 @@ const VolumeBooster = Object.freeze({
     }
     if (url.protocol === "blob:" || url.protocol === "data:") return "safe";
     if (url.protocol === "http:" || url.protocol === "https:") {
-      // crossorigin 属性付きは CORS 検証済みリソースしか再生されない (redirect 先も含む) ため
-      // same-origin / cross-origin を問わず safe
       if (crossOrigin === "anonymous" || crossOrigin === "use-credentials") return "safe";
       let pageOrigin = null;
       try {
         pageOrigin = new URL(pageHref).origin;
       } catch {
-        // pageHref 不正時は same-origin 判定不能 → 安全側で unsafe に倒す
       }
       if (pageOrigin !== null && url.origin === pageOrigin) return "probe";
       return "unsafe";
@@ -360,7 +341,6 @@ const VolumeBooster = Object.freeze({
     return "unsafe";
   },
 
-  // ===== グラフィックイコライザ (10 バンド peaking) =====
   /**
    * イコライザの中心周波数 (Hz)。各バンド ~1 オクターブ間隔。offscreen で
    * BiquadFilterNode(type:"peaking") を 10 個直列接続し、各 gain をスライダー値 (dB) に設定する。

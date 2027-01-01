@@ -1,7 +1,4 @@
 "use strict";
-// background.js の onInstalled が、旧設定の移行・既定値の補完・破損検知用 sentinel の書込みを
-// 正しい順序で行うことを検証する。storage 読み取り・書込みの一部が失敗しても sentinel の書込みへ
-// 必ず到達し、読めなかった領域を推測で上書きしないことが要点。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground } = require("./_background-harness");
@@ -18,7 +15,6 @@ const REMOVED_FEATURE_REMOVALS = ["keepAliveOrigins", "keepAliveEnabled", "keepA
 const MASTER_TOGGLES = [K.SEARCH_FIXER_ENABLED, K.AMAZON_DELIVERY_TOTAL_ENABLED, K.AMAZON_RANKING_JUMP_ENABLED,
   K.AMAZON_MERCHANT_INFO_ENABLED, K.INSTAGRAM_CLEANER_ENABLED, K.TIKTOK_CLEANER_ENABLED,
   K.X_CLEANER_ENABLED, K.VOLUME_BOOSTER_ENABLED, K.VIDEO_GAMMA_ENABLED, K.VIDEO_FILL_ENABLED, K.LOUPE_ENABLED];
-// 後から足したマスターと外観は補完しない（補完値が同期で新しい編集になり、他端末の ON や外観を消すため）。
 const UNSEEDED = [K.WIKIPEDIA_ENABLED, K.WIKIPEDIA_APPEARANCE, K.VIDEO_CROP_ENABLED, K.VIDEO_TOOLS_ENABLED, K.VIDEO_ROTATE_ENABLED,
   K.IMAGE_GAMMA_ENABLED, K.IMAGE_GAMMA_VALUE, K.IMAGE_ROTATE_ENABLED];
 
@@ -200,7 +196,6 @@ describe("onInstalled", () => {
       assert.deepStrictEqual(UNSEEDED.filter((key) => key in h.data), []);
     });
 
-    // 同期ではリスト全体が 1 レコードなので、空の既定値を書くと他端末の登録を消す。
     it("an update writes nothing to an unset NG word list", async () => {
       const h = await loadBackground();
       await install(h);

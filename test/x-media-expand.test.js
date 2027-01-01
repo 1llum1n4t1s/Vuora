@@ -1,8 +1,5 @@
 "use strict";
 
-// X のメディア欄に複数枚の画像を並べる機能と、元の縦横比で並べる機能。ページ側リーダー（x-media-grid-main.js）は postMessage の要求と応答だけで、
-// x-cleaner.js は CleanerCore の onUpdate と message だけで駆動する。段の分け方と大きさは actions-normalizers.test.js が見る。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions.js");
@@ -14,7 +11,6 @@ const ORIGIN = "https://x.com";
 const ID = "123e4567-e89b-42d3-a456-426614174000";
 const media = (name) => `https://pbs.twimg.com/media/${name}.jpg`;
 
-// 共有の偽 DOM に無い、この機能だけが使う DOM API を足す。
 class MediaElement extends FakeElement {
   hasAttribute(name) { return this.attributes.has(name); }
   toggleAttribute(name, force) { if (force) this.setAttribute(name, ""); else this.removeAttribute(name); }

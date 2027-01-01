@@ -1,6 +1,4 @@
 "use strict";
-// 全ロケールが英語（正）と同じキー・差し込み・長さ制限を満たすことを検証する drift 検知（契約テスト）。
-// 言語を追加・削除するときは EXPECTED を同時に更新する（Chrome のロケールコードは zh_CN / pt_BR の形）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -13,15 +11,8 @@ const MANIFESTS = ["manifest.json", "manifest.firefox.json"];
 const read = (locale) => JSON.parse(fs.readFileSync(path.join(root, "_locales", locale, "messages.json"), "utf8"));
 const readPopupHtml = () => fs.readFileSync(path.join(root, "src/popup/popup.html"), "utf8");
 const placeholders = (text) => (String(text).match(/\$[A-Za-z_0-9]+\$|\$\d/g) || []).sort().join();
-// 条件に当たったキーだけを返し、失敗時の差分にどのキーかが出るようにする。
 const keysWhere = (data, predicate) => Object.keys(data).filter((key) => predicate(key, data[key]));
 const en = read("en");
-
-// 前後を別の要素と連結して表示する文言は今は無い（以前の Pre/Post 分割は 1 つの文言にまとめた）。
-// 連結表示を再び作るときは、ここへキーを足す。
-const JOINED = [];
-const EXCEPTIONS = {};
-const edge = (text) => `${/^\s/.test(text) ? "L" : "-"}${/\s$/.test(text) ? "R" : "-"}`;
 
 describe("locales", () => {
   describe("supported languages", () => {
@@ -59,11 +50,6 @@ describe("locales", () => {
       it("declares the same placeholders as English", () => {
         const differs = (key, entry) => JSON.stringify(entry.placeholders ?? null) !== JSON.stringify(en[key].placeholders ?? null);
         assert.deepStrictEqual(keysWhere(data, differs), []);
-      });
-
-      it("keeps the edge spaces of joined messages on the same side as English", () => {
-        const joined = JOINED.filter((key) => !EXCEPTIONS[locale]?.[key]);
-        assert.deepStrictEqual(joined.filter((key) => edge(data[key].message) !== edge(en[key].message)), []);
       });
     });
   }

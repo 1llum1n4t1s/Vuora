@@ -1,7 +1,5 @@
-// サイト適用は local のまま、変更時の更新情報で項目単位の後勝ちを行う。
 (() => {
   "use strict";
-  // popup の世代確認と保存を、同期受信の反映に対して不可分にする。
   let writeChain = Promise.resolve();
   globalThis.enqueueSettingsWrite = (operation) => {
     const run = writeChain.then(operation);
@@ -30,7 +28,6 @@
     K.SEARCH_FIXER_NG_WORDS,
   ])];
   const keys = [K.YOUTUBE_PLAYER_SETTINGS, ...scalarKeys, ...features.keys(), ...eqKeys, K.SEARCH_FIXER_BLOCKED_CHANNELS];
-  // 同期でも popup / バックアップと同じ値域を守る。型だけ正しくても範囲外の値は受け入れない。
   const scalarNormalizers = new Map([
     [K.WIKIPEDIA_APPEARANCE, WikipediaReader.normalizeAppearance],
     [K.SEARCH_FIXER_GRID_ITEMS, SearchFixer.clampGridItems],
@@ -47,7 +44,6 @@
   const validScalar = (id, value) => id === K.WIKIPEDIA_APPEARANCE
     ? WikipediaReader.isValidAppearance(value)
     : scalarNormalizers.has(id)
-    // 配列の項目（NG ワード）は正規化が新しい配列を返すので、参照ではなく内容で比べる。
     ? equal(value, normalizeScalar(id, value)) : typeof value === "boolean";
   const fixedBuckets = new Map(scalarKeys.map((key) => [key, key]));
   fixedBuckets.set(EQ, EQ);
@@ -58,7 +54,6 @@
   const channelPrefix = `${K.SEARCH_FIXER_BLOCKED_CHANNELS}/`;
   const CHANNEL_BUCKET = "channels.";
   const channelId = (key) => channelPrefix + encodeURIComponent(key);
-  // 配列の並べ替えやオブジェクトの列挙順を編集と誤認しない。
   const stable = (value) => {
     if (Array.isArray(value)) return value.map(stable);
     if (value && typeof value === "object") {
@@ -73,7 +68,6 @@
     for (let i = 0; i < 3; i++) {
       if (a.stamp[i] !== b.stamp[i]) return a.stamp[i] > b.stamp[i] ? 1 : -1;
     }
-    // 同一更新IDに異なる値が入った破損データでも、全PCで同じ順序を選ぶ。
     const av = JSON.stringify(stable(payload(a)));
     const bv = JSON.stringify(stable(payload(b)));
     return av === bv ? 0 : av > bv ? 1 : -1;
@@ -89,7 +83,6 @@
     if (fixedBuckets.has(id)) return fixedBuckets.get(id);
     const key = channelKey(id);
     if (!key) return null;
-    // 固定32分割。追加・削除記録が増えても sync の512キー上限を食い潰さない。
     let hash = 2166136261;
     for (const char of key) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
     return `${CHANNEL_BUCKET}${(hash >>> 0) % 32}`;
@@ -147,7 +140,6 @@
   const save = () => chrome.storage.local.set({ [K.SETTINGS_SYNC_STATE]: state });
   const enqueue = (fn) => {
     const result = stateQueue.then(fn);
-    // 1回の保存失敗で後続のユーザー操作を停止しない。
     stateQueue = result.catch(() => {});
     return result;
   };
@@ -172,22 +164,15 @@
   };
   const isPlayerDefault = (id, value) => id.startsWith(playerPrefix) &&
     equal(value, SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS[id.slice(playerPrefix.length)]);
-  // 時刻0・カウンター0の削除と、プレイヤーの既定値は利用者の値ではない（旧版が未設定のキーを初参加で記録したもの）。
   const isPhantom = (id, record) => record.stamp[0] === 0 && record.stamp[1] === 0 &&
     (record.deleted === true || isPlayerDefault(id, record.value));
-  // カウンターを1にして、stamp の辞書順だけで比べる旧版でも時刻0の削除に勝たせる。
   const outrankPhantom = (value) => ({ value, stamp: [0, 1, state.device] });
-  // 参加した時点の設定は編集時刻が分からないので時刻0とし、先に参加した PC ほどカウンターを大きくする。
-  // クラウドの記録が届く前に参加した新しい PC の値（初期値を含む）が、ほかの PC の設定を上書きしないため。
   const JOIN_COUNT_BASE = 8640000000000000;
   const joinStamp = () => [0, JOIN_COUNT_BASE - Date.now(), state.device];
-  // 旧版で参加済みの端末の時刻0の値（保存済みの記録と、クラウドから受け取った記録）は、
-  // これから参加するどの PC よりも先に参加したものとして扱う。
   const liftJoined = (id, record) => record.stamp[0] === 0 && record.stamp[1] <= 1 && !isPhantom(id, record)
     ? { ...record, stamp: [0, JOIN_COUNT_BASE + record.stamp[1], record.stamp[2]] } : record;
   const ITEM_MAX_BYTES = 8192;
   const byteLength = (text) => encodeURIComponent(text).replace(/%../g, "x").length;
-  // 新しい版が値域を広げた等で、形と更新情報は正しいがこの版では値を読めない記録。
   const isUnreadable = (id, record) => !!record && typeof record === "object" && record.deleted !== true &&
     Object.hasOwn(record, "value") && validStamp(record.stamp) && !validRecord(id, record) &&
     byteLength(JSON.stringify(record)) <= ITEM_MAX_BYTES;
@@ -198,7 +183,6 @@
       for (const [id, record] of Object.entries(bucket.items)) {
         if (PREFIX + bucketFor(id) !== key) continue;
         if (!validRecord(id, record)) {
-          // 読めない記録も時計には反映し、この後の手元の編集が勝つようにする。
           if (isUnreadable(id, record)) observe(record.stamp);
           continue;
         }
@@ -227,11 +211,7 @@
     }
     return out;
   };
-  // 新しい版が足したサブ機能の記録は、この版が同じバケットを書いても消さない。state・local・画面へは入れず、
-  // 取得した remote から送信内容へ写すだけにする。上限を超える分は写さない（1項目 8KB の超過は送信全体の失敗になる）。
   const UNKNOWN_MAX = 32;
-  // 手元より新しい読めない記録と、手元が時刻0（編集時刻不明）の項目の読めない記録は、そのまま送信内容へ残す。
-  // state には手元の値を残す（除外チャンネルの一覧は記録から作るため、記録が無いと消える）。
   const carryUnreadable = (out, remote) => {
     for (const key of Object.keys(out)) {
       const items = remote[key]?.version === 2 ? remote[key].items : null;
@@ -254,7 +234,6 @@
       let count = 0;
       for (const id of Object.keys(items).sort()) {
         const record = items[id];
-        // id は "機能群キー/サブ機能名"。先に写した値は非 ASCII を含み得るので、容量はバイト数で測る。
         if (count >= UNKNOWN_MAX || !id.startsWith(`${feature}/`) || bucketFor(id) !== null ||
             !/^\w{1,64}$/.test(id.slice(feature.length + 1)) ||
             typeof record?.value !== "boolean" || !validStamp(record.stamp)) continue;
@@ -271,7 +250,6 @@
     for (const key of scalarKeys) {
       const record = state.records[key];
       if (!record) {
-        // 旧版で既に保存された不正値はローカルで補正するが、新しい編集や削除として刻印しない。
         if (Object.hasOwn(view, key) && (key === K.WIKIPEDIA_APPEARANCE || !validScalar(key, view[key]))) view[key] = normalizeScalar(key, view[key]);
         continue;
       }
@@ -300,8 +278,6 @@
   async function applyRecords(epoch) {
     const rev = revision;
     const latest = await chrome.storage.local.get([...keys, K.SETTINGS_SYNC_ENABLED]);
-    // まだイベントキューにある編集を先に記録する。比較と書込の間に await を挟まない。
-    // OFFの保存後、変更通知が届く前でも受信した値で現在の設定を消さない。
     if (latest[K.SETTINGS_SYNC_ENABLED] !== true || !active || epoch !== generation ||
         rev !== revision || !equal(snapshot(latest), snapshot(state.view))) return;
     const view = project();
@@ -326,15 +302,12 @@
           return;
         }
         await chrome.storage.local.remove(removals);
-        // 別項目の編集で後続の set を延期しても、完了した削除の投影値は進める。
         for (const key of removals) delete state.view[key];
-        // remove待機中にOFFへ切り替わった場合も後続の上書きを止める。
         const afterRemoval = await chrome.storage.local.get(K.SETTINGS_SYNC_ENABLED);
         if (afterRemoval[K.SETTINGS_SYNC_ENABLED] !== true) return;
       }
       if (!active || epoch !== generation || rev !== revision) return;
       const next = { ...state, view, pendingRemovals: [] };
-      // 設定と投影値を同じ書込にし、途中終了をユーザー編集と誤認しない。
       await chrome.storage.local.set({ ...updates, [K.SETTINGS_SYNC_STATE]: next,
         [K.SETTINGS_SYNC_APPLIED]: crypto.randomUUID() });
       state = next;
@@ -354,7 +327,6 @@
       if (!active || epoch !== generation) return null;
       merge(remote);
       if (!state.joined) {
-        // 未リリースの旧試作形式は初回だけ読み替え、その後の実行経路から撤去する。
         const initialView = { ...state.view };
         for (const key of keys) {
           const record = remote[LEGACY_PREFIX + key];
@@ -363,11 +335,8 @@
         }
         const initial = snapshot(initialView);
         for (const [id, value] of Object.entries(initial)) {
-          // 未設定は削除ではないので記録しない（旧試作が明示した削除だけは残す）。
           if (value.deleted && remote[LEGACY_PREFIX + id]?.removed !== true) continue;
-          // 既定値のままのプレイヤー設定は利用者の値として記録しない。
           if (isPlayerDefault(id, value.value)) continue;
-          // 初参加の既存値は時刻不明（0）。既存のクラウド更新を優先する。
           const local = state.records[id];
           const phantom = !!local && !value.deleted && isPhantom(id, local);
           const record = { ...value, stamp: value.deleted ? [0, 0, state.device] : joinStamp() };
@@ -375,14 +344,12 @@
         }
         state.joined = true;
       }
-      // 勝者を local に永続化してから適用・送信し、ブラウザ側の巻き戻りから回復する。
       await save();
       await globalThis.enqueueSettingsWrite(() => applyRecords(epoch));
       return Object.fromEntries(Object.entries(carryUnknown(carryUnreadable(buckets(), remote), remote))
         .filter(([key, value]) => !equal(remote[key], value)));
     });
     if (!uploads || !active || epoch !== generation) return;
-    // 除外チャンネルだけが容量を超えることがあるので、通常設定を先に別の書込みで送る（1回の set は全体が失敗する）。
     const isChannel = ([key]) => key.startsWith(PREFIX + CHANNEL_BUCKET);
     const parts = [Object.entries(uploads).filter((entry) => !isChannel(entry)), Object.entries(uploads).filter(isChannel)];
     for (const part of parts) {
@@ -398,8 +365,6 @@
   }
 
   function failed(err) {
-    // 容量超過・通信失敗・保存失敗のどれかを開発者コンソールで切り分けられるよう原因を残す
-    // （状態値は従来どおり "error" のみで、外部送信は増えない）。
     console.warn("[Vuora] settings sync failed:", err);
     setStatus("error").catch(() => {});
     if (active && ++attempts <= 3) schedule(15000);
@@ -408,7 +373,6 @@
     clearTimeout(timer);
     timer = setTimeout(() => {
       networkQueue = networkQueue.then(synchronize).catch((err) => {
-        // 待つ間に OFF にされたら、OFF の表示を上書きしない。
         if (active) failed(err);
       });
     }, delay);
@@ -424,7 +388,6 @@
       return;
     }
     if (area !== "local") return;
-    // 更新通知が set の完了より遅れても、受信反映を新しい編集として刻印しない。
     if (K.SETTINGS_SYNC_APPLIED in changes &&
         !String(changes[K.SETTINGS_SYNC_APPLIED].newValue).startsWith("import:")) return;
     const patch = {};
@@ -461,7 +424,6 @@
     }).catch(failed);
   });
 
-  // 購読を登録してから初期値を取得し、MV3起動中の設定変更もキューで保持する。
   enqueue(async () => {
     const stored = await chrome.storage.local.get(
       [...keys, K.SETTINGS_SYNC_ENABLED, K.SETTINGS_SYNC_STATE, "_settingsSyncBaseline"]);
@@ -478,7 +440,6 @@
       state.joined = saved.joined === true;
       state.view = Object.fromEntries(keys.filter((key) => Object.hasOwn(saved.view || {}, key))
         .map((key) => [key, saved.view[key]]));
-      // 受信した削除の適用直後に終了しても、削除を新しいローカル操作にしない。
       for (const key of saved.pendingRemovals || []) {
         if (keys.includes(key) && !(key in stored)) delete state.view[key];
       }
@@ -490,10 +451,8 @@
       }
     }
     const view = Object.fromEntries(keys.filter((key) => key in stored).map((key) => [key, stored[key]]));
-    // イベント記録前にプロセスが終了した差分は、再起動時刻で回復する。
     if (active && state.joined) recordChanges(snapshot(state.view), snapshot(view), Date.now());
     state.view = view;
-    // 保存済みと同じ内容は書き直さない（空でない pendingRemovals は従来どおり消し込む）。
     if (!equal(saved, state) && !equal(saved, { ...state, pendingRemovals: [] })) await save();
     if ("_settingsSyncBaseline" in stored) await chrome.storage.local.remove("_settingsSyncBaseline");
     schedule(0);

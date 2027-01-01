@@ -1,15 +1,10 @@
 "use strict";
-// search-fixer.js の動画フィルタ（フィード側 purgeFeedDistractions / 検索結果側 removeDistractions / サムネ枠 highlightThumbnails）。
-// 複合セレクターは解釈せず、セレクター表で答える偽ノード（_search-fixer-harness の fakeNode）で判定の分岐を確かめる。
-//
-// 押し下げ判定（全 describe 共通）: 残す。3 関数とも search-fixer.js の IIFE 内で DOM を直接走査して除去するため、
-// seam 経由の直接呼び出しが最速の層（純粋関数へ下ろせるのは、バッジ文言・題名の判定だけで、src の取り出し候補として報告する）。
-// Cases 対応表: 各 describe の先頭コメントに、分岐と it 名の対応を書く。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-harness");
 const { createDocument, FakeElement } = require("./_fake-dom");
 
+const createElement = (tag) => new FakeElement(tag);
 const SEAM = "{ purgeFeedDistractions, removeDistractions, highlightThumbnails, get active() { return active; }, set active(v) { active = v; }, get features() { return features; }, set features(v) { features = v; }, get blockedChannelKeys() { return blockedChannelKeys; } }";
 const METADATA_LINK = /ytLockupMetadataViewModelMetadata/;
 const THUMB_ITEMS = "ytd-video-renderer.style-scope.ytd-item-section-renderer";
@@ -46,7 +41,6 @@ const purge = (flags, cards, options = {}) => setup(flags, { document: docWith(c
 
 describe("purgeFeedDistractions", () => {
   describe("実行条件とカードの除去先", () => {
-    // Cases: フィード以外のページ / 機能が全 OFF / マスター OFF / 切り離し済み / 除去先（親あり・親が切れている・親なし）/ 1 枚は 1 回
     it("フィード以外のページでは除去しない", () => {
       const shorts = lockup({ shorts: true });
       purge(["shortsBtn"], [shorts], { pathname: "/watch" });
@@ -113,7 +107,6 @@ describe("purgeFeedDistractions", () => {
   });
 
   describe("Shorts・視聴済み", () => {
-    // Cases: Shorts リンク（機能 ON・OFF）/ 視聴済み（機能 ON・OFF）/ どちらでもない
     it("Shorts リンクのカードは shortsBtn が ON なら除去する", () => {
       const shorts = lockup({ shorts: true });
       purge(["shortsBtn"], [shorts]);
@@ -146,7 +139,6 @@ describe("purgeFeedDistractions", () => {
   });
 
   describe("ブロックリスト", () => {
-    // Cases: 登録なし（照合しない）/ 一致（大文字小文字違い）/ 不一致 / 機能 OFF
     it("登録が 1 件も無ければ、カードを除去しない", () => {
       const card = lockup({ channel: { href: "/@Blocked", name: "b" } });
       purge(["channelBlocklist"], [card]);
@@ -179,7 +171,6 @@ describe("purgeFeedDistractions", () => {
   });
 
   describe("海外チャンネル除外", () => {
-    // Cases: 他国の文字種 / 自国の文字種 / 判定できない（ラテン文字）/ 題名は title 属性を優先 / 無ければ h3
     it("題名・名前が他国の文字種のカードを除去する", () => {
       const foreign = lockup({ title: "한국어 영상", channel: { href: "/@kr", name: "채널" } });
       purge(["hideForeignChannels"], [foreign]);
@@ -212,8 +203,6 @@ describe("purgeFeedDistractions", () => {
   });
 
   describe("バッジ・リンクによる種類の判定", () => {
-    // Cases: ミックス（ja・en）/ プレイリスト（ja・en）/ ライブ（en・ja・ステーション）/ メンバー限定（ja・en）/
-    //        無関係のバッジ / ON にした種類だけ / リンクでミックス・プレイリスト / ミックス優先
     const flagsOf = { mix: ["mix"], playlist: ["playlist"], live: ["live"], members: ["membersOnly"] };
     for (const [kind, badge] of [
       ["mix", "ミックスリスト"], ["mix", "Mix"],
@@ -280,15 +269,13 @@ describe("purgeFeedDistractions", () => {
   });
 
   describe("おすすめセクション", () => {
-    // Cases: チップ付き「その他のトピック」「Topics for you」/ チップ付きでも別の棚は残す / 見出し要素の文言（ニュース速報・Breaking news・ゲームルーム・Game Room）/
-    //        本文だけの語・見出し要素なしは残す / removeFeedSections が OFF / 切り離し済み
     const section = ({ text = "", title, hasChips = false } = {}) => fakeNode({
       text,
       find: [
         ["ytd-chips-shelf-with-video-shelf-renderer", hasChips ? fakeNode() : null],
-        ["#title, yt-formatted-string", title === undefined ? null : fakeNode({ text: title })],
         ["ytd-rich-shelf-renderer #rich-shelf-header h2", null],
       ],
+      findAll: [["*", [fakeNode({ text, children: [] })]], ["#title, yt-formatted-string", title === undefined ? [] : [fakeNode({ text: title })]]],
     });
     const sectionDoc = (sections, { chipsSections = [] } = {}) => fakeDocument({
       findAll: [
@@ -319,6 +306,87 @@ describe("purgeFeedDistractions", () => {
         assert.equal(target.removed, true);
       });
     }
+
+    const reusedShelf = (...headings) => {
+      const shelf = createElement("ytd-rich-section-renderer");
+      for (const { text, hidden = false, href, inCard = false } of headings) {
+        const box = createElement(inCard ? "ytd-rich-item-renderer" : "div");
+        box.display = hidden ? "none" : "block";
+        const link = createElement("a");
+        if (href) link.setAttribute("href", href);
+        const title = createElement("span");
+        title.id = "title";
+        title.textContent = text;
+        link.append(title);
+        box.append(link);
+        shelf.append(box);
+      }
+      return shelf;
+    };
+    const purgeReused = (shelf, { flag = "removeFeedSections", pathname = "/" } = {}) => {
+      const document = createDocument();
+      document.body.append(shelf);
+      const env = loadSearchFixer({
+        seam: SEAM, pathname, document,
+        globals: { getComputedStyle: (el) => ({ display: el.display ?? "block" }) },
+      });
+      env.fns.active = true;
+      env.fns.features = { [flag]: true };
+      env.fns.purgeFeedDistractions();
+      return shelf;
+    };
+
+    it("使い回された棚は、隠れた前の見出しではなく今の見出し「ゲームルーム」で除去する", () => {
+      const shelf = purgeReused(reusedShelf({ text: "ショート", hidden: true }, { text: "ゲームルーム" }));
+      assert.equal(shelf.isConnected, false);
+    });
+
+    it("前の見出し「ゲームルーム」が隠れて残る別の棚は残す", () => {
+      const shelf = purgeReused(reusedShelf({ text: "ゲームルーム", hidden: true }, { text: "ショート" }));
+      assert.equal(shelf.isConnected, true);
+    });
+
+    it("見出しの文言が違っても、/playables へのリンクなら除去する", () => {
+      const shelf = purgeReused(reusedShelf({ text: "Playables", href: "/playables" }));
+      assert.equal(shelf.isConnected, false);
+    });
+
+    it("カードの中の題名が「ゲームルーム」でも棚は残す", () => {
+      const shelf = purgeReused(reusedShelf({ text: "ショート", hidden: true }, { text: "ゲームルーム", inCard: true }));
+      assert.equal(shelf.isConnected, true);
+    });
+
+    it("隠れて残る前の見出し「その他のトピック」では、別のチップ付きの棚を除去しない", () => {
+      const shelf = reusedShelf({ text: "その他のトピック", hidden: true }, { text: "別の棚" });
+      shelf.textContent = "その他のトピック別の棚";
+      const document = sectionDoc([], { chipsSections: [shelf] });
+      const env = loadSearchFixer({
+        seam: SEAM, pathname: "/", document,
+        globals: { getComputedStyle: (el) => ({ display: el.display ?? "block" }) },
+      });
+      shelf.querySelectorAll = () => shelf.children.flatMap((box) => [box, box.children[0], box.children[0].children[0]]);
+      let removed = false;
+      shelf.remove = () => { removed = true; };
+      Object.defineProperty(shelf, "isConnected", { value: true });
+      env.fns.active = true;
+      env.fns.features = { removeFeedSections: true };
+      env.fns.purgeFeedDistractions();
+      assert.equal(removed, false);
+    });
+
+    it("使い回された「関連が強い」欄も、今の見出しで隠す", () => {
+      const shelf = createElement("ytd-rich-section-renderer");
+      const rich = createElement("ytd-rich-shelf-renderer");
+      const header = createElement("div");
+      header.id = "rich-shelf-header";
+      const heading = createElement("h2");
+      for (const box of [...reusedShelf({ text: "ショート", hidden: true }, { text: "関連が強い" }).children]) heading.append(box);
+      header.append(heading);
+      rich.append(header);
+      shelf.append(rich);
+      purgeReused(shelf, { flag: "hideSubscriptionsRelevant", pathname: "/feed/subscriptions" });
+      assert.equal(shelf.classList.contains("__cpa-sfx-hide-subs-relevant"), true);
+    });
 
     it("本文にだけ「ニュース速報」があり、見出しが別なら残す", () => {
       const bodyOnly = section({ text: "ニュース速報", title: "おすすめ" });
@@ -382,7 +450,6 @@ describe("removeDistractions", () => {
   const removeBy = (flags, tables) => setup(flags, { pathname: "/results", document: resultsDoc(tables) }).fns.removeDistractions();
 
   describe("個別 renderer 系", () => {
-    // Cases: 検索結果以外 / 全機能 ON の :is() 1 回 / 機能ごとの部品（5 種）/ 切り離し済み
     it("検索結果以外のページでは除去しない", () => {
       const el = fakeNode();
       setup(ALL_TAG_FLAGS, { pathname: "/", document: resultsDoc([[(selector) => selector.startsWith(":is("), [el]]]) }).fns.removeDistractions();
@@ -423,7 +490,6 @@ describe("removeDistractions", () => {
   });
 
   describe("動画カード", () => {
-    // Cases: Shorts・LIVE・PREMIERE（前後に別バッジ）・認証済み・公式アーティスト・視聴済み・チャプター / 無関係のバッジ / ON の条件だけ / 切り離し済み
     const VIDEO_RENDERERS = "#primary ytd-item-section-renderer ytd-video-renderer";
     const renderer = ({ shortsLink, badges = [], verified, artist, resume, chapter } = {}) => fakeNode({
       find: [
@@ -474,7 +540,6 @@ describe("removeDistractions", () => {
     });
   });
 
-  // 2026-12-23 に日本語表示の検索結果で確かめた構造（メンバー限定の表記だけは未確認）。
   describe("日本語表示の実ページの構造", () => {
     const node = (tag, attrs = {}, ...children) => {
       const el = new FakeElement(tag);
@@ -566,7 +631,6 @@ describe("removeDistractions", () => {
   });
 
   describe("プレイリスト・ミックス（yt-lockup-view-model）", () => {
-    // Cases: バッジ（ミックス・プレイリスト）/ バッジが無ければ list= のリンク（RD・start_radio・playlist パス・list=PL）/ 無関係のリンク・なし / 片方だけ ON
     const lockupItem = ({ badges = [], href } = {}) => fakeNode({
       findAll: [[".ytBadgeShapeHost, .yt-badge-shape__text", badges.map((text) => fakeNode({ text }))]],
       find: [['a[href*="list="]', href ? fakeNode({ attrs: { href } }) : null]],
@@ -627,7 +691,6 @@ describe("removeDistractions", () => {
 });
 
 describe("highlightThumbnails", () => {
-  // Cases: 検索結果以外 / OFF で未装飾 / ダーク・ライトの枠クラス / 反対のクラスだけを外す / 装飾済みの印 / 結果 0 件は印を付けない / OFF で全クラスと印を外す
   const thumbDoc = (items, { dark = false } = {}) => {
     const doc = fakeDocument({ findAll: [[THUMB_ITEMS, items]] });
     if (dark) doc.documentElement.attrs.dark = "";

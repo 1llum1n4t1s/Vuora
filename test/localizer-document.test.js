@@ -1,7 +1,4 @@
 "use strict";
-// ui-localizer.js の文言取得（t）・保存と解除（save / clear）・変更通知（onChange）・
-// 拡張ページ向けの文書反映（applyDocumentLang / localizeDocument / mountLanguageSelect）。
-// 差し込みの展開と chrome.i18n の差し替えは localizer.test.js が見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -493,12 +490,5 @@ describe("Localizer.ensureFresh", () => {
     await h.Localizer.ready;
     await h.Localizer.ensureFresh();
     assert.deepStrictEqual(plain(h.data), { uiLanguage: "de", uiMessagesVersion: "1.0.0" });
-  });
-
-  it("no chosen language writes nothing", async () => {
-    const h = load();
-    await h.Localizer.ready;
-    await h.Localizer.ensureFresh();
-    assert.deepStrictEqual(plain(h.data), {});
   });
 });

@@ -1,4 +1,3 @@
-// bun run deps から起動する。[run] bun=true が依存のlifecycleにもBunを渡す。
 import { lstatSync } from 'node:fs';
 const manifest = await Bun.file('package.json').json();
 if (manifest.packageManager !== `bun@${Bun.version}`) {

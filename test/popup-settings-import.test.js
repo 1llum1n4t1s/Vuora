@@ -1,5 +1,4 @@
 "use strict";
-// popup/settings-backup.js の取り込み確認（ファイル選択 → 要約の確認 → 取り込み / 取消）を、偽の要素と記録する依存で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -12,7 +11,7 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "..", "src", "popup", "setti
 const file = (settings) => JSON.stringify({ format: "vuora-settings", version: 1, settings });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) => key, session = {}, Localizer } = {}) => {
+const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) => key, session = {}, Localizer, waits = false } = {}) => {
   const handlers = {};
   const element = (id) => ({
     id, hidden: true, disabled: false, textContent: "", value: "", files: [], focused: 0,
@@ -27,9 +26,9 @@ const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) 
   const context = vm.createContext({
     Localizer,
     document: { getElementById: (id) => els[id] },
-    sessionStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
+    sessionStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; }, removeItem: (k) => { delete stored[k]; } },
     chrome: { i18n: { getMessage }, runtime: { sendMessage: (message) => { sent.push(message); return send(message); } } },
-    location: { reload: () => { reloads += 1; } },
+    reloadPopup: () => { reloads += 1; return waits; },
     Actions: G.Actions, SettingsBackup: globalThis.SettingsBackup,
   });
   vm.runInContext(SOURCE, context);
@@ -44,7 +43,6 @@ describe("the settings export", () => {
   it("the file name uses the local date", async () => {
     const link = { click() {}, remove() {} };
     const { context, handlers } = setup();
-    // 日本時間 2027-01-05 08:00（UTC では前日）
     context.Date = class {
       getFullYear() { return 2027; }
       getMonth() { return 0; }
@@ -70,7 +68,7 @@ describe("the settings import confirmation", () => {
       Localizer: { ready: new Promise((resolve) => { ready = resolve; }) } });
     await flush();
     assert.equal(s.els.settingsBackupStatus.textContent, "");
-    delete s.stored.settingsImportSuccess; // popup.js が初期化中にフラグを消しても、読み取り済みなので出る。
+    delete s.stored.settingsImportSuccess;
     language = "chosen";
     ready();
     await flush();
@@ -104,6 +102,20 @@ describe("the settings import confirmation", () => {
     const b = s.handlers["settingsImportConfirmBtn:click"]();
     await Promise.all([a, b]);
     assert.deepEqual([s.sent.length, s.sent[0].action, s.reloads()], [1, G.Actions.IMPORT_SETTINGS, 1]);
+  });
+
+  it("a held reload shows the success at once and leaves no flag for after the reload", async () => {
+    const s = setup({ waits: true });
+    await s.choose(valid);
+    await s.handlers["settingsImportConfirmBtn:click"]();
+    assert.deepEqual([s.els.settingsBackupStatus.textContent, s.stored.settingsImportSuccess], ["settingsImportSuccess", undefined]);
+  });
+
+  it("an immediate reload keeps the flag for the notice after it", async () => {
+    const s = setup();
+    await s.choose(valid);
+    await s.handlers["settingsImportConfirmBtn:click"]();
+    assert.deepEqual([s.els.settingsBackupStatus.textContent, s.stored.settingsImportSuccess], ["", "1"]);
   });
 
   it("a failed import closes the confirmation and reports the error", async () => {

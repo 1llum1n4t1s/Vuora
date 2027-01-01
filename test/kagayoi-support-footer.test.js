@@ -1,7 +1,4 @@
 "use strict";
-// 同梱した kagayoi-support-footer.js の描画（言語の写像・ラベルの優先順・評価ページ URL・非表示条件）。
-// 部品の正本の挙動は Kagayoi.Support 側のテストが見る。ここでは同梱版が拡張ページの環境（chrome.runtime）で
-// 組み立てる値と、正本との契約（kagayoi-support.test.js）が見ない分岐だけを、DOM の代役で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

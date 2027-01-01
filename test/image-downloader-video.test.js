@@ -1,8 +1,5 @@
 "use strict";
 
-// X の動画の保存ボタン。投稿者が許可した動画だけに出し、取得は X の動画 CDN の MP4 に限る。
-// ページ側リーダーの応答はテストが届ける。リーダー自体は x-media-expand.test.js、実ページの表示は未検証。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { createEnv, ID, flushPromises } = require("./_image-downloader-env.js");

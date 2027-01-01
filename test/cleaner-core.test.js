@@ -30,7 +30,6 @@ const settle = async () => {
  * storage.local.get は呼び出しごとに保留中の Promise を返し、テストが resolve / reject する（serve() でまとめて解決もできる）。
  */
 const setup = ({ localizerReady, addListenerThrows = false, ...rest } = {}) => {
-  // runtimeId に undefined を明示したときは「無効な context」として扱う（既定値で潰さない）
   const runtimeId = "runtimeId" in rest ? rest.runtimeId : "extension-id";
   const gets = [];
   const changeListeners = [];
@@ -210,7 +209,6 @@ describe("CleanerCore.subscribeStored", () => {
       t.change({ featuresKey: {} });
       t.change({ masterKey: {} });
       await settle();
-      // 取得中の通知は新しい取得を始めず、resolve で初めて後追いが 1 回だけ走る
       assert.equal(t.gets.length, 1);
       t.gets[0].resolve({ n: 1 });
       await t.serve();

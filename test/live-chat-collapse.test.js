@@ -1,7 +1,4 @@
 "use strict";
-// 押し下げ判定: 折りたたみ本体を本番ソースの該当区間だけ vm で動かしており、タイマー・observer の通知順が入力のため全テスト「残す」。
-// Cases 対応表: 試行の間隔 [50, 200, 800]・数え直し・iframe load の 50 ms・二重 listener・observer の対象（document/frame/force/切替）・
-// mutation の契機を、同名の describe が覆う（欠落 0）。タイマーは fake で実時間待ちなし。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -24,11 +21,9 @@ const createChatPage = () => {
     hasAttribute: () => frame.collapsed,
     querySelector: () => iframe,
   };
-  // クリックすると YouTube と同じく frame が collapsed になるボタン（disabled のボタンは押しても何も起きない）。
   const makeButton = (extra = {}) => ({ disabled: false, ownerDocument: { defaultView: null }, textContent: "", closest: () => null,
     click() { if (this.disabled) return; clicks++; frame.collapsed = true; }, ...extra });
   const closeButton = makeButton();
-  // 探索の入力。iframe 内のボタン・動画下のボタン・engagement panel を差し替えられる。
   const state = { idocButton: closeButton, buttons: [], panels: [] };
   const iframe = Object.assign(new EventTarget(), {
     contentDocument: { readyState: "complete", querySelector: (selector) => { selectors.push(selector); return state.idocButton; } },
@@ -53,7 +48,6 @@ const createChatPage = () => {
     isWatchPage: () => true,
     stopSubsSortLabelRepair() {}, removeCommentsToggle() {},
     MutationObserver: class {
-      // vm 内のオブジェクトは prototype が異なるため、options は JSON でホスト側へ写して残す。
       observe(target, options) { observed.push({ target, options: JSON.parse(JSON.stringify(options)) }); }
       disconnect() {} takeRecords() { return []; }
     },
@@ -63,11 +57,10 @@ const createChatPage = () => {
     clearTimeout(id) { timers.delete(id); },
   });
   const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
-  // 状態・イベント購読・折りたたみ本体を本番ソースから実行し、YouTube の通知順だけを再現する。
-  vm.runInContext(section("  let liveChatObserver = null;", "  // 注入する <style>"), context);
+  vm.runInContext(section("  let liveChatObserver = null;", "  const STYLE_ID_HOME_GRID"), context);
   vm.runInContext(section("  function syncLiveChatCollapse()", "  let scanScheduled = false;"), context);
   vm.runInContext("function onSettingsChanged() { syncLiveChatCollapse(); }", context);
-  vm.runInContext(section("  // ---------- ナビゲーション・初期化", "  function onSettingsChanged()"), context);
+  vm.runInContext(section('  if (document.readyState === "loading") {', "  function onSettingsChanged()"), context);
 
   const run = (code) => vm.runInContext(code, context);
   const flush = (queue) => {
@@ -80,7 +73,6 @@ const createChatPage = () => {
   };
   return { frame, iframe, context, run, state, makeButton, timerDelays, selectors, observed, frames, timers,
     emit: (type) => document.dispatchEvent(new Event(type)),
-    // 先頭の rAF だけを 1 つ実行する（後続のフレームで起きることを分けて確かめる用）。
     stepFrame: () => { const [id, callback] = frames.entries().next().value; frames.delete(id); callback(); },
     flushFrames: () => flush(frames), flushTimers: () => flush(timers),
     get clicks() { return clicks; },
@@ -88,7 +80,6 @@ const createChatPage = () => {
   };
 };
 
-// 遷移を 1 回進め、finish 後も旧動画の collapsed が残り旧 iframe の load 通知が遅れて届く状況を作る。
 const navigateToNextVideo = (page) => {
   page.emit("yt-navigate-start");
   page.emit("yt-navigate-finish");
@@ -97,7 +88,6 @@ const navigateToNextVideo = (page) => {
   page.flushFrames();
 };
 
-// 初回のチャットを閉じた後の状態を作る。
 const createClosedPage = () => {
   const page = createChatPage();
   page.run("syncLiveChatCollapse()");
@@ -105,7 +95,6 @@ const createClosedPage = () => {
   return page;
 };
 
-// 折りたたみを 1 回試す（rAF 1 回分）。
 const attempt = (page) => {
   page.run("syncLiveChatCollapse()");
   page.flushFrames();
@@ -293,7 +282,6 @@ describe("ボタンの押し方", () => {
     page.state.idocButton = page.makeButton({ ownerDocument: { defaultView: view },
       dispatchEvent: (ev) => { inits.push(ev.init); }, click() {} });
     attempt(page);
-    // vm 内で作られたオブジェクトは prototype が異なるため、ホスト側へ写してから比べる。
     assert.deepEqual({ ...inits[0] }, { bubbles: true, cancelable: true, view, button: 0 });
   });
 

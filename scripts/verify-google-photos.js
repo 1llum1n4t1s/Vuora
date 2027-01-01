@@ -1,9 +1,6 @@
 "use strict";
 /* global chrome, document, getComputedStyle, innerWidth, innerHeight, window */
 
-// VUORA_BROWSER_TEST_DIR に検証専用の未使用の絶対パスを指定して bun test ./scripts/verify-google-photos.js を実行。
-// 実際の拡張を専用 Chrome プロファイルへ読み込み、photos.google.com への通信はすべて偽の応答に置き換える
-// （実際の Google アカウントと写真には触れない）。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -37,7 +34,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     parent = next;
   }
   fs.mkdirSync(output);
-  // Windows アカウントのロック防止（必須）: 起動前にシードする。理由は chrome-profile-seed.mjs を参照。
   (await import("./chrome-profile-seed.mjs")).seedChromeProfile(path.join(output, "profile"));
   const browser = await puppeteer.launch({
     headless: true,
@@ -89,11 +85,10 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
       request.respond({ status: 200, contentType: "application/json",
         body: ")]}'\n\n99\n" + JSON.stringify([["wrb.fr", rpcid, JSON.stringify(answers[rpcid](JSON.parse(args)))]]) + "\n" });
     } else if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-      // 本物と同じく、スクリプトの実行元を制限した CSP の下でも動くことを確かめる。
       request.respond({ status: 200, contentType: "text/html",
         headers: { "content-security-policy": "script-src 'nonce-x'; require-trusted-types-for 'script'" },
         body: '<!doctype html><title>Photos</title><body><script nonce="x">window.WIZ_global_data={SNlM0e:"token",FdrFJe:"1",cfb2h:"b",eptZe:"/_/PhotosUi/"};window.pageKeys=[];document.addEventListener("keydown",e=>window.pageKeys.push(e.key))</script><main>photos</main></body>' });
-    } else if (url.startsWith(new URL("/src/popup/fonts/", target.url()).href)) request.continue(); // 同梱の書体
+    } else if (url.startsWith(new URL("/src/popup/fonts/", target.url()).href)) request.continue();
     else request.respond({ status: 404, body: "" });
   });
   await page.goto(ORIGIN + "/", { waitUntil: "load" });
@@ -101,7 +96,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
   const LAUNCHER = ".__cpa-gphotos-launcher";
   const labels = () => page.$$eval("dialog.__cpa-gphotos button", (els) => els.map((el) => el.textContent));
   const press = async (index) => { const buttons = await page.$$("dialog.__cpa-gphotos .__cpa-gphotos__actions button:not([hidden])"); await buttons.at(index).click(); };
-  // 容量の表示が入るとボタンの位置がずれ、押し損ねるので、最初の画面では表示を待ってから押す。
   const homeReady = () => page.waitForSelector(".__cpa-gphotos__storage:not(:empty)");
   const setEnabled = (value) => worker.evaluate((v) => chrome.storage.local.set({ googlePhotosCleanupEnabled: v }), value);
   const databases = () => page.evaluate(async () => (await window.indexedDB.databases()).map((entry) => entry.name));
@@ -135,7 +129,7 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
         const node = document.activeElement;
         if (!node?.closest("dialog") || node.matches("dialog, input, .__cpa-gphotos__body")) return "";
         const box = node.getBoundingClientRect();
-        const at = document.elementFromPoint(box.left + box.width / 2, Math.min(innerHeight - 1, box.top + (box.height > 120 ? box.height : Math.min(box.height, 24)) / 2)); // 本文より高いカードは、上端が題名の下に入っても中央が見えればよい
+        const at = document.elementFromPoint(box.left + box.width / 2, Math.min(innerHeight - 1, box.top + (box.height > 120 ? box.height : Math.min(box.height, 24)) / 2));
         return node === at || node.contains(at) ? "" : node.className + " " + node.textContent.slice(0, 30);
       });
       if (found) bad.push(found);
@@ -151,7 +145,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
   });
 
   await t.test("見た目が popup と同じ値になる（ライト・ダーク）", async () => {
-    // popup の CSS を実際に読み、同じ役割の部品の計算済みの値を比べる。
     const popup = await browser.newPage();
     await popup.goto(new URL("/src/popup/popup.html", target.url()).href, { waitUntil: "load" });
     await popup.evaluate(() => {
@@ -165,7 +158,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
       return props.map((prop) => style[prop]);
     }), selectors);
     const face = ["backgroundColor", "color", "borderTopColor", "borderTopLeftRadius", "fontSize"];
-    // 裏のタブでは描画待ちが進まない。
     await page.bringToFront();
     await page.click(LAUNCHER);
     await page.waitForSelector(".__cpa-gphotos__storage:not(:empty)");
@@ -201,14 +193,12 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     for (const [viewWidth, viewHeight] of [[640, 400], [390, 660]]) {
       await page.setViewport({ width: viewWidth, height: viewHeight });
       assert.ok(await page.$eval(".__cpa-gphotos__body", (el) => el.clientHeight) >= 80, viewWidth + "x" + viewHeight);
-      // 使い方を畳めば、最初の組の見出しがスクロールせずに見える。
       assert.ok(await page.evaluate(() => {
         for (const each of document.querySelectorAll(".__cpa-gphotos__body details")) each.open = false;
         const body = document.querySelector(".__cpa-gphotos__body");
         body.scrollTop = 0;
         return document.querySelector(".__cpa-gphotos__group-title").getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom;
       }), "最初の組 " + viewWidth + "x" + viewHeight);
-      // 組をスクロールしても、見出しは本文の上端に残る。
       const [top, title] = await page.evaluate(() => {
         const body = document.querySelector(".__cpa-gphotos__body");
         const groups = [...document.querySelectorAll(".__cpa-gphotos__group")];
@@ -218,10 +208,8 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
       });
       assert.ok(Math.abs(title - top) <= 14, "見出し " + viewWidth + "x" + viewHeight + " " + (title - top));
     }
-    // 指で操作する端末では、ボタンを 44px 以上にする。
     const small = () => page.$$eval("dialog.__cpa-gphotos button:not([hidden]), dialog.__cpa-gphotos a, dialog.__cpa-gphotos summary", (els) => els
       .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < 43.9 && !el.matches(".__cpa-gphotos__photo")).map((el) => el.className + el.textContent));
-    // setViewport の hasTouch はページを読み込み直すので、端末の設定だけを切り替える。
     const session = await page.createCDPSession();
     const touch = (enabled) => session.send("Emulation.setTouchEmulationEnabled", { enabled });
     await page.setViewport({ width: 390, height: 844 });
@@ -242,7 +230,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     await page.keyboard.press("#");
     assert.deepEqual(await page.evaluate(() => window.pageKeys), []);
 
-    // 拡大表示: 左右が同じ場所・同じ倍率で動き、足りない分だけ大きい画像を読む。
     const sized = (size) => larger.filter((url) => url.endsWith("=w" + size + "-h" + size)).length;
     const transforms = () => page.$$eval(".__cpa-gphotos__large", (els) => els.map((el) => el.style.transform));
     const zoomed = async () => { const [a, b] = await transforms(); assert.equal(a, b); return Number(/scale\(([\d.]+)\)/.exec(a)[1]); };
@@ -250,7 +237,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     await (await page.$$(".__cpa-gphotos__group"))[cards.findIndex((group) => group.length === 3)].$(".__cpa-gphotos__group-head button").then((button) => button.click());
     await page.waitForFunction(() => [...document.querySelectorAll(".__cpa-gphotos__large")].every((img) => img.src.includes("=w1") && img.naturalWidth > 0));
     assert.deepEqual([await zoomed(), sized(4000)], [1, 0]);
-    // 組を移っても、操作欄の並びは動かない（続けて押したとき、隣の「残す」ボタンに当たらない）。フォーカスも失わない。
     const places = () => page.$$eval(".__cpa-gphotos__footer button", (els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y]; }));
     const placed = await places();
     await page.keyboard.press("ArrowDown");
@@ -261,7 +247,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     assert.equal(await page.evaluate(() => document.activeElement.matches(".__cpa-gphotos__footer button:enabled")), true);
     assert.deepEqual(await places(), placed);
     while (await page.$$eval(".__cpa-gphotos__chip", (els) => els.length) !== 3) await page.keyboard.press("ArrowUp");
-    // 通知が出ても、画像の枠は動かない。
     const frameBox = () => page.$eval(".__cpa-gphotos__frame", (el) => { const r = el.getBoundingClientRect(); return [r.top, r.height]; });
     const still = await frameBox();
     await page.$eval(".__cpa-gphotos__live", (el) => { el.textContent = "Everything is reviewed."; });
@@ -283,7 +268,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     await page.mouse.up();
     assert.ok(await zoomed() > 1);
     assert.notEqual((await transforms())[0], before);
-    // キーボードとボタンでも、拡大した場所を動かせる。
     for (const run of [async () => { await page.keyboard.down("Shift"); await page.keyboard.press("ArrowDown"); await page.keyboard.up("Shift"); },
       async () => (await page.$$(".__cpa-gphotos__pans button")).at(1).click()]) {
       const from = (await transforms())[0];
@@ -297,7 +281,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     await page.waitForFunction((value) => Number(/scale\(([\d.]+)\)/.exec(document.querySelector(".__cpa-gphotos__large").style.transform)[1]) < value, {}, level);
     await page.keyboard.press("0");
     assert.equal(await zoomed(), 1);
-    // 切り替えのスイッチは一覧の選択と同じものを指す。
     const switches = () => page.$$eval(".__cpa-gphotos__pane input", (els) => els.map((el) => el.checked));
     assert.deepEqual(await switches(), [false, true]);
     await page.keyboard.press("ArrowRight");
@@ -318,7 +301,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     assert.deepEqual(await small(), []);
     await touch(false);
     await page.setViewport({ width: 1200, height: 800 });
-    // 押し続けた Esc は一覧に戻るだけで、画面は閉じない。
     await page.keyboard.down("Escape");
     await page.keyboard.down("Escape");
     await page.keyboard.down("Escape");
@@ -327,7 +309,6 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     assert.equal(await page.$eval(".__cpa-gphotos", (el) => el.open), true);
     assert.equal(await page.evaluate(() => document.activeElement.classList.contains("__cpa-gphotos__group-title") && getComputedStyle(document.activeElement).boxShadow !== "none"), true);
     assert.deepEqual(await page.evaluate(() => window.pageKeys), []);
-    // 二度押ししても、確認画面の同じ位置にあるボタンまでは押さない。
     const review = (await page.$$("dialog.__cpa-gphotos .__cpa-gphotos__actions button:not([hidden])")).at(-1);
     await review.click({ count: 2, delay: 40 });
     await page.waitForSelector(".__cpa-gphotos__samples");
@@ -345,14 +326,12 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
   });
 
   await t.test("期間を指定した削除: 動画も対象になり、範囲外は含めない", async () => {
-    // Esc は 1 段ずつ戻る（結果 → 一覧 → 最初の画面）。
     await page.keyboard.press("Escape");
     await page.waitForSelector(".__cpa-gphotos__group");
     await page.keyboard.press("Escape");
     await homeReady();
     await press(1);
     await page.waitForSelector(".__cpa-gphotos__fieldset");
-    // 行を押すとスイッチが切り替わり、もう一度で戻る。
     const states = () => page.$$eval(".__cpa-gphotos__fieldset input", (els) => els.map((el) => el.checked));
     assert.deepEqual(await states(), [true, false, false, true, true]);
     for (const scheme of ["light", "dark"]) {
@@ -365,13 +344,11 @@ test("Google フォトの整理: 起動 → 検索 → 確認 → 移動 → 復
     await (await page.$$(".__cpa-gphotos__check")).at(1).click();
     await (await page.$$(".__cpa-gphotos__segment")).at(0).click();
     assert.equal(await fits(), true);
-    // 期間の近道は日付を入れるだけで、検索は始めない。
     const listed = calls.length;
     await (await page.$$(".__cpa-gphotos__fieldset button")).at(0).click();
     const last = new Date().getFullYear() - 1;
     assert.deepEqual(await page.$$eval('.__cpa-gphotos__input[type="date"]', (els) => els.map((el) => el.value)), [last + "-01-01", last + "-12-31"]);
     assert.equal(calls.length, listed);
-    // 入力途中の日付（月だけ）は「指定なし」と扱わず、読み取りにも進まない。
     const before = calls.length;
     const [, end] = await page.$$('.__cpa-gphotos__input[type="date"]');
     await page.$eval('.__cpa-gphotos__input[type="date"]', (el) => { el.value = "2026-01-01"; el.dispatchEvent(new Event("change")); });

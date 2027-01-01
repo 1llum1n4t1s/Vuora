@@ -1,32 +1,3 @@
-/*
- * Instagram クリーナー用 CSS（独自実装）。
- *
- * 設計方針:
- *   `<html>` に instagram-cleaner.js が付与する body クラス（`__cpa-ig-*` prefix）を起点に、
- *   各機能の隠蔽 CSS を発動させる。クラスが付いていないとき (= 機能 OFF) はすべてのルールが
- *   不活性化する純粋な CSS-only 駆動。
- *
- * セレクタ戦略（安定性優先）:
- *   1. `aria-label` 属性 — Instagram の i18n キー。Build ID に依らず安定。
- *   2. `href` 属性 — Instagram の URL ルーティング。`/reels/` 等は機能と直結。
- *   3. `role` 属性 — ARIA セマンティクス。dialog / button 等の意味論的識別。
- *   4. `data-pagelet` 属性 — Instagram が React Pagelet として公開する境界。
- *   5. SVG `path[d=...]` — アイコンの幾何形状。Instagram の DOM が公開する事実情報として扱う。
- *   6. JS が動的に付与する `__cpa-ig-*` 独自マーカークラス（counter / video container 識別用）。
- *
- * 意図的に避けているセレクタ:
- *   - 難読化された生成 class 名（例: `.x9f619.xjbqb8w...`）
- *     → Instagram の internal build ID と紐づいており、デプロイのたびに値が変わる。
- *     → 安定性ゼロ + リバースエンジニアリング・ライセンスリスクが残るため使用禁止。
- *
- * 機能 ID と body クラスの対応は instagram-cleaner.js の InstagramCleaner.BODY_CLASS で定義。
- */
-
-/* =============================================================
-   1. Reels 削除（サイドバー / モバイル下部ナビ / プロフィール内タブ）
-   ============================================================= */
-/* 入口だけを完全一致（? 付きを含む）で隠し、個別リール（/reels/<id>/）は残す。
-   末尾一致はプロフィール内のリールタブ用（/explore/tags/reels/ は除く）。 */
 html.__cpa-ig-reels a[href="/reels/"],
 html.__cpa-ig-reels a[href="/reels"],
 html.__cpa-ig-reels a[href^="/reels/?"],
@@ -36,16 +7,11 @@ html.__cpa-ig-reels [aria-label="Reels"],
 html.__cpa-ig-reels [aria-label="リール"] {
   display: none !important;
 }
-/* SVG path によるアイコン識別（aria-label が i18n で揺れるケースの保険） */
 html.__cpa-ig-reels a:has(svg path[d^="M2 12.001v3.449c0 2.849"]),
 html.__cpa-ig-reels [role="tablist"] > * :has(path[d^="M2 12.001v3.449c0 2.849"]) {
   display: none !important;
 }
 
-/* =============================================================
-   2. Explore 削除（サイドバー / モバイル下部ナビ）
-   ============================================================= */
-/* タグ・場所・検索（/explore/tags/ 等）のリンクは残すため、完全一致（? 付きを含む）にする。 */
 html.__cpa-ig-explore a[href="/explore/"],
 html.__cpa-ig-explore a[href="/explore"],
 html.__cpa-ig-explore a[href^="/explore/?"],
@@ -54,49 +20,28 @@ html.__cpa-ig-explore [aria-label="Explore"],
 html.__cpa-ig-explore [aria-label="発見"] {
   display: none !important;
 }
-/* 注意: `[aria-label="検索"]` は Explore (発見) ではなく
- * 左サイドバーの「検索パネルを開く」ボタン (Search panel toggle) に対応する。
- * 日本語 UI では Explore = 「発見」/ Search = 「検索」と別ラベルなので、
- * Explore 削除セレクタに含めると Search パネルボタンを誤って隠してしまう。 */
-/* モバイルナビの虫眼鏡アイコンは `a[href="/explore/"]` のリンクごと上のルールで非表示になる。
- * SVG だけを透明にする旧ルールは、見えない押せる領域（検索ボタンなど Explore 以外）を残す恐れがあったため廃止した。 */
 
-/* =============================================================
-   3. ストーリー段非表示（ホームフィード）
-   ============================================================= */
-/* data-pagelet による意味論的識別が最も安定 */
 html.__cpa-ig-stories main [data-pagelet="story_tray"],
 html.__cpa-ig-stories main [role="presentation"]:has([data-pagelet="story_tray"]) {
   display: none !important;
 }
-/* ARIA ラベルベースのフォールバック */
 html.__cpa-ig-stories main [aria-label="Stories"],
 html.__cpa-ig-stories main [aria-label="ストーリーズ"] {
   display: none !important;
 }
 
-/* =============================================================
-   4. Stories URL ホーム遷移時の表示前隠蔽（JS の URL リダイレクト前のチラ見せ防止）
-   ============================================================= */
 html.__cpa-ig-stories-all main [data-pagelet*="story"],
 html.__cpa-ig-stories-all section[role="dialog"] [aria-label*="Story"],
 html.__cpa-ig-stories-all section[role="dialog"] [aria-label*="ストーリー"] {
   display: none !important;
 }
-/* 旧: dialog 内の Like / Share / Send を薄くするルールは、ストーリー以外の投稿モーダルの
- * ボタンまで薄くし（pointer-events は子 SVG にしか効かず見た目と挙動も食い違う）、CSS だけでは
- * ストーリー閲覧に限定できないため廃止した。ストーリーは URL リダイレクトが本体。 */
 
-/* =============================================================
-   5. Threads 誘導非表示（サイドバー / モバイル下部ナビ）
-   ============================================================= */
 html.__cpa-ig-threads a[href*="threads.net"],
 html.__cpa-ig-threads a[href*="threads.com"],
 html.__cpa-ig-threads [aria-label="Threads"],
 html.__cpa-ig-threads [aria-label="スレッド"] {
   display: none !important;
 }
-/* @ ロゴ的な SVG path（モバイル下部ナビの Threads アイコン形状） */
 @media only screen and (max-width: 768px) {
   html.__cpa-ig-threads a:has(svg path[d^="M141.537 88.9883"]),
   html.__cpa-ig-threads svg path[d^="M141.537 88.9883"] {
@@ -104,25 +49,13 @@ html.__cpa-ig-threads [aria-label="スレッド"] {
   }
 }
 
-/* =============================================================
-   6. いいね数・フォロワー数非表示
-   ============================================================= */
-/* JS の markCounterButtons() が動的に付与するマーカー（数値ラベル判定済み）。
-   フィード <article> 内の数値ボタン + プロフィールヘッダの投稿/フォロワー/フォロー中
-   <a> / <span> を一括で隠す。Instagram が href を空にしたため、href ベースの attribute
-   セレクタは廃止し、JS 側のテキストパターン判定に一本化した。 */
 html.__cpa-ig-vanity .__cpa-ig-hide-counter {
   display: none !important;
 }
 
-/* =============================================================
-   7. 投稿内の動画ブロック
-   ============================================================= */
-/* 利用者が「この動画を再生」で解除した記事（__cpa-ig-article-allow）は動画を隠さない。 */
 html.__cpa-ig-block-videos article:not(.__cpa-ig-article-allow) video {
   display: none !important;
 }
-/* JS の markArticlesContainingVideo() が <article> に付与するマーカー */
 html.__cpa-ig-block-videos article.__cpa-ig-article-video:not(.__cpa-ig-article-allow) [aria-label="Toggle audio"],
 html.__cpa-ig-block-videos article.__cpa-ig-article-video:not(.__cpa-ig-article-allow) [aria-label="Play"],
 html.__cpa-ig-block-videos article.__cpa-ig-article-video:not(.__cpa-ig-article-allow) [aria-label="Pause"],
@@ -131,9 +64,6 @@ html.__cpa-ig-block-videos article.__cpa-ig-article-video:not(.__cpa-ig-article-
 html.__cpa-ig-block-videos article.__cpa-ig-article-video:not(.__cpa-ig-article-allow) [aria-label="ミュート"] {
   display: none !important;
 }
-/* 動画の枠だけを置き換える表示（JS が video の隣へ挿入）。記事全体は覆わず、投稿者・キャプション・
-   操作列はそのまま使える。背景と文字は常にこの組で指定し、Instagram の配色変数には依存しない
-   （通常 17:1 以上、ボタン枠・文字とも 4.5:1 以上）。 */
 .__cpa-ig-blocked-note {
   display: none;
 }
@@ -145,7 +75,6 @@ html.__cpa-ig-block-videos article:not(.__cpa-ig-article-allow) .__cpa-ig-blocke
   justify-content: center;
   gap: 12px;
   width: 100%;
-  /* 同寸で重なる純正の操作 overlay より手前に出し、マウスでも押せるようにする。 */
   position: relative;
   z-index: 1;
   min-height: 200px;
@@ -168,7 +97,6 @@ html.__cpa-ig-block-videos article:not(.__cpa-ig-article-allow) .__cpa-ig-blocke
   font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
   cursor: pointer;
 }
-/* フォーカスは二重リング（内側に背景色の隙間、外側に文字色の輪郭）。 */
 .__cpa-ig-blocked-note-btn:focus-visible,
 .__cpa-ig-notice-btn:focus-visible {
   outline: 2px solid currentColor;
@@ -188,35 +116,20 @@ html.__cpa-ig-block-videos article:not(.__cpa-ig-article-allow) .__cpa-ig-blocke
   }
 }
 
-/* =============================================================
-   8. コメント欄非表示
-   ============================================================= */
-/* 先制非表示（flash 体感ラグ消滅）: instagram-early.js が document_start で
-   `__cpa-ig-comments-pre` を `<html>` に付与し、Instagram の安定 class `_a9ym`
-   を直系子に持つ wrapper `<div>` を即時非表示にする。`_a9ym` は per-comment UL なので
-   その親 div を `:has()` で隠せば、**post caption** (`_a9z6` に同居している) を巻き込まず
-   コメントだけを正確に消せる。instagram-cleaner.js の structural detection が間に合わない
-   極短時間の flash を消す。DIV 構造のコメントレイアウトは `_a9ym` を持たないためここで
-   は効かず、instagram-cleaner.js の triple-gate detection が fallback として動作する。 */
 html.__cpa-ig-comments-pre div:has(> ul._a9ym) {
   display: none !important;
 }
-/* JS マーカー由来（最も確実 + DIV 構造もカバー） — instagram-cleaner.js の
-   markCommentElements() で動的に付与される。入力フォーム / View all comments リンク /
-   コメントリスト UL/DIV (article + main + dialog 全スコープ) の 3 種を identifies。 */
 html.__cpa-ig-comments .__cpa-ig-comment-input,
 html.__cpa-ig-comments .__cpa-ig-comment-view,
 html.__cpa-ig-comments .__cpa-ig-comment-list {
   display: none !important;
 }
 
-/* コメント追加表示はアイコンだけでなくボタンを隠し、空の操作領域を残さない。 */
 html.__cpa-ig-comments button:has(svg[aria-label="他のコメントを見る"]),
 html.__cpa-ig-comments button:has(svg[aria-label="Load more comments" i]),
 html.__cpa-ig-comments button:has(svg[aria-label="View more comments" i]) {
   display: none !important;
 }
-/* コメントアイコン (SVG) — aria-label による意味論的識別 */
 html.__cpa-ig-comments [aria-label="Comment"],
 html.__cpa-ig-comments [aria-label="コメント"],
 html.__cpa-ig-comments [aria-label="コメントする"],
@@ -224,7 +137,6 @@ html.__cpa-ig-comments svg[aria-label="Comment"],
 html.__cpa-ig-comments svg[aria-label="コメント"] {
   display: none !important;
 }
-/* コメント入力フィールド — placeholder/aria-label の意味論的識別 */
 html.__cpa-ig-comments textarea[aria-label*="comment" i],
 html.__cpa-ig-comments textarea[aria-label*="コメント"],
 html.__cpa-ig-comments textarea[placeholder*="comment" i],
@@ -232,31 +144,19 @@ html.__cpa-ig-comments textarea[placeholder*="コメント"] {
   display: none !important;
 }
 
-/* =============================================================
-   9. Notes 非表示
-   ============================================================= */
 html.__cpa-ig-notes [aria-label="Note"],
 html.__cpa-ig-notes [aria-label="Notes"],
 html.__cpa-ig-notes [aria-label="ノート"] {
   display: none !important;
 }
 
-/* =============================================================
-   10. 新規メッセージカウンター非表示（DM の赤バッジ）
-   ============================================================= */
-/* DM 入口リンク内のバッジだけを対象にし、未読スレッドやリンク自体は残す。 */
 html.__cpa-ig-msg-counters a[href="/direct/inbox/"] [aria-label*="unread" i],
 html.__cpa-ig-msg-counters a[href="/direct/inbox/"] [aria-label*="new message" i],
 html.__cpa-ig-msg-counters a[href="/direct/inbox/"] [aria-label*="未読"],
-/* 言語に依存しない構造判定: JS が DM 入口リンク内の数字だけのバッジへ付けるマーカー */
 html.__cpa-ig-msg-counters .__cpa-ig-msg-badge {
   display: none !important;
 }
 
-/* =============================================================
-   11. リダイレクト通知（Reels / Explore / Stories をホームへ飛ばした理由と回避手段）
-   ============================================================= */
-/* JS が body 直下へ 1 回だけ挿入し、閉じる・自動クローズ・機能 OFF で撤去する。動きは使わない。 */
 .__cpa-ig-notice {
   box-sizing: border-box;
   position: fixed;
@@ -282,7 +182,6 @@ html.__cpa-ig-msg-counters .__cpa-ig-msg-badge {
 .__cpa-ig-notice-text {
   padding: 0 4px;
 }
-/* モバイルは下部ナビの上に出す。 */
 @media only screen and (max-width: 768px) {
   .__cpa-ig-notice {
     bottom: calc(72px + env(safe-area-inset-bottom, 0px));

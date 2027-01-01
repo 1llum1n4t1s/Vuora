@@ -1,8 +1,4 @@
 "use strict";
-// youtube-player-controls.js（isolated world 側の橋渡し・設定パネル）。
-// 本番ソースを vm で動かし、保存値の通知（onStored）・MAIN との postMessage・設定パネルの操作を外から検証する。
-// 押し下げ判定: 全テストを「残す」。対象は IIFE 内の関数で純粋関数として呼べず、DOM・chrome.runtime・postMessage への
-// 効果は UI の層でしか確かめられない。命令の検証（limits）は src 取り出し候補（onMessage の無名関数、cccc 6）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -40,7 +36,6 @@ const load = ({ pathname = "/watch" } = {}) => {
     removeEventListener: (type, fn) => { handlers[type] = (handlers[type] ?? []).filter((h) => h !== fn); },
     postMessage: (data, origin) => posted.push({ ...JSON.parse(data), origin }),
     __cpaYouTubeOverlay: {
-      // 本番のオーバーレイと同じく、名前ごとに操作欄（overlay）へ部品を載せる。
       mount(name, node) {
         const overlay = new FakeElement("div");
         overlay.className = "__cpa-ypc-overlay";
@@ -86,7 +81,6 @@ const load = ({ pathname = "/watch" } = {}) => {
     panel: () => mounted.get("player")?.querySelector(".__cpa-ypc-settings"),
     inputs: () => env.panel().querySelectorAll("input, select"),
     input: (label) => env.inputs().find((i) => i.getAttribute("aria-label") === label),
-    // 利用者の操作（isTrusted あり）として change を流し、保存の往復が済むまで待つ。
     async change(input, mutate) { mutate?.(input); input.dispatch("change", { isTrusted: true }); await flush(); },
   });
   return env;

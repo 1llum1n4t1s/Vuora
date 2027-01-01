@@ -34,7 +34,6 @@
       enabled = true;
       pageUrl = location.href;
       lifecycleTimer = setInterval(() => {
-        // DOM が変わらない SPA 遷移・context 失効も取得中止へ接続する。
         if (!contextAlive()) { enabled = false; runner.stop(); return; }
         if (pageUrl !== location.href) {
           resetRequests();
@@ -77,18 +76,25 @@
     document.querySelectorAll(`.${C.TOTAL_ROOT_CLASS}`).forEach((node) => node.remove());
   }
 
+  /** 表示言語を指定した URL の接頭辞（`/-/en`・`/-/zh_CN`）。パスの前置きはこれだけを認める。 */
+  const LANGUAGE_PREFIX = /^\/-\/[a-z]{2}(?:_[A-Z]{2})?(?=\/)/;
+  const pathOf = (url) => url.pathname.replace(LANGUAGE_PREFIX, "");
+  /** このページの接頭辞に合わせた URL を組み立てる。 */
+  const languageUrl = (path) => new URL((new URL(location.href).pathname.match(LANGUAGE_PREFIX)?.[0] ?? "") + path, location.origin);
+
   function checkedUrl(raw, kind) {
     const url = new URL(raw, location.origin);
     if (url.origin !== location.origin || url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("URL");
+    const path = pathOf(url);
     if (kind === "manage") {
-      if (!/^\/auto-deliveries\/?$/.test(url.pathname)
+      if (!/^\/auto-deliveries\/?$/.test(path)
         || !["shipId", "deliveryBundleId", "deliveryDate"].every((key) => url.searchParams.get(key))) throw new Error("Manage URL");
       if ([...url.searchParams.keys()].some((key) => !C.MANAGE_QUERY_KEYS.includes(key))) throw new Error("Manage parameters");
     } else if (kind === "subscription") {
-      if (url.pathname !== "/auto-deliveries/ajax/subscription" || !url.searchParams.get("subscriptionId") || !url.searchParams.get("shipId")) throw new Error("Subscription URL");
+      if (path !== "/auto-deliveries/ajax/subscription" || !url.searchParams.get("subscriptionId") || !url.searchParams.get("shipId")) throw new Error("Subscription URL");
     } else if (kind === "history") {
       const keys = ["clientName", "deliveryHistoryPageNumber", "subscriptionId", "isAjax"];
-      if (url.pathname !== "/auto-deliveries/deliveryHistory"
+      if (path !== "/auto-deliveries/deliveryHistory"
         || url.searchParams.get("clientName") !== "ddp"
         || url.searchParams.get("deliveryHistoryPageNumber") !== "1"
         || url.searchParams.get("isAjax") !== "0"
@@ -96,15 +102,14 @@
         || [...url.searchParams.keys()].some((key) => !keys.includes(key))
         || keys.some((key) => url.searchParams.getAll(key).length !== 1)) throw new Error("History URL");
     } else if (kind === "order") {
-      if (url.pathname !== "/gp/css/summary/edit.html/ref=rcxsubs_mys2_delivery"
+      if (path !== "/gp/css/summary/edit.html/ref=rcxsubs_mys2_delivery"
         || !/^\d{3}-\d{7}-\d{7}$/.test(url.searchParams.get("orderID") ?? "")
         || [...url.searchParams.keys()].some((key) => key !== "orderID")
         || url.searchParams.getAll("orderID").length !== 1) throw new Error("Order URL");
-    } else if (!/^\/dp\/[A-Z0-9]{10}(?:\/ref=[^/]*)?\/?$/.test(url.pathname)) throw new Error("Product URL");
+    } else if (!/^\/dp\/[A-Z0-9]{10}(?:\/ref=[^/]*)?\/?$/.test(path)) throw new Error("Product URL");
     return url;
   }
 
-  // 待機中の要求も中止可能。稼働数は世代をまたいで管理して同時数の上限を守る。
   function acquire(signal) {
     return new Promise((resolve, reject) => {
       const entry = { start, cancel };
@@ -145,14 +150,12 @@
         const html = await response.text();
         if (!current(token)) throw new Error("Stale");
         const doc = new DOMParser().parseFromString(html, "text/html");
-        // HTML 全体・住所・アカウント情報は保持せず、集計に必要な値だけを返す。
         return extractPage(doc, kind, asin);
       } finally {
         running--;
         while (waiting.length && running < C.FETCH_CONCURRENCY) waiting.shift().start();
       }
     })();
-    // 失敗も保持し、MutationObserver の発火ごとの再試行を避ける。
     requests.set(key, promise);
     return promise;
   }
@@ -167,8 +170,6 @@
   function subscriptionId(tile) {
     const ids = new Set();
     let outerScope = null;
-    // コメントは tile の二段上に置かれる現行 DOM に対応する。
-    // 別商品の ID を誤採用しないよう、単一 tile の祖先だけを最大5段調べる。
     for (let scope = tile, depth = 0; scope && depth <= 5; scope = scope.parentElement, depth++) {
       const count = scope.querySelectorAll(C.DELIVERY_ITEM_SELECTOR).length
         + (scope.matches(C.DELIVERY_ITEM_SELECTOR) ? 1 : 0);
@@ -184,7 +185,7 @@
         const bytes = Uint8Array.from(atob(match[1]), (c) => c.charCodeAt(0));
         const id = JSON.parse(new TextDecoder().decode(bytes))?.["k-data"]?.subscriptionId;
         if (typeof id === "string" && id.length && id.length <= 512) ids.add(id);
-      } catch { /* 他の注入コメントは対象外。内容は記録しない。 */ }
+      } catch { }
       if (ids.size > 1) return null;
     }
     return ids.size === 1 ? [...ids][0] : null;
@@ -219,7 +220,6 @@
   function extractPage(doc, kind, asin) {
     if (kind === "manage") return { items: [...detailItemsByTile(doc).values()], expected: expectedCount(doc) };
     if (kind === "history") {
-      // 最新行の URL が不正でも、後続の古い注文へ読み替えない。
       const link = doc.querySelector('#deliveryHistoryPopover table a[href]');
       if (!link) throw new Error("Missing history");
       return checkedUrl(link.getAttribute("href"), "order").href;
@@ -231,8 +231,8 @@
         for (const link of row.querySelectorAll('[data-component="itemTitle"] a[href]')) {
           try {
             const url = checkedUrl(link.getAttribute("href"), "product");
-            ids.add(url.pathname.match(/^\/dp\/([A-Z0-9]{10})/)[1]);
-          } catch { /* 商品タイトル以外の URL は単価の対応付けに使わない。 */ }
+            ids.add(pathOf(url).match(/^\/dp\/([A-Z0-9]{10})/)[1]);
+          } catch { }
         }
         if (!ids.has(asin)) continue;
         if (ids.size !== 1) throw new Error("Ambiguous ordered product");
@@ -249,20 +249,18 @@
       for (const link of doc.querySelectorAll('a[href*="/dp/"]')) {
         try {
           const candidate = checkedUrl(link.getAttribute("href"), "product");
-          const asin = candidate.pathname.match(/^\/dp\/([A-Z0-9]{10})/)[1];
-          products.set(asin, new URL(`/dp/${asin}`, location.origin).href);
-        } catch { /* 許可範囲外のリンクは取得しない。 */ }
+          const asin = pathOf(candidate).match(/^\/dp\/([A-Z0-9]{10})/)[1];
+          products.set(asin, languageUrl(`/dp/${asin}`).href);
+        } catch { }
       }
       if (products.size !== 1) throw new Error("Ambiguous product");
       const histories = new Set();
       for (const link of doc.querySelectorAll('a[href*="/auto-deliveries/deliveryHistory"]')) {
-        try { histories.add(checkedUrl(link.getAttribute("href"), "history").href); } catch { /* 不正な履歴 URL は使用しない。 */ }
+        try { histories.add(checkedUrl(link.getAttribute("href"), "history").href); } catch { }
       }
       const [productAsin, productUrl] = [...products][0];
       return { asin: productAsin, productUrl, historyUrl: histories.size === 1 ? [...histories][0] : null };
     }
-    // 表示上の savingsPercentage は参考価格からの総割引率であり、定期便割引とは異なる。
-    // Amazon の定期便専用フィールドで base / tier の割引率を対応付ける。
     const baseDiscounts = [...doc.querySelectorAll('input[name="items[0.base][additionalParameters][recurringDelivery][discount]"]')]
       .map((node) => node.getAttribute("value")?.normalize("NFKC").trim())
       .filter((value) => /^\d+(?:\.\d+)?$/.test(value ?? ""))
@@ -289,7 +287,7 @@
   async function referencePrice(item, manageUrl) {
     if (!item.id || item.discount === null) throw new Error("Missing identity");
     const manage = checkedUrl(manageUrl, "manage");
-    const detailUrl = new URL("/auto-deliveries/ajax/subscription", location.origin);
+    const detailUrl = languageUrl("/auto-deliveries/ajax/subscription");
     detailUrl.search = new URLSearchParams({
       subscriptionId: item.id, shipId: manage.searchParams.get("shipId"),
       clientName: "ddp", ref_: "myd_hub_ddp", sourcePage: "ddp",
@@ -297,7 +295,6 @@
     const { asin, productUrl, historyUrl } = await readPage(detailUrl.href, "subscription");
     const product = await readPage(productUrl, "product");
     if (product.asin !== asin) throw new Error("ASIN mismatch");
-    // 複数の割引率・単価でプランが曖昧な場合は、価格未掲載として履歴へ進めない。
     if (product.ambiguousDiscount || product.blocks.some((block) => new Set(block.prices).size > 1)) throw new Error("Ambiguous current plan");
     const prices = new Set();
     for (const { discounts, prices: values } of product.blocks) {
@@ -306,7 +303,6 @@
     }
     if (prices.size > 1) throw new Error("Ambiguous price");
     if (prices.size === 1) return { price: [...prices][0], previous: false };
-    // 商品の同定・取得が成功したうえで現在の定期便価格だけがない場合に限る。
     if (!historyUrl || new URL(historyUrl).searchParams.get("subscriptionId") !== item.id) throw new Error("Missing price history");
     const orderUrl = await readPage(historyUrl, "history");
     const price = await readPage(orderUrl, "order", asin);
@@ -325,7 +321,6 @@
     return {
       total, reference: items.some((item) => item.price === null),
       previous: values.some((value) => value.previous),
-      // 前回の価格で補った商品の数（どの分が推定か分かるように注記へ出す）。
       previousCount: values.filter((value) => value.previous).length,
     };
   }
@@ -349,9 +344,6 @@
     if (!enabled || pageUrl !== location.href) return;
     for (const section of document.querySelectorAll(C.SECTION_SELECTOR)) {
       const target = section.querySelector(C.INSERT_TARGET_SELECTOR);
-      // 従来画面の価格ノードだけでは全明細の読込完了・単価と数量を確認できない。
-      // 価格が一部だけ描画されていても、部分合計を確定額として表示しない。
-      // 再読み込みしても取得できないので、再試行は案内しない。
       if (target) showTotal(target, { status: "failed", retryable: false });
     }
     const overview = [];
@@ -363,7 +355,7 @@
         try {
           const url = checkedUrl(link.getAttribute("href"), "manage");
           if (url.searchParams.get("deliveryBundleId") === card.id) urls.set(url.href, url);
-        } catch { /* 管理リンク以外は無視。 */ }
+        } catch { }
       }
       if (urls.size !== 1) { showTotal(card, { status: "failed" }); continue; }
       const url = [...urls.keys()][0];
@@ -375,12 +367,10 @@
       overviewSources.set(card, source);
       overview.push({ card, url, source });
     }
-    // ノード置換・再追加も更新として扱い、同じ URL の失効は走査ごとに一度にまとめる。
     for (const url of changedUrls) {
       requests.delete(url);
       manageVersions.set(url, manageVersions.get(url) + 1);
     }
-    // 全カードの変更検出後に世代を読む。同じ URL を共有するカードにも失効を反映する。
     for (const { card, url, source } of overview) {
       const signature = `${manageVersions.get(url) ?? 0}|${source}`;
       renderAsync(card, card, signature, async () => {
@@ -388,7 +378,6 @@
         return totalItems(detail.items, detail.expected, url);
       });
     }
-    // 同期走査中の解析だけを共有し、次の走査では再利用されたノードも読み直す。
     const itemsByTile = detailItemsByTile(document);
     const items = [...itemsByTile.values()];
     const expected = expectedCount(document);
@@ -397,7 +386,6 @@
       const target = section.querySelector(C.DELIVERY_TARGET_SELECTOR);
       if (!target) continue;
       const own = [...section.querySelectorAll(C.DELIVERY_ITEM_SELECTOR)].map((tile) => itemsByTile.get(tile));
-      // 画面全体の件数で読込完了を確認し、配送ごとの単価×数量を計算する。
       const complete = expected !== null && expected === items.length;
       const signature = `${pageSignature}|${JSON.stringify(own)}`;
       renderAsync(section, target, signature, () => {
@@ -422,7 +410,6 @@
     const label = ready ? (state.previous ? msg("amazonTotalPreviousReference", "Estimated total (includes previous prices)")
       : state.reference ? msg("amazonTotalReference", "Estimated total (current prices)") : msg("amazonTotalText", "Total"))
       : state.status === "loading" ? msg("amazonTotalLoading", "Loading total…") : msg("amazonTotalUnavailable", "Could not retrieve the total");
-    // 注記: 推定を含むときは「請求額が変わりうる」と、前回の価格で補った点数。失敗時は再試行の方法。
     const notes = [];
     if (state.reference) notes.push(msg("amazonTotalReferenceNote", "The billed amount may change and coupons aren't included"));
     if (ready && state.previous && state.previousCount > 0) {
@@ -434,7 +421,6 @@
     const fingerprint = JSON.stringify([label, ready ? state.total : null, description, status, Boolean(ready && state.reference)]);
     if (root.dataset.value === fingerprint) return;
     root.dataset.value = fingerprint;
-    // 状態ごとに見た目を変える（CSS の data-status / data-estimate）。取得中は支援技術にも「更新中」と伝える。
     root.setAttribute("data-status", status);
     if (ready && state.reference) root.setAttribute("data-estimate", "true"); else root.removeAttribute("data-estimate");
     if (status === "loading") root.setAttribute("aria-busy", "true"); else root.removeAttribute("aria-busy");
@@ -448,7 +434,6 @@
     if (ready) {
       const price = document.createElement("span");
       price.className = `${rootClass}__price`;
-      // 表示言語に依らず桁区切りはカンマにそろえる（Amazon.co.jp は日本円の表記）。
       price.textContent = `¥${state.total.toLocaleString("ja-JP", { maximumFractionDigits: 2 })}`;
       inner.append(price);
     }

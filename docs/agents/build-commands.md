@@ -10,7 +10,10 @@ bun --bun run lint                 # ESLint v10 flat config + no-implicit-global
 bun --bun run test                 # node:test 互換テスト（件数は出力サマリ `tests N` を正とする）
 bun test ./test/actions.test.js    # 単一ファイル（--test-name-pattern で絞り込み可）
 pwsh -NoProfile -File zip.ps1      # ストア申請用 ZIP (Windows、Unix は ./zip.sh)
+bun --bun run verify:packages      # 一時フォルダーに配布物を作って verify-release-artifact.py で検証（版タグの前に実行。python が要る）
 ```
+
+`scripts/verify-package-isolation.ps1 -Root <未使用の絶対パス>` は、zip.ps1 が variant ごとの内容を作り、失敗しても既存の成果物や無関係なファイルを壊さないことを偽のソースで確かめる（作業フォルダーは残るので確認後に削除する）。
 
 Firefox 用 background の Chrome 専用ブロック除去は `scripts/strip-firefox-background.js` が正本で、`zip.ps1` / `zip.sh` / 配布 CI が共用する。
 

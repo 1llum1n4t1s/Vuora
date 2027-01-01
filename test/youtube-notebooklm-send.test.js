@@ -128,8 +128,8 @@ describe("guidance to choose the account again", () => {
     await rescan(env);
     assert.equal(shownText(env).includes("changed"), true);
     assert.equal(env.sent(LIST).length, 1);
-    await open(env); // 閉じる
-    await open(env); // 開き直す
+    await open(env);
+    await open(env);
     await rescan(env);
     assert.equal(env.sent(LIST).length, 2);
   });
@@ -347,20 +347,12 @@ describe("send", () => {
     assert.deepEqual(env.openCalls, []);
   });
 
-  it("success that was not opened opens the notebook in a new tab", async () => {
+  it("success that was not opened shows only a link", async () => {
     const env = await readyWatch();
-    env.handlers[SEND] = () => ({ ok: true, opened: false, url: "https://notebooklm.google.com/notebook/n1" });
-    await env.fns.send(null);
-    assert.deepEqual(env.openCalls, [["https://notebooklm.google.com/notebook/n1", "_blank", "noopener"]]);
-  });
-
-  it("a blocked new tab falls back to a link", async () => {
-    const env = await readyWatch();
-    env.openResult = null;
     env.handlers[SEND] = () => ({ ok: true, opened: false, url: "https://notebooklm.google.com/notebook/n1" });
     await env.fns.send(null);
     const link = env.fns.panelEl.children[0];
-    assert.deepEqual([link.tagName, link.href], ["A", "https://notebooklm.google.com/notebook/n1"]);
+    assert.deepEqual([env.openCalls, link.tagName, link.href], [[], "A", "https://notebooklm.google.com/notebook/n1"]);
   });
 
   it("success discards the cached notebook list and invalidates in-flight requests", async () => {
@@ -369,15 +361,6 @@ describe("send", () => {
     const before = env.fns.notebooksRequestId;
     await env.fns.send(null);
     assert.deepEqual([env.fns.notebooks, env.fns.notebooksRequestId], [null, before + 1]);
-  });
-
-  it("a window.open that throws falls back to a link", async () => {
-    const env = await readyWatch();
-    env.window.open = () => { throw new Error("blocked"); };
-    env.handlers[SEND] = () => ({ ok: true, opened: false, url: "https://notebooklm.google.com/notebook/n1" });
-    await env.fns.send(null);
-    const link = env.fns.panelEl.children[0];
-    assert.deepEqual([link.tagName, link.href], ["A", "https://notebooklm.google.com/notebook/n1"]);
   });
 
   it("success that was not opened and has no url opens nothing", async () => {

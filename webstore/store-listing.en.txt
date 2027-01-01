@@ -9,7 +9,7 @@ Chrome Web Store listing copy (English)
 Vuora
 
 ■ Summary (under 132 chars)
-A Chrome extension that locally tunes the readability, audio, and continuity of the page you are viewing.
+Local reading and audio tools for YouTube, Wikipedia, social media, and shopping pages.
 
 ■ Description (under 16,000 chars)
 Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them can be switched on and off individually, and all thirteen start OFF, so only the features you choose ever touch a page. The Color Picker and the Notepad are always available.
@@ -46,7 +46,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Article text, editing links and attribution stay in place, and nothing is redirected or fetched from elsewhere. Turning it off restores the original page.
 
 · 📦 Amazon Subscribe & Save total per delivery (OFF by default)
-  Shows a per-month total (unit price × quantity) on the Subscribe & Save management page of amazon.co.jp. When a price isn't listed, the current Subscribe & Save price is retrieved from Amazon, falling back to the previous delivery's unit price for a reference total. Billed amounts may change and coupons aren't included. No partial total is shown unless every item's price is available.
+  Shows a total for each delivery (unit price × quantity) on the Subscribe & Save management page of amazon.co.jp. When a price isn't listed, the current Subscribe & Save price is retrieved from Amazon, falling back to the previous delivery's unit price for a reference total. Billed amounts may change and coupons aren't included. No partial total is shown unless every item's price is available.
 
 · 🏆 Amazon jump-to-ranking button (OFF by default)
   Bestseller rank links sit in a different spot on every product page. This shows a "Best Sellers Rank" link under the product title, with the rank and the most specific category, that takes you to that subcategory ranking.
@@ -123,7 +123,7 @@ Under Settings you can sync settings across PCs through your browser's sync serv
 Productivity → Tools
 
 ■ Languages
-English, Japanese
+English, Japanese, Simplified Chinese, Traditional Chinese, Korean, Spanish, French, German, Brazilian Portuguese
 
 ------------------------------------------------------------
 
@@ -131,7 +131,7 @@ English, Japanese
 ------------------------------------------------------------
 
 ■ Store icon (128x128)
-→ images/icon-128.png
+→ icons/icon-128.png
 
 ■ Screenshots (1280x800), up to 5, at least 1
   Per locale (en ja zh_CN zh_TW ko es fr de pt_BR), 3 each: webstore/images/<locale>/screenshot-01.png to screenshot-03.png

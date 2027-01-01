@@ -1,6 +1,4 @@
 "use strict";
-// background.js の NotebookLM 連携（送信元の検証と、一覧・送信・アカウント列挙の 3 メソッド）を検証する。
-// fetch だけを fake にし、トークン取得 → RPC → 応答の解釈の流れは本物を動かす。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground, senders, fakeResponse, plain, settle } = require("./_background-harness");
@@ -36,7 +34,6 @@ const notebookLmServer = (overrides = {}) => (url, init) => {
     [N.RPC_SOURCE_LIMIT]: fakeResponse("plan without the plus icon"),
     [N.RPC_ADD_SOURCES]: fakeResponse(frame([])),
   };
-  // 実在する 0 以外の authuser は、番号 0 と違うアカウントのページを返す。
   const authuser = new URL(url).searchParams.get("authuser");
   if (key === "home" && authuser) defaults.home = fakeResponse(HOME_HTML.replace("first@", `user${authuser}@`));
   const value = key in overrides ? overrides[key] : defaults[key];

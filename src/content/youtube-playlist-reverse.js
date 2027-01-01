@@ -1,28 +1,6 @@
-// YouTube 再生リスト逆順再生（isolated world）
-//
-// チャンネル側の登録ミスで Part10 → Part1 のように逆向きに並んだ再生リストを、正しい順で見るための
-// 機能。動画ページの再生リスト欄に「逆順: ON/OFF」切り替えボタン、再生リストページに「逆順で再生」ボタンを置く。
-//
-// 役割分担:
-//   - 本ファイル: 設定の購読、ボタンの生成（chrome.i18n が使えるのは isolated world だけ）、
-//     再生リスト欄の並びを CSS で逆に見せるクラス、逆順にした再生リスト ID の保持。
-//   - youtube-playlist-reverse-main.js（MAIN world）: YouTube の移動処理を横取りして逆向きへ移す。
-//     本ファイルは postMessage で「今逆順にしている再生リスト ID」を通知し、2 秒ごとに送り直して
-//     生存を示す（拡張機能の無効化・更新で途絶えたら MAIN 側が横取りを止めて UI を撤去する）。
-//
-// 保存: 逆順にした再生リスト ID はタブ単位の sessionStorage にだけ置く（chrome.storage は使わず、
-//   設定同期・バックアップの対象外）。再読み込みや SPA 遷移では保たれ、別タブには引き継がない。
-//
-// 有効化: master `searchFixerEnabled` AND `searchFixerFeatures.playlistReverse`（既定 OFF）。
-//   この設定は「ボタンを表示するか」だけを決める。逆順にするかはボタン（再生リスト ID 単位・タブ内）で選び、
-//   設定を OFF にするとボタンも逆順も解除される。2 つの ON/OFF を混同させないよう、ボタンは「逆順: ON/OFF」と表示する。
-//   OFF・context 失効時はボタン・クラスを撤去し、MAIN 側へ停止を通知する。
-//   ミックス（RD〜）は自動生成で終わりのない再生リストのため対象外。
-
 (() => {
   if (window.__cpaPlaylistReverseRunning) return;
   window.__cpaPlaylistReverseRunning = true;
-  // 埋め込みプレイヤーには再生リスト欄がないため top frame のみ。
   if (window !== window.top) return;
   if (!chrome?.runtime?.id) return;
 
@@ -36,11 +14,8 @@
   const PLAY_CLASS = "__cpa-ypr-play";
   const HEARTBEAT_MS = 2000;
   const SVG_NS = "http://www.w3.org/2000/svg";
-  // 上下の矢印（並びの入れ替え）。YouTube のアイコンと同じ 24px 枠。
   const ICON_PATH = "M7 3 3 7h3v10h2V7h3L7 3Zm10 18 4-4h-3V7h-2v10h-3l4 4Z";
 
-  // 並びを逆にした直後・動画が切り替わった直後だけ、再生中の動画を一覧内で見える位置へ寄せる。
-  // YouTube は元の並びの位置へスクロールするため。期限を設け、利用者が一覧をスクロールしても引き戻さない。
   const SCROLL_WINDOW_MS = 2500;
 
   const session = crypto.randomUUID();
@@ -61,7 +36,7 @@
     try {
       const message = chrome?.i18n?.getMessage?.(key);
       if (message) return message;
-    } catch { /* context 失効時は既定文言 */ }
+    } catch { }
     return fallback;
   }
 
@@ -75,7 +50,7 @@
   }
 
   function saveLists() {
-    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(reversedLists)); } catch { /* 保存できなくてもこのページ内では保持する */ }
+    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(reversedLists)); } catch { }
   }
 
   function isReversed(listId) {
@@ -96,7 +71,7 @@
   }
 
   function post(message) {
-    try { window.postMessage(JSON.stringify({ channel: CHANNEL, session, ...message }), location.origin); } catch { /* 文書破棄中 */ }
+    try { window.postMessage(JSON.stringify({ channel: CHANNEL, session, ...message }), location.origin); } catch { }
   }
 
   /**
@@ -112,8 +87,6 @@
     post({ type: "state", listId });
   }
 
-  // ---------- UI ----------
-
   function createIcon() {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -126,7 +99,6 @@
   }
 
   function stopEvent(event) {
-    // 再生リスト欄の見出しはクリックで折りたたまれるため、ボタン操作を親へ伝えない。
     event.preventDefault();
     event.stopPropagation();
   }
@@ -135,7 +107,6 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = TOGGLE_CLASS;
-    // 文言は updateToggle が「逆順: ON / OFF」の状態表示に更新する（機能設定の ON/OFF と混同させない）。
     const label = document.createElement("span");
     label.className = "__cpa-ypr-state";
     button.append(createIcon(), label);
@@ -144,7 +115,6 @@
       const listId = currentListId();
       if (!listId) return;
       setReversed(listId, !isReversed(listId));
-      // ON にした直後も再生中の動画を見える位置へ寄せる。
       scrolledKey = null;
       pendingScroll = null;
       render();
@@ -187,7 +157,6 @@
         container.append(button);
       }
       updateToggle(button, reversed);
-      // 並びは CSS（column-reverse）で逆に見せるだけで、YouTube の DOM 順は変えない。
       panel.classList.toggle(PANEL_CLASS, reversed);
       if (reversed) revealSelected(panel, listId);
     }
@@ -246,7 +215,6 @@
       const anchor = lastItemLink(root, listId);
       if (!anchor) return;
       setReversed(listId, true);
-      // YouTube 自身のリンクを押して SPA 遷移させる（独自の URL 組み立て・再読み込みをしない）。
       anchor.click();
     });
     wrap.append(button);
@@ -259,7 +227,6 @@
     const placed = new Set();
     if (listId && browse) {
       for (const actions of browse.querySelectorAll("yt-flexible-actions-view-model")) {
-        // 「すべて再生」は同じ再生リストの /watch へのリンクを持つ。持たない操作列には置かない。
         const playAll = [...actions.querySelectorAll('a[href*="/watch"]')].find((anchor) => {
           try { return new URL(anchor.href, location.origin).searchParams.get("list") === listId; } catch { return false; }
         });
@@ -308,11 +275,8 @@
     if (event.source !== window || event.origin !== location.origin || typeof event.data !== "string" || event.data.length > 256) return;
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
-    // MAIN 側が後から読み込まれた場合も、すぐに現在の状態を渡す。
     if (data?.channel === CHANNEL && data.type === "available" && active) postState(true);
   }
-
-  // ---------- activate / deactivate ----------
 
   function activate() {
     if (active) return;
@@ -320,7 +284,7 @@
     reversedLists = loadLists();
     lastPosted = undefined;
     observer = new MutationObserver(scheduleRender);
-    try { observer.observe(document.documentElement, { childList: true, subtree: true }); } catch { /* 文書破棄中 */ }
+    try { observer.observe(document.documentElement, { childList: true, subtree: true }); } catch { }
     document.addEventListener("yt-navigate-finish", scheduleRender, true);
     window.addEventListener("message", onMessage);
     heartbeat = setInterval(() => {
@@ -351,6 +315,8 @@
     post({ type: "stop" });
   }
 
+  removeUI();
+
   CleanerCore.subscribeStored({
     keys: [StorageKeys.SEARCH_FIXER_ENABLED, StorageKeys.SEARCH_FIXER_FEATURES],
     applyAction: Actions.APPLY_SEARCH_FIXER_CS,
@@ -362,7 +328,6 @@
     },
   });
 
-  // bfcache 凍結は状態を残し、実際の破棄だけ解放する（youtube-broadcast-clock.js と同じ）。
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) deactivate();
   });

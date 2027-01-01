@@ -1,6 +1,5 @@
 "use strict";
 
-// 記事の実ノードを新しい閲覧構造へ組み込み、解除時は元の配置へ戻す。
 (() => {
   if (window !== window.top || window.__cpaWikipediaReaderRunning) return;
   window.__cpaWikipediaReaderRunning = true;
@@ -26,23 +25,20 @@
   let showReferenceTimer = 0;
   let pendingReferenceAnchor = null;
   let describedBy = null;
-  // このページで標準の脚注プレビューを一度でも確認したら、ポインター操作では自前のカードを出さない。
   let standardReferences = false;
   let modern = null;
-  // 表示モードで省いた図表の位置に置くボタン → その下の省略要素。
   const omittedButtons = new Map();
   const nativeNotes = new Set();
   const THEME_CLASSES = ["skin-theme-clientpref-day", "skin-theme-clientpref-night", "skin-theme-clientpref-os"];
   let siteThemeClass = null;
   let appliedThemeClass = null;
-  // Wikipedia の夜間指定が背景画像ごと消さないよう、対象外の印（notheme）を付けた要素。
+  const SITE_THEME_ATTRIBUTE = "data-cpa-wiki-site-theme";
+  const NOTHEME_ATTRIBUTE = "data-cpa-wiki-notheme";
   const keptImages = new Set();
   let imageSeen = new WeakSet();
-  // 脚注カードは標準プレビューの表示待ち（約0.5秒）より後に出し、標準があれば譲る。
   const REFERENCE_DELAY = 800;
   const DARK_THEMES = ["dark", "grey", "deep-ocean", "nature", "one-dark", "dracula", "nord", "monokai", "solarized-dark", "github-dark"];
   const FACTS_LIMIT = 520;
-  // 標準の表示設定のうち、Vuora の値が上書きするもの（Vector 2022 の外観メニュー）。
   const NATIVE_SETTINGS = [
     ["font", "skin-client-prefs-vector-feature-custom-font-size"],
     ["width", "skin-client-prefs-vector-feature-limited-width"],
@@ -53,27 +49,144 @@
     linkStyle: "data-cpa-wiki-links", articleStyle: "data-cpa-wiki-article-style",
   };
   const assignedIds = new Map();
-  // 新レイアウトで「左レールに目次を常時表示し、基本情報を導入部の右へ浮かべる」幅。
-  // CSS の @media (min-width: 1000px) と同じ値を保つこと（片方だけ変えると開閉の初期状態と見た目がずれる）。
   const WIDE_LAYOUT = "(min-width: 1000px)";
-  // readableLayout OFF の浮動目次は従来どおり 1400px 以上で開く。
   const FLOATING_CONTENTS = "(min-width: 1400px)";
-  // 目次を既定で開く画面幅か。新レイアウトでは左レールが出る幅、従来の浮動目次では 1400px 以上。
   const contentsOpenByDefault = () => matchMedia(modern ? WIDE_LAYOUT : FLOATING_CONTENTS).matches;
+
+  const MOVED_ATTRIBUTE = "data-cpa-wiki-moved";
+  const POSITION = "vuora-article-position:";
+  let moveNumber = 0;
+  function markPosition(node) {
+    const anchor = document.createComment(POSITION + ++moveNumber);
+    node.setAttribute(MOVED_ATTRIBUTE, String(moveNumber));
+    node.before(anchor);
+    return anchor;
+  }
+
+  const commentsIn = node => [...node.childNodes ?? []].flatMap(child => child.nodeType === 8 ? [child] : commentsIn(child));
+
+  function numberLegacyMarks() {
+    const comments = commentsIn(document.body);
+    const elementsOf = name => [...document.querySelector("." + prefix + name)?.children ?? []]
+      .filter(child => child.nodeType === 1 && child.tagName !== "SUMMARY" && !child.classList.contains(prefix + "rail"));
+    const pair = (anchor, node, number) => {
+      anchor.textContent = POSITION + number;
+      node.setAttribute(MOVED_ATTRIBUTE, String(number));
+    };
+    const leads = comments.filter(comment => comment.textContent === "vuora-lead-image");
+    const lead = elementsOf("lead");
+    if (leads.length === 1 && lead.length === 1) pair(leads[0], lead[0], 8);
+    let positions = comments.filter(comment => comment.textContent === "vuora-article-position");
+    for (const [frame, inner, number] of [["facts", "facts-body", 6], ["display", "display", 7]]) {
+      const anchor = document.querySelector("." + prefix + frame)?.nextSibling;
+      if (!positions.includes(anchor)) continue;
+      positions = positions.filter(comment => comment !== anchor);
+      const nodes = elementsOf(inner);
+      if (nodes.length === 1) pair(anchor, nodes[0], number);
+    }
+    const groups = ["topbar", "notices", "site-menu", "reading-grid", "footer"].map(elementsOf).filter(nodes => nodes.length);
+    if (positions.length === groups.length && groups.every(nodes => nodes.length === 1)) groups.forEach(([node], index) => pair(positions[index], node, index + 1));
+    for (const comment of comments) if (["vuora-article-position", "vuora-lead-image"].includes(comment.textContent)) comment.remove();
+  }
+
+  function positionComments() {
+    const found = new Map();
+    for (const comment of commentsIn(document.body)) {
+      if (!comment.textContent.startsWith(POSITION)) continue;
+      const number = comment.textContent.slice(POSITION.length);
+      found.set(number, [...(found.get(number) ?? []), comment]);
+    }
+    return found;
+  }
+
+  function themeFromPage() {
+    const script = [...document.querySelectorAll("script")].find(el => /^\s*\(function\(\)\{var className="/.test(el.textContent))?.textContent;
+    const served = /var className="([^"]*)"/.exec(script ?? "")?.[1].split(" ") ?? [];
+    const cookieName = /\(\?:\^\|; \)(\w+mwclientpreferences)=/.exec(script ?? "")?.[1];
+    const cookie = cookieName && (document.cookie ?? "").split("; ").find(item => item.startsWith(cookieName + "="));
+    const chosen = cookie ? cookie.slice(cookieName.length + 1).split(/%2C|,/i) : [];
+    const theme = list => THEME_CLASSES.find(name => list.includes(name));
+    return theme(served) && (theme(chosen) ?? theme(served));
+  }
+
+  function recoverSiteMarks() {
+    const root = document.documentElement;
+    const theme = root.getAttribute(SITE_THEME_ATTRIBUTE) ?? (root.classList.contains(prefix + "override-theme") ? themeFromPage() : null);
+    const present = THEME_CLASSES.slice(0, 2).find(name => root.classList.contains(name));
+    if (present && THEME_CLASSES.includes(theme) && theme !== present) {
+      root.classList.remove(present);
+      root.classList.add(theme);
+    }
+    root.removeAttribute(SITE_THEME_ATTRIBUTE);
+    for (const style of [...document.querySelectorAll("style")]) {
+      if (style.classList.contains(prefix + "appearance") || style.textContent.includes(":root." + prefix + "active {")) style.remove();
+    }
+    for (const el of document.querySelectorAll(`[${NOTHEME_ATTRIBUTE}]`)) {
+      el.classList.remove("notheme");
+      el.removeAttribute(NOTHEME_ATTRIBUTE);
+    }
+    for (const el of document.querySelectorAll("." + prefix + "flat")) {
+      el.style.removeProperty(SURFACE_IMAGE);
+      if (el.getAttribute("style") === "") el.removeAttribute("style");
+    }
+    for (const el of document.querySelectorAll(SURFACE_CLASSES.map(name => "." + name).join(", "))) el.classList.remove(...SURFACE_CLASSES);
+    for (const heading of document.querySelectorAll(`h2[id^="${prefix}section-"], h3[id^="${prefix}section-"]`)) heading.removeAttribute("id");
+    for (const anchor of document.querySelectorAll(`[aria-describedby*="${prefix}reference"]`)) {
+      const rest = anchor.getAttribute("aria-describedby").split(" ").filter(id => id !== prefix + "reference").join(" ");
+      if (rest) anchor.setAttribute("aria-describedby", rest);
+      else anchor.removeAttribute("aria-describedby");
+    }
+  }
+
+  function recoverPreviousLayout() {
+    recoverSiteMarks();
+    const classed = (...names) => [...document.querySelectorAll(names.map(name => "." + prefix + name).join(", "))];
+    for (const node of classed("omitted", "native-note", "facts-more", "article-header", "toc", "reference", "image-dialog")) node.remove();
+    for (const node of classed("shown")) node.classList.remove(prefix + "shown");
+    const root = document.documentElement;
+    root.classList.remove(...["active", "readable", "previews", "dark", "hide-appearance", "narrow", "measure", "modern", "contents",
+      ...NATIVE_SETTINGS.map(([name]) => "override-" + name)].map(name => prefix + name));
+    for (const attribute of Object.values(appearanceAttributes)) root.removeAttribute(attribute);
+    const shell = document.querySelector("." + prefix + "shell");
+    if (!shell) return;
+
+    numberLegacyMarks();
+    const comments = positionComments();
+    const moved = [...document.querySelectorAll(`[${MOVED_ATTRIBUTE}]`)];
+    const numberOf = node => node.getAttribute(MOVED_ATTRIBUTE);
+    for (const number of [...new Set(moved.map(numberOf))].sort((a, b) => b - a)) {
+      const nodes = moved.filter(node => numberOf(node) === number);
+      const anchors = comments.get(number) ?? [];
+      for (const node of nodes) {
+        node.removeAttribute(MOVED_ATTRIBUTE);
+        const holder = node.closest("." + prefix + "shell");
+        if (!holder) continue;
+        if (nodes.length === 1 && anchors.length === 1 && !node.contains(anchors[0])) anchors[0].replaceWith(node);
+        else holder.before(node);
+      }
+    }
+    for (const anchors of comments.values()) for (const anchor of anchors) anchor.remove();
+
+    const containers = classed("lead", "display", "facts-body", "facts", "site-menu", "rail", "topbar", "notices", "reading-grid", "footer", "shell");
+    for (const container of containers.reverse()) {
+      for (const child of [...container.children]) if (child.tagName === "SUMMARY") child.remove();
+      for (const child of [...container.childNodes]) container.before(child);
+      container.remove();
+    }
+  }
 
   function moveInto(node, target) {
     if (!node?.parentNode || !target || target.contains(node)) return;
-    const anchor = document.createComment("vuora-article-position");
-    node.before(anchor);
+    const anchor = markPosition(node);
     modern.moves.push({ node, anchor, target, parent: anchor.parentNode });
     target.append(node);
   }
 
-  // 狭い画面で基本情報を閉じている間は、代表画像だけをカードの前へ出す。読込済みの実ノードを移すので再取得しない。
   function restoreLeadImage(state) {
     const lead = state?.lead;
     if (!lead) return;
     state.lead = null;
+    lead.node.removeAttribute(MOVED_ATTRIBUTE);
     if (lead.anchor.isConnected && lead.holder.contains(lead.node)) lead.anchor.replaceWith(lead.node);
     else lead.anchor.remove();
     lead.holder.remove();
@@ -84,13 +197,11 @@
     if (!state?.facts) return;
     if (matchMedia(WIDE_LAYOUT).matches || state.facts.open || appearance.articleStyle === "text") return restoreLeadImage(state);
     if (state.lead) return;
-    // 旗などの小さな画像は代表画像にしない。
     const image = [...state.facts.querySelectorAll("a.mw-file-description img, a.image img")].find(img => Number(img.getAttribute("width")) >= 100);
     const node = image?.closest("a");
     if (!node) return;
     const holder = document.createElement("div"); holder.className = prefix + "lead";
-    const anchor = document.createComment("vuora-lead-image");
-    node.before(anchor);
+    const anchor = markPosition(node);
     state.facts.before(holder);
     holder.append(node);
     state.lead = { node, holder, anchor };
@@ -104,7 +215,6 @@
     syncFactsClip();
   }
 
-  // 長い基本情報は先頭だけを見せる。行は DOM に残し、CSS の高さ制限だけで畳む。
   function syncFactsClip() {
     const state = modern;
     if (!state?.more) return;
@@ -126,10 +236,9 @@
     const focused = document.activeElement;
     const replacedPage = state.sourceRoot && !state.sourceRoot.isConnected && !!document.querySelector("body > .mw-page-container");
     modern = null;
-    // 目次は独立した機能なので、レイアウトだけの解除では維持する。
     if (contents && state.shell.contains(contents)) document.body.append(contents);
-    for (const { anchor, target, parent } of state.moves.toReversed()) {
-      // 移動先に残るサイト所有ノードを戻す。サイトによる置換やID変更も保持する。
+    for (const { node: movedNode, anchor, target, parent } of state.moves.toReversed()) {
+      movedNode.removeAttribute(MOVED_ATTRIBUTE);
       const current = [...target.childNodes].filter(node => !state.owned.has(node));
       if (target.isConnected && anchor.isConnected) anchor.replaceWith(...current);
       else {
@@ -168,7 +277,6 @@
     const rail = document.createElement("aside"); rail.className = prefix + "rail";
     const footer = document.createElement("div"); footer.className = prefix + "footer";
     grid.append(rail); shell.append(topbar, notices, grid, footer);
-    // Wikipedia の委任イベントが参照するページ祖先を維持する。
     (content.closest(".mw-page-container-inner") ?? document.body).append(shell);
     modern = { shell, rail, grid, article: source, content, sourceRoot: content.closest(".mw-page-container"), moves: [], owned: new Set([shell, topbar, notices, grid, rail, footer]) };
     moveInto(document.querySelector(".vector-header-container") ?? document.querySelector("body > header"), topbar);
@@ -185,11 +293,8 @@
     modern.contentAnchor = modern.moves.find(item => item.node === content)?.anchor;
     moveInto(document.getElementById("footer"), footer);
 
-    // 題名・言語ボタン・記事の操作（ツールバー）は Wikipedia の実ノードを元の場所に残し、CSS の grid だけで
-    // 「題名 → 説明 → 閲覧/編集/履歴＋言語」の順に並べる。移動しないので、言語メニューの初期化と復元に影響しない。
     const description = source.querySelector(".shortdescription")?.textContent.trim();
     if (description) {
-      // 説明文だけが独自ノード。題名バーの直後に置き、読み上げ順も「題名 → 説明」にする。
       const header = document.createElement("header"); header.className = prefix + "article-header";
       const text = document.createElement("p"); text.className = prefix + "description";
       text.textContent = description; header.append(text);
@@ -202,7 +307,6 @@
     if (infobox && !infobox.closest(".navbox, .metadata")) {
       const facts = document.createElement("details"); facts.className = prefix + "facts";
       const rows = [...infobox.tBodies].flatMap(body => [...body.rows]);
-      // 通常の項目／値の表だけを行ごとの2列に整え、複雑な結合セルは元の表構造で表示する。
       if (rows.some(row => row.cells.length === 2 && row.cells[0].tagName === "TH") && rows.every(row =>
         row.cells.length <= 2 && [...row.cells].every(cell => cell.rowSpan === 1)
         && (row.cells.length === 1 || [...row.cells].every(cell => cell.colSpan === 1)))) facts.classList.add(prefix + "facts-compact");
@@ -211,22 +315,15 @@
       const more = document.createElement("button"); more.type = "button"; more.className = prefix + "facts-more"; more.hidden = true;
       facts.append(factsBody, more);
       modern.owned.add(facts).add(summary).add(factsBody).add(more);
-      // 基本情報は元の位置（導入部の先頭）に置く。広い画面ではそこから右へ浮かべる（右列がある幅では CSS が右列へ張り出させ、
-      // それ以外では導入文が横に回り込む）。
-      // 位置を変えないので、節構造の違うパーサー出力でも同じ経路で動き、復元も元の位置コメントだけで済む。
       infobox.before(facts);
       moveInto(infobox, factsBody);
       Object.assign(modern, { facts, factsBody, more });
-      // 広い画面ではカードを開き、狭い画面では閉じた状態から始める。利用者が一度でも開閉したら画面幅の変更で上書きしない。
       facts.open = matchMedia(WIDE_LAYOUT).matches;
       summary.addEventListener("click", () => { modern.factsTouched = true; });
       facts.addEventListener("toggle", () => { syncLeadImage(); syncFactsClip(); });
       more.addEventListener("click", () => expandFacts(!facts.classList.contains(prefix + "facts-expanded")));
-      // 切り抜いた先へフォーカス移動やページ内検索が届くと内側がスクロールするので、全部開いて見せる。
       factsBody.addEventListener("scroll", () => { if (factsBody.scrollTop > 0) expandFacts(true); });
     }
-    // 右の「表示」パネル（文字サイズ・幅・色）は読書中のノイズになるため、閉じた折りたたみに入れる。
-    // 実ノード(nav)を移すだけで内容は複製しない。Vector の「非表示」操作で中身が無くなれば CSS で枠ごと消す。
     const appearanceNav = content.querySelector(".vector-column-end nav.vector-appearance-landmark");
     if (appearanceNav) {
       const display = document.createElement("details"); display.className = prefix + "display";
@@ -238,8 +335,6 @@
       modern.display = display;
     }
     document.documentElement.classList.add(prefix + "modern");
-    // 基本情報が右列へ張り出す配置（position: absolute）では、記事本文より長いカードがフッターへ重ならないよう、
-    // はみ出す高さを測って本文グリッドの下余白へ足す。カードや本文の大きさが変わるたびに測り直す（画像の読込・開閉・フォント）。
     if (modern.facts && typeof ResizeObserver === "function") {
       modern.factsObserver = new ResizeObserver(scheduleFactsOverflow);
       modern.factsObserver.observe(modern.facts);
@@ -255,7 +350,6 @@
     syncFactsClip();
     let extra = 0;
     const facts = state.facts;
-    // 張り出し配置（absolute）のときだけ測る。本文列内に浮かべる配置では、本文の高さにカードが含まれる。
     if (facts?.isConnected && getComputedStyle(facts).position === "absolute") {
       const overflow = facts.getBoundingClientRect().bottom + parseFloat(getComputedStyle(facts).marginBottom || "0") - state.content.getBoundingClientRect().bottom;
       extra = Math.max(0, Math.ceil(overflow));
@@ -282,7 +376,6 @@
     for (let parent = target.parentElement; parent; parent = parent.parentElement) {
       if (parent instanceof HTMLDetailsElement && !parent.open) { parent.open = true; opened = true; }
       if (parent === modern.factsBody && !modern.facts.classList.contains(prefix + "facts-expanded")) {
-        // 先頭だけ見せている基本情報の中なら、全部開いてから移動し直す。
         if (modern.facts.classList.contains(prefix + "facts-long")) opened = true;
         expandFacts(true);
       }
@@ -290,8 +383,6 @@
     if (opened) target.scrollIntoView({ block: "start" });
   }
 
-  // 文言取得は manifest で先に読み込む ScanRunner の共有ヘルパーに寄せる。
-  // fallback に "" を渡し、未定義キー・context 失効時も従来どおり空文字を返す（textContent に "undefined" を出さない）。
   const msg = (key) => ScanRunner.safeMsg(key, "");
   const article = () => document.querySelector("#mw-content-text .mw-parser-output");
   function isArticle() {
@@ -321,7 +412,6 @@
     referenceAnchor = null;
   }
 
-  // 標準の脚注プレビュー（Reference Previews / ReferenceTooltips ガジェット）が出ているか。
   function standardReferenceShown() {
     const shown = !!document.querySelector(".mwe-popups-type-reference, .rt-tooltip .reference-text, .rt-tooltip .mw-reference-text");
     if (shown) standardReferences = true;
@@ -361,7 +451,6 @@
     omittedButtons.clear();
   }
 
-  // 中身があると分かった要素は覚えて、大きな表の textContent を描画のたびに作り直さない。
   const filled = new WeakSet();
   function hasContent(node) {
     if (filled.has(node)) return true;
@@ -370,7 +459,6 @@
     return found;
   }
 
-  // 表示モードで省く要素の位置へ、その場で表示できるボタンを置く。連続する省略要素は1つにまとめる。
   function syncOmitted() {
     const style = appearance.articleStyle;
     const source = article();
@@ -391,7 +479,6 @@
     }
     if (style === "text" && modern?.facts && !runs.some(run => run.includes(modern.facts))) runs.push([modern.facts]);
     const used = new Set();
-    // 表示の切り替えで省略の対象から外れた要素は、表示中の印を外す。
     const dropped = new Set([...omittedButtons.values()].flat());
     for (const run of runs) {
       let button = run[0].previousElementSibling;
@@ -430,7 +517,6 @@
     for (const [name] of NATIVE_SETTINGS) document.documentElement.classList.remove(prefix + "override-" + name);
   }
 
-  // Vuora の値が勝つ標準の表示設定は操作できるように見せず、理由を示す。
   function syncNativeSettings() {
     const overridden = { font: true, width: features.readableLayout || features.narrowContent, theme: appearance.theme !== "original" };
     for (const [name, id] of NATIVE_SETTINGS) {
@@ -444,7 +530,6 @@
     }
   }
 
-  // Wikipedia の明暗指定を Vuora のテーマに合わせ、夜間用の配色がテーマへ混ざらないようにする。dark が null なら元へ戻す。
   function syncSiteTheme(dark) {
     const root = document.documentElement;
     const present = THEME_CLASSES.find(name => root.classList.contains(name));
@@ -454,10 +539,14 @@
         root.classList.add(siteThemeClass);
       }
       siteThemeClass = appliedThemeClass = null;
+      root.removeAttribute(SITE_THEME_ATTRIBUTE);
       return;
     }
     if (!present) return;
-    if (present !== appliedThemeClass) siteThemeClass = present;
+    if (present !== appliedThemeClass) {
+      siteThemeClass = present;
+      root.setAttribute(SITE_THEME_ATTRIBUTE, present);
+    }
     const wanted = THEME_CLASSES[dark ? 1 : 0];
     appliedThemeClass = wanted;
     if (present !== wanted) {
@@ -466,10 +555,6 @@
     }
   }
 
-  // Wikipedia の夜間指定には `background: inherit` で url() の画像（地球儀など）まで消すものがある。
-  // 画像を指定する CSS があるのに夜の計算値から消えた要素にだけ、Wikipedia 自身の除外クラス notheme を付けて残す。面の色は syncSurfaces が直す。
-  // この指定はリンクを対象にしないので、外部リンクのアイコン（数百件になる）は調べない。
-  // 明暗指定を切り替えて見比べると大きな記事全体の再計算が増えるため、夜の状態（syncSiteTheme の後）だけを読む。
   function imageSelectors() {
     const found = ['[style*="url("]'];
     const walk = (rules) => {
@@ -480,14 +565,17 @@
       }
     };
     for (const sheet of document.styleSheets) {
-      try { walk(sheet.cssRules); } catch { /* 別オリジンのスタイルシートは読めない */ }
+      try { walk(sheet.cssRules); } catch { }
     }
     return found;
   }
 
   function keepBackgroundImages(keep) {
     if (!keep) {
-      for (const el of keptImages) el.classList.remove("notheme");
+      for (const el of keptImages) {
+        el.classList.remove("notheme");
+        el.removeAttribute(NOTHEME_ATTRIBUTE);
+      }
       keptImages.clear();
       imageSeen = new WeakSet();
       return;
@@ -497,10 +585,8 @@
       .flatMap(container => [container, ...container.querySelectorAll("*")])
       .filter(el => !imageSeen.has(el));
     if (!fresh.length) return;
-    // :is() は解釈できないセレクター（疑似要素など）を読み飛ばすので、まとめて1回で引ける。
     const styled = new Set(document.querySelectorAll(`:is(${imageSelectors().join(",")})`));
     const imageOf = el => getComputedStyle(el).backgroundImage ?? "";
-    // 親から順に調べる。親に画像が戻ると、夜間指定の inherit で子にも同じ画像が写るので、その子にも付ける。
     for (const el of fresh) {
       imageSeen.add(el);
       const own = styled.has(el);
@@ -510,6 +596,7 @@
       const has = image.includes("url(");
       if (own ? has : !has || image !== imageOf(el.parentElement)) continue;
       el.classList.add("notheme");
+      el.setAttribute(NOTHEME_ATTRIBUTE, "");
       keptImages.add(el);
     }
   }
@@ -545,22 +632,16 @@
     } catch { return false; }
   }
 
-  // --- テーマと食い違う面の置き換え ---
-  // 記事テンプレートは固定の背景色・文字色を持つため、個別の指定ではなく実際の計算値を見て判定する。
   const SURFACE_ROOTS = "#mw-content-text, #catlinks";
   const SURFACE_SKIP = "img, svg, canvas, video, audio, math, style, script, .mwe-math-element, .mw-highlight, .locmap, .legend-color, .mw-kartographer-map, .mwe-popups";
   const SURFACE_CLASSES = ["surface", "flat", "t-ink", "t-link", "t-dark", "t-light"].map(name => prefix + name);
-  // 面の背景画像のうちグラデーションの層だけを抜いた値を、要素ごとに CSS へ渡す変数。
   const SURFACE_IMAGE = "--cpa-wiki-bg";
-  // 計算値の background-image を層に分ける（url() は画像、関数は入れ子2段まで）。
   const IMAGE_LAYER = /url\("(?:\\.|[^"\\])*"\)|[\w-]+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|none/g;
   let surfaceSeen = new WeakSet();
   let surfaceSkipped = new WeakSet();
   let surfaceBackgrounds = new WeakMap();
   let surfaceKey = "";
-  // 変数を足した要素の、足す前と後の style 属性の文字列。解除で元の書き方へ戻すために控える。
   const surfaceStyles = new Map();
-  // 後回しの塗りを打ち切るための世代と、1回に読み取る要素数。
   let surfaceRun = 0;
   const SURFACE_CHUNK = 1500;
 
@@ -571,7 +652,6 @@
     }
     for (const [el, [before, after]] of surfaceStyles) {
       const untouched = el.getAttribute("style") === after;
-      // 適用中にサイトが style を変えていたら上書きせず、足した変数だけを外す。
       if (!untouched) el.style.removeProperty(SURFACE_IMAGE);
       else if (before !== null) el.setAttribute("style", before);
       if (before === null && (untouched || el.getAttribute("style") === "")) el.removeAttribute("style");
@@ -583,7 +663,6 @@
     surfaceBackgrounds = new WeakMap();
   }
 
-  // rgb() / rgba() / color(srgb …) / #rrggbb を [r, g, b, a] にする。他の形式は null。
   function parseColor(value) {
     const text = String(value).trim();
     if (text.startsWith("#")) {
@@ -612,7 +691,6 @@
   const chroma = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b);
   const composite = (top, base) => [0, 1, 2].map(i => top[i] * top[3] + base[i] * (1 - top[3])).concat(1);
 
-  // 明暗がテーマと食い違う面か。淡色テーマでは、テーマの地色から浮く白・淡色の箱も対象にする。
   function mismatched(color, theme) {
     const light = luminance(color);
     if (theme.dark) return light > 0.18;
@@ -635,7 +713,6 @@
     return { fill: fill && fill[3] > 0.3 ? fill : null, colors, gradient };
   }
 
-  // 要素の下地になる色。記録の無い要素はテーマの地色の上にある。
   function backgroundOf(el, theme) {
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
       const found = surfaceBackgrounds.get(node);
@@ -644,7 +721,6 @@
     return { color: theme.panel };
   }
 
-  // 面に置き換える要素を読み取る（文書順に渡すこと）。DOM は変えない。
   function findSurfaces(elements, theme) {
     const surfaces = [];
     for (const el of elements) {
@@ -652,14 +728,11 @@
       const { fill, colors, gradient } = backgroundsOf(style);
       if (!colors.length) continue;
       const bad = colors.some(color => mismatched(color, theme));
-      // 鮮やかな色の表のセル・小さな札は意味を持つことが多いので、色を残して文字色で読めるようにする。
       const semantic = !gradient && fill && chroma(fill) >= 40 && (el.matches("td, th") || style.display.startsWith("inline"));
       if (bad && !semantic && el.textContent.trim()) {
-        // 消すのは食い違う色のグラデーションだけ。url() の画像（地球儀やアイコン）は同じ層の位置に残す。
         surfaces.push([el, gradient ? style.backgroundImage.match(IMAGE_LAYER)?.map(layer => layer.includes("gradient(") && !layer.startsWith("url(") ? "none" : layer).join(", ") : null]);
         surfaceBackgrounds.set(el, { color: theme.soft });
       } else if (fill || gradient) {
-        // 残す背景は文字の下地になる。グラデーションは地色から最も離れた停止色で読みやすさを判定する。
         const under = backgroundOf(el.parentElement, theme).color;
         const [color] = colors.map(stop => composite(stop, under)).sort((a, b) => distance(b, under) - distance(a, under));
         surfaceBackgrounds.set(el, { color });
@@ -679,7 +752,6 @@
     }
   }
 
-  // 読みにくい文字の要素と、付ける文字色のクラスを読み取る。面を置き換えた後に呼ぶ。
   function findTexts(elements, theme) {
     const texts = [];
     for (const el of elements) {
@@ -701,7 +773,6 @@
     for (const [el, name] of texts) el.classList.add(prefix + name);
   }
 
-  // 世代が変わった（解除・テーマ切替・対象外）ら null を返して打ち切る。読み取りは間で譲り、書き込みは呼び出し側がまとめる。
   async function readInChunks(elements, read, run) {
     const found = [];
     for (let start = 0; start < elements.length; start += SURFACE_CHUNK) {
@@ -721,7 +792,6 @@
     if (texts) applyTexts(texts);
   }
 
-  // 読み取りと書き込みをまとめ、大きな記事でもスタイル再計算を数回に抑える。処理済みの要素は再訪しない。
   function syncSurfaces(dark) {
     const root = document.documentElement;
     if (appearance.theme === "original") return resetSurfaces();
@@ -736,7 +806,6 @@
       for (const el of [container, ...container.querySelectorAll("*")]) {
         if (surfaceSeen.has(el)) continue;
         surfaceSeen.add(el);
-        // 親から順に来るので、祖先まで辿らずに「親が対象外か」で内側も除ける（大きな記事で効く）。
         if (el.matches(SURFACE_SKIP) || surfaceSkipped.has(el.parentElement)) surfaceSkipped.add(el);
         else fresh.push(el);
       }
@@ -744,7 +813,6 @@
     if (!fresh.length) return;
     let near = fresh, rest = [];
     if (fresh.length > SURFACE_CHUNK) {
-      // 大きな記事は画面内（下地の判定に要る先祖も含む）を先に塗って白い箱を見せず、残りは後で塗る。
       const shown = new Set();
       for (const el of fresh) {
         const box = el.getBoundingClientRect();
@@ -762,7 +830,6 @@
   function makeImageCanvas(source, maxEdge) {
     if (!source.complete || source.naturalWidth < 1 || source.naturalHeight < 1) return null;
     if (!allowedImageSource(source)) return null;
-    // 表示用 canvas だけを使い、再取得・画素の読出し・保存を行わない。
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, maxEdge / Math.max(source.naturalWidth, source.naturalHeight));
     canvas.width = Math.round(source.naturalWidth * scale);
@@ -798,7 +865,6 @@
       selected?.setAttribute("aria-current", "location");
       syncContentsChapters();
       if (!selected || !contents.open) return;
-      // 記事の位置は動かさず、目次内のスクロール領域だけを追従させる。
       const scroller = [contents.closest("." + prefix + "rail"), contents.querySelector("nav")].find(el => el && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight);
       if (!scroller) return;
       const item = selected.getBoundingClientRect(), box = scroller.getBoundingClientRect();
@@ -807,7 +873,6 @@
     });
   }
 
-  // 目次の小見出しは、現在の章（とフォーカス中の章）だけを開く。リンクは DOM に残す。
   function syncContentsChapters() {
     const open = new Set([currentContentsLink, document.activeElement]
       .map(link => contentsEntries.find(entry => entry.link === link)?.chapter).filter(chapter => chapter > 0));
@@ -816,7 +881,6 @@
     }
   }
 
-  // 左レールに常設する幅では、見出しの操作で一覧を消せないようにする。
   function syncContentsSummary() {
     const summary = contents?.firstElementChild;
     if (!summary) return;
@@ -883,7 +947,6 @@
       link.textContent = item.text;
       contentsEntries.push({ heading: headings[index], link, item: li, chapter, sub: item.sub });
       link.addEventListener("click", () => {
-        // 左レールに常設できない幅では、項目を選んだら一覧を閉じて本文を見せる。
         if (!contentsOpenByDefault()) contents.open = false;
       }, { signal: listeners.signal });
       li.append(link);
@@ -908,7 +971,6 @@
     reference.style.top = Math.max(8, Math.min(rect.bottom + 8, innerHeight - reference.offsetHeight - 8)) + "px";
   }
 
-  // 同じ記事の脚注を指すリンクなら、本文を持つ要素を返す。
   function referenceSource(anchor) {
     let url;
     try { url = new URL(anchor.href); } catch { return null; }
@@ -921,7 +983,6 @@
     return source.textContent.trim() ? source : null;
   }
 
-  // サイト由来の HTML は挿入せず、テキストと http/https のリンクだけを要素として組み直す。
   function appendReference(source, target) {
     let budget = 1800;
     const walk = (node, out) => {
@@ -933,7 +994,7 @@
           out.append(document.createTextNode(text));
         } else if (child.nodeType === 1 && !child.matches('style, script, link, .mw-cite-backlink, [style*="display:none"], [style*="display: none"]')) {
           let url = null;
-          if (child.matches("a[href]")) { try { url = new URL(child.href, location.href); } catch { /* 壊れた URL はテキストとして扱う */ } }
+          if (child.matches("a[href]")) { try { url = new URL(child.href, location.href); } catch { } }
           if (url && (url.protocol === "https:" || url.protocol === "http:")) {
             const link = document.createElement("a"); link.href = url.href;
             out.append(link);
@@ -983,7 +1044,6 @@
 
   function onReferenceLeave(event) {
     const link = event.target.closest?.("a");
-    // リンク内の子要素どうしの移動は離脱にしない。
     if (!link || (event.relatedTarget && link.contains(event.relatedTarget))) return;
     if (link === pendingReferenceAnchor) cancelPendingReference();
     if (!reference || link !== referenceAnchor || (event.relatedTarget && reference.contains(event.relatedTarget))) return;
@@ -1014,9 +1074,8 @@
     const caption = document.createElement("p");
     caption.textContent = imageCaption(source);
     imageDialog.append(close, image, caption);
-    // 作者・ライセンス・原寸はファイルページにあるので、移る操作を残す。
     let filePage = null;
-    try { filePage = new URL(opener.href, location.href); } catch { /* リンク先が無い画像 */ }
+    try { filePage = new URL(opener.href, location.href); } catch { }
     if (filePage && (filePage.protocol === "https:" || filePage.protocol === "http:")) {
       const link = document.createElement("a");
       link.href = filePage.href;
@@ -1036,7 +1095,6 @@
     if (!document.body.classList.contains("mw-interlanguage-selector-disabled") || !event.target.closest?.("#p-lang-btn-sticky-header")) return;
     const checkbox = document.getElementById("p-lang-btn-checkbox");
     if (!checkbox || checkbox.disabled) return;
-    // 固定ヘッダー側は一覧を持たないため、同じ標準メニューへ案内する。
     event.preventDefault();
     event.stopPropagation();
     const menu = checkbox.closest("#p-lang-btn");
@@ -1058,11 +1116,9 @@
     if (!listeners) {
       listeners = new AbortController();
       const signal = listeners.signal;
-      // 標準の MediaViewer などが先に処理した場合は譲るため、document より後の window で受ける。
       window.addEventListener("click", onImageClick, { signal });
       document.addEventListener("click", onLanguageFallback, { capture: true, signal });
       document.addEventListener("click", (ev) => {
-        // クリックで閉じるときは焦点を戻さない（目次の見出しへ戻すと、次の Space で開き直す）。戻すのは Esc だけ。
         if (contents && !contents.contains(ev.target)) dismissContents(false);
       }, { capture: true, signal });
       document.addEventListener("pointerover", onReferenceEnter, { signal });
@@ -1085,20 +1141,15 @@
       window.addEventListener("resize", () => { positionReference(); scheduleContentsPosition(true); scheduleFactsOverflow(); }, { signal });
       window.addEventListener("hashchange", revealHashTarget, { signal });
       window.addEventListener("beforeprint", () => {
-        // beforeprint が続けて来ても、印刷前の開閉は最初の値を保つ。
         if (modern?.facts) { modern.printFactsOpen ??= modern.facts.open; modern.facts.open = true; syncLeadImage(); }
       }, { signal });
       window.addEventListener("afterprint", () => {
         if (modern?.facts && typeof modern.printFactsOpen === "boolean") modern.facts.open = modern.printFactsOpen;
         delete modern?.printFactsOpen;
       }, { signal });
-      // 画面幅の境界を跨いだら、目次と基本情報を「その幅の既定の開閉」へ合わせる。
-      // 基本情報は利用者が自分で開閉した後は触らない。境界は新レイアウト（WIDE_LAYOUT）と従来の浮動目次（FLOATING_CONTENTS）で別。
       for (const query of [WIDE_LAYOUT, FLOATING_CONTENTS]) {
         matchMedia(query).addEventListener("change", () => {
-          // 目次は、そのレイアウトの境界を跨いだときだけ既定へ戻す（もう一方の境界では利用者の開閉を保つ）。
           if (contents && query === (modern ? WIDE_LAYOUT : FLOATING_CONTENTS)) contents.open = contentsOpenByDefault();
-          // 印刷は紙の幅へ切り替わって境界を跨ぐので、その間は開いたままにする。
           if (modern?.facts && !modern.factsTouched && query === WIDE_LAYOUT && modern.printFactsOpen === undefined) modern.facts.open = matchMedia(WIDE_LAYOUT).matches;
           syncContentsSummary();
           syncLeadImage();
@@ -1119,18 +1170,16 @@
     root.classList.toggle(prefix + "dark", dark);
     syncSiteTheme(appearance.theme === "original" ? null : dark);
     keepBackgroundImages(appearance.theme !== "original" && dark);
-    // 利用者が幅を変えていないときだけ、段落の行長に上限を付ける。
     root.classList.toggle(prefix + "measure", appearance.contentWidth === WikipediaReader.DEFAULT_APPEARANCE.contentWidth);
     for (const [key, attribute] of Object.entries(appearanceAttributes)) root.setAttribute(attribute, appearance[key]);
     if (!appearanceStyle?.isConnected) {
       appearanceStyle = document.createElement("style");
+      appearanceStyle.className = prefix + "appearance";
       document.head.append(appearanceStyle);
     }
     const font = WikipediaReader.FONTS.find(({ key }) => key === appearance.font);
     const headingFont = WikipediaReader.FONTS.find(({ key }) => key === appearance.headingFont);
     const selectedFonts = [...new Set([font, headingFont].filter(Boolean))];
-    // 選択された書体だけを宣言し、ブラウザが必要なウェイトを遅延読込する。
-    // src は固定の同梱ファイルだけに限定し、サイトや設定由来の URL を受け取らない。
     const faces = selectedFonts.flatMap(selected => [[400, selected.regular], [700, selected.bold]].map(([weight, file]) =>
       `@font-face { font-family: "${prefix}${selected.key}"; src: url("${chrome.runtime.getURL("src/fonts/wikipedia/" + file)}") format("woff2"); font-weight: ${weight}; font-display: swap; }`
     )).join("\n");
@@ -1161,6 +1210,7 @@
     observeTarget: () => document.documentElement,
     observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] },
   });
+  recoverPreviousLayout();
   CleanerCore.subscribeStored({
     keys,
     applyAction: Actions.APPLY_WIKIPEDIA_CS,

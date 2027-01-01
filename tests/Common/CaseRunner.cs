@@ -7,8 +7,6 @@ using System.Runtime.ExceptionServices;
 
 namespace Kagayoi.Tests
 {
-    // 外部のテストフレームワークを足さず、PowerShell の Add-Type で読み込める最小の実行器。
-    // 失敗は最後にまとめて例外にし、1件目で止めない。skip は理由を必ず表示する。
     public sealed class CaseRunner
     {
         private readonly string label;
@@ -44,7 +42,6 @@ namespace Kagayoi.Tests
             if (!condition) throw new InvalidOperationException("expected true: " + what);
         }
 
-        // 例外の型と、メッセージ全体を比べる。例外が出なければ失敗。
         public static TException Throws<TException>(Action action, string? expectedMessage = null) where TException : Exception
         {
             try { action(); }
@@ -56,7 +53,6 @@ namespace Kagayoi.Tests
             throw new InvalidOperationException("expected " + typeof(TException).Name + " but nothing was thrown");
         }
 
-        // リフレクション経由の呼び出しで、元の例外をそのまま投げ直す。
         public static object? Invoke(Type type, string method, params object?[] arguments)
         {
             MethodInfo target = type.GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)

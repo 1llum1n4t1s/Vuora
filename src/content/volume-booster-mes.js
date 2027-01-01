@@ -67,45 +67,29 @@
   if (window.__cpaVolumeBoosterMesRunning === true) return;
   window.__cpaVolumeBoosterMesRunning = true;
 
-  // Firefox (Gecko) 専用ガード: 拡張機能 URL スキームで判定する。Chrome 系は
-  // chrome-extension:// を返すため、万一 manifest drift で Chrome に注入されても即 return する。
   try {
     if (!chrome.runtime.getURL("").startsWith("moz-extension://")) return;
   } catch {
     return;
   }
 
-  // EME (DRM) 多用サイトでは MES attach で動画音声が完全無音化するため起動自体を skip。
-  // Firefox には tabCapture フォールバックが無いので、これらのサイトでは音量ブースターは
-  // 効かない (音は普通に出る)。判定リストは actions-volume.js の VolumeBooster.EME_HOSTS に集約。
   if (VolumeBooster.isEmeHost(location.hostname)) return;
 
-  // WeakMap<HTMLMediaElement, AudioState>。要素が GC されれば state も自動解放される。
   const STATE = new WeakMap();
-  // attach 済み要素の反復用レジストリ (Set<WeakRef<HTMLMediaElement>>)。
-  // WeakMap は反復できないため、設定適用 / bypass / teardown はここを回す。
   const ATTACHED = new Set();
-  // EME 検出済み要素（期待される安全回避）と、実装上の attach 失敗要素を分離して管理する。
   const EME_DETECTED = new WeakSet();
   const ATTACH_REJECTED = new WeakSet();
-  // attach 試行中フラグ (probe の await 越し二重 attach の race 防止)。
   const ATTACHING = new WeakSet();
-  // watchMedia 済み要素 (per-element listener の二重登録防止)。teardown で new WeakSet() に差し替え。
   let watchedMedia = new WeakSet();
-  // 全 media / document listener の一括解除用 (video-fill.js の metaListenerCtrl パターン)。
   let listenerCtrl = new AbortController();
-  // document レベルの user-activation resume listener 登録済みフラグ。
   let gestureResumeAttached = false;
-  // orphan 化を 1 回検知したら以後の処理を全て止める (CPU 浪費ゼロ化)。
   let orphaned = false;
   let tearingDown = false;
-  // 同一 reason code はページ内で一度だけ出し、大量 media 要素があるページでもログを汚染しない。
   const REPORTED_DIAGNOSTICS = new Set();
 
   function reportDiagnosticOnce(reasonCode) {
     if (REPORTED_DIAGNOSTICS.has(reasonCode)) return;
     REPORTED_DIAGNOSTICS.add(reasonCode);
-    // URL・要素・例外本文は出力せず、個人情報を含まない固定 reason code のみに限定する。
     console.warn("[Vuora] Firefox MES diagnostic:", reasonCode);
   }
 
@@ -131,18 +115,11 @@
     return /extension context invalidated/i.test(String(error?.message ?? ""));
   }
 
-  // same-origin redirect probe の結果キャッシュ (currentSrc → attach 可否)。
   const PROBE_CACHE = new Map();
   const PROBE_CACHE_MAX = 64;
   const PROBE_TIMEOUT_MS = 3000;
-  // DOM 除去要素を ctx.close するまでの猶予 (remove → reinsert するプレーヤー対策)。
   const DETACH_GRACE_MS = 30_000;
-  // detached だが再生継続中の要素の close 延長回数上限 (30s × 10 = 約 5 分)。
-  // 再挿入プレーヤー対策で猶予延長する設計だが、上限が無いと detached+再生継続の異常系サイトで
-  // AudioContext + 19処理ノード + closure が無限に GC されないため上限を設ける (/rere C2-M3)。
   const DETACH_MAX_RETRIES = 10;
-  // background tabのtimer throttlingへ余裕を持たせつつ、sandbox消滅後の旧設定残留を短く抑える。
-  // 20秒を超えてtickが遅延した場合はいったんdryへ安全退避し、次の生存確認成功時にwetへ復帰する。
   const LEASE_HEARTBEAT_MS = 5_000;
   const LEASE_TIMEOUT_SECONDS = 20;
   let leaseHeartbeatTimer = null;
@@ -183,8 +160,6 @@
     eqPreamp: VolumeBooster.EQ_PREAMP_DEFAULT,
   });
 
-  // UNITY release 判定は VolumeBooster.isUnityRelease に集約（background.js の tabCapture 経路と
-  // 同一条件を単一情報源化。gain 100% + 全サブトグル OFF + ミュート OFF + EQ OFF なら処理不要・/rere D-002）。
   function isActive() {
     return currentSettings.enabled && !VolumeBooster.isUnityRelease(currentSettings);
   }
@@ -207,10 +182,6 @@
       fn(media, state);
     }
   }
-
-  // ============================================================
-  // AudioContext + 17 DSPノード + dry/wet出力2ノード構築
-  // ============================================================
 
   /**
    * media 要素の現在ソースの安全性分類。srcObject (MediaStream 等) は URL を持たず taint
@@ -237,23 +208,8 @@
       EME_DETECTED.add(media);
       return;
     }
-    // metadata 確定前は attach しない (watchMedia の loadedmetadata で再評価される)。
-    // DRM コンテンツの encrypted event は init segment 処理中 = metadata 確定までに発火する
-    // ため、この gate + watchMedia の encrypted 事前検出で「attach 後に DRM 化」の race を潰す。
     if (media.readyState < HTMLMediaElement.HAVE_METADATA) return;
-    // ページがまだ一度もユーザー操作を受けていない場合 (sticky activation 無し) に attach すると、
-    // 新規 AudioContext は suspended のまま resume が保証されず、MEI 等でミュート無しの自動再生が
-    // 許可されているサイトで「既に音が出ている要素」を沈黙させてしまうリスクがある。
-    // Firefox は navigator.userActivation.hasBeenActive を実装済み (Baseline Widely available、
-    // Firefox 119+) なので、未取得の間は attach を保留し、ensureGestureResumeListeners の
-    // pointerdown/keydown (初回操作) で retryPendingAttachments() を通じて再試行する。
-    // `navigator.userActivation` 自体が無い環境では判定せず (フォールバックで現行動作を維持)。
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-    // 一時停止中の要素はここでは attach しない。多数のプレビュー動画/音声を抱えるフィード
-    // (SNS のタイムライン等) で、まだ再生されてもいない全要素に AudioContext + EQ チェーン
-    // (19処理ノード) を割り当てるのは資源浪費であり、Firefox では captured 状態のまま維持コストだけ
-    // かかり続ける。watchMedia が登録する play イベントが実際の再生開始時に evaluateMedia 経由で
-    // 再試行するため、ここで skip しても取りこぼしはない。
     if (media.paused) return;
     const safety = mediaSourceSafety(media);
     if (safety === "safe") {
@@ -261,7 +217,6 @@
     } else if (safety === "probe") {
       probeAndAttach(media);
     }
-    // pending / unsafe は attach しない (pending は loadedmetadata / loadstart で再評価)
   }
 
   /**
@@ -292,15 +247,11 @@
           cache: "no-store",
           signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
         });
-        // redirect さえしていなければ status は問わない (206/200/416 等は taint 判定に無関係)
         ok = res.type !== "opaqueredirect";
         cacheable = true;
-        // Range を無視して本文全体 (200 + フルボディ) を返すサーバーだと、ヘッダ確認後に
-        // 本文を読み捨てないと実際のメディア GET と並行してバックグラウンド転送が続いてしまう。
-        // ヘッダ判定だけで用は済んでいるため、ここで確実に打ち切る。
         res.body?.cancel().catch(() => {});
       } catch {
-        ok = false; // 判定不能は今回 attach しないが、次の media event では再試行する
+        ok = false;
       } finally {
         ATTACHING.delete(media);
       }
@@ -310,7 +261,6 @@
       }
     }
     if (!ok) return;
-    // post-await guard: probe 中に状況が変わっていたら attach しない / 再評価に回す
     if (orphaned || !isActive()) return;
     if (media.currentSrc !== src) {
       evaluateMedia(media);
@@ -335,11 +285,6 @@
     }
     ATTACHING.add(media);
 
-    // capture (createMediaElementSource) が成立した後に ctx.close() すると、Firefox では
-    // 音声が直接出力に復帰しない (ファイル冒頭の不変条件) ため恒久無音化する。これを避けるため、
-    // capture 前に作れるノードは先に作り、capture (createMediaElementSource) は最後に回す。
-    // capture 成立後の失敗は close せず、source を ctx.destination へ直結する bypass で
-    // 「無処理だが音は出る」状態に逃がす (source が null なら capture 未成立 = close 安全)。
     let ctx = null;
     let source = null;
     let dryBypassConnected = false;
@@ -354,20 +299,16 @@
       const ceilingNode = createOutputCeiling(ctx);
       const dryGainNode = ctx.createGain();
       const wetGainNode = ctx.createGain();
-      // capture直後から安全なbypassが成立するよう、接続前の初期値はdry=1 / wet=0。
       dryGainNode.gain.value = 1;
       wetGainNode.gain.value = 0;
       applyCompressorPreset(nightModeNode, VolumeBooster.COMPRESSOR_BYPASS);
       applyCompressorPreset(antiClipNode, VolumeBooster.COMPRESSOR_BYPASS);
       failureStage = "capture";
       source = ctx.createMediaElementSource(media);
-      // dry経路を先に確立する。以降のDSP接続が失敗してもcloseせず音を維持できる。
       failureStage = "connect";
       source.connect(dryGainNode);
       dryGainNode.connect(ctx.destination);
       dryBypassConnected = true;
-      // wet内のノード順序はoffscreen.jsと同一。最終出力だけwetGainへ接続し、lease失効時は
-      // dry=1 / wet=0へcrossfadeしてDSP全体を確実にbypassする。
       connectAudioGraph({
         source,
         eqChain,
@@ -400,15 +341,12 @@
       STATE.set(media, state);
       ATTACHED.add(state.ref);
 
-      // autoplay policy で suspended のままだと attach 済み要素が無音になる。
-      // ここで失敗しても play / volumechange / user gesture の再試行経路がある。
       if (ctx.state === "suspended") resumeContext(ctx);
 
       failureStage = "settings";
       applyStateSettings(state, currentSettings, true);
       syncLeaseHeartbeat();
     } catch {
-      // EME の期待された回避とは分離し、実装例外として固定 reason code で一度だけ可視化する。
       const reasonCode = {
         prepare: "mes-dsp-prepare-before-capture-failed",
         capture: "mes-attach-capture-failed",
@@ -417,8 +355,6 @@
         settings: "mes-settings-apply-failed",
       }[failureStage];
       reportDiagnosticOnce(reasonCode);
-      // graph 接続完了後の登録・設定失敗では直結を足すと二重出力になるため、現状の
-      // ニュートラル graph を維持する。capture 後かつ graph 未完成の失敗だけを直結で救済する。
       if (failureStage === "register") {
         ATTACH_REJECTED.add(media);
         return;
@@ -427,17 +363,13 @@
       ATTACH_REJECTED.add(media);
       if (ctx && source) {
         if (!dryBypassConnected) {
-          // capture 成立後の失敗: close せず直結 bypass で音を生かす (close は復帰不能なため)。
           try {
             source.connect(ctx.destination);
           } catch {
-            // 直結 bypass も失敗した場合、それ以上の破壊的操作 (close 等) は行わない。
             reportDiagnosticOnce("mes-bypass-connect-failed");
           }
         }
-        // dry bypass 確立後に wet graph だけ失敗した場合も ctx を生かす。
       } else if (ctx) {
-        // capture 未成立 (source null): close しても media は影響を受けないため安全。
         ctx.close().catch(() => {});
       }
     } finally {
@@ -471,7 +403,6 @@
           deadline,
           VolumeBooster.RAMP_TIME_CONSTANT,
         );
-        // setTargetAtTime は漸近するため、5 time constants 後に完全な 0/1 へ固定する。
         param.setValueAtTime(
           neutral,
           deadline + VolumeBooster.RAMP_TIME_CONSTANT * 5,
@@ -486,22 +417,17 @@
 
   function scheduleOutputMix(state, active, withLease) {
     const now = state.ctx.currentTime;
-    // dry/wetは同一time constantで逆方向へ動かし、通常適用・lease失効とも短いcrossfadeにする。
-    // 並列経路が混ざるのはramp中だけで、定常時は必ず片側gain=0となる。
     const dryOk = scheduleLeasedParam(state.dryGainNode.gain, active ? 0 : 1, 1, now, withLease);
     const wetOk = scheduleLeasedParam(state.wetGainNode.gain, active ? 1 : 0, 0, now, withLease);
     if (!dryOk || !wetOk) {
-      // 片側だけ予約されると二重出力または無音になるため、両側を即時bypassへ倒す。
       scheduleLeasedParam(state.dryGainNode.gain, 1, 1, now, false);
       scheduleLeasedParam(state.wetGainNode.gain, 0, 0, now, false);
     }
   }
 
   function applyStateSettings(state, settings, withLease = false) {
-    // neutral化はDSP parameter更新より先に出力crossfadeを予約する。後続更新が例外でも旧wet設定は残らない。
     if (!withLease) scheduleOutputMix(state, false, false);
     AudioPipeline.applySettings(state, settings);
-    // active化はDSP設定完了後にwetへcrossfadeし、未設定graphが一瞬聞こえるのを防ぐ。
     if (withLease) scheduleOutputMix(state, true, true);
   }
 
@@ -534,8 +460,6 @@
       stopLeaseHeartbeat();
       return;
     }
-    // runtime.id/getURLだけでなくstorage APIの成功まで確認してからleaseを延長する。
-    // 旧sandboxのtimerだけが生き残った場合、API失敗時に予約を更新せず安全側のneutral化へ委ねる。
     const requestGeneration = leaseHeartbeatGeneration;
     leaseHeartbeatCheckInFlight = true;
     try {
@@ -553,7 +477,6 @@
             teardownOrphan();
           } else {
             reportDiagnosticOnce("mes-lease-heartbeat-failed");
-            stopLeaseHeartbeat();
           }
           return;
         }
@@ -577,7 +500,6 @@
         teardownOrphan();
       } else {
         reportDiagnosticOnce("mes-lease-heartbeat-failed");
-        stopLeaseHeartbeat();
       }
     }
   }
@@ -605,10 +527,8 @@
     try {
       state.ctx.close().catch(() => {});
     } catch {
-      // close 失敗は致命的でない
     }
     syncLeaseHeartbeat();
-    // 非アクティブ + attach 残ゼロなら observer も不要になる
     if (!isActive() && ATTACHED.size === 0) disconnectObserver();
   }
 
@@ -634,7 +554,6 @@
     if (watchedMedia.has(media)) return;
     watchedMedia.add(media);
     const signal = listenerCtrl.signal;
-    // ソース確定 / src 差し替え / 再生開始のタイミングで attach 可否を再評価
     media.addEventListener("loadedmetadata", () => evaluateMedia(media), { signal });
     media.addEventListener("loadstart", () => evaluateMedia(media), { signal });
     media.addEventListener("play", () => {
@@ -642,14 +561,10 @@
       if (state && state.ctx.state === "suspended") resumeContext(state.ctx);
       evaluateMedia(media);
     }, { signal });
-    // サイト UI での unmute (volumechange) も resume 契機にする (muted autoplay → 手動 unmute 対策)
     media.addEventListener("volumechange", () => {
       const state = STATE.get(media);
       if (state && state.ctx.state === "suspended") resumeContext(state.ctx);
     }, { signal });
-    // EME 事前検出: encrypted は metadata 処理中に発火するため、attach 前なら恒久スキップに
-    // できる (これが本命の防御)。attach 後に発火した場合は何もしない — Firefox では detach
-    // (ctx.close) しても音声は復帰せず、graph 維持なら非 DRM ソースへの切替で自然回復するため。
     media.addEventListener("encrypted", () => {
       EME_DETECTED.add(media);
     }, { signal });
@@ -696,21 +611,14 @@
    */
   function scanAndApply() {
     if (orphaned) return;
-    // 設定適用前に旧heartbeat callbackを失効させ、古いtargetのlease再予約を防ぐ。
     stopLeaseHeartbeat();
     if (!isActive()) {
-      // 将来leaseを取消し即neutralへ戻す。
-      // 既 attach 要素は detach (ctx.close) ではなくニュートラル設定へ ramp して bypass 維持。
-      // Firefox では close しても直接出力に復帰しないため、close は「音を殺す」操作にしかならない。
-      // 一度も attach していないページでは何も起きない (完全無処理 = デフォルト OFF 方針)。
       forEachAttached((media, state) => applyStateSettingsSafely(state, NEUTRAL_SETTINGS, false));
-      // observer は「DOM 除去要素の猶予付き解放」のため attach 済みが残る限り維持する
       if (ATTACHED.size === 0) disconnectObserver();
       return;
     }
     ensureObserver();
     ensureGestureResumeListeners();
-    // active設定適用と同じ同期処理内で必ずleaseを予約し、次heartbeatまでの無保証区間を作らない。
     forEachAttached((media, state) => applyStateSettingsSafely(state, currentSettings, true));
     for (const media of document.querySelectorAll("video, audio")) {
       watchMedia(media);
@@ -718,10 +626,6 @@
     }
     syncLeaseHeartbeat();
   }
-
-  // ============================================================
-  // storage 監視 (popup → storage 直書きが唯一のトリガー)
-  // ============================================================
 
   const WATCHED_KEYS = VolumeBooster.SETTINGS_KEYS;
   const WATCHED_KEY_SET = new Set(WATCHED_KEYS);
@@ -773,10 +677,6 @@
     }
   });
 
-  // ============================================================
-  // MutationObserver: 新規 media の発見 (active 時) + DOM 除去要素の猶予付き解放
-  // ============================================================
-
   let observer = null;
 
   /**
@@ -796,8 +696,6 @@
         scheduleDetachedCheck(media, retries + 1);
         return;
       }
-      // 再接続 / 再生停止で detach、または上限到達で強制 detach。上限到達時は Firefox では音が
-      // 戻らない代償を払うが、detached+再生継続の異常系での無限メモリ保持を防ぐ (/rere C2-M3)。
       detachFromMedia(media);
     }, DETACH_GRACE_MS);
   }
@@ -844,10 +742,6 @@
     }
   }
 
-  // ============================================================
-  // teardown + ライフサイクル
-  // ============================================================
-
   /**
    * listener / observer を一括撤去する共通 teardown。
    * @param {boolean} closeContexts true = ctx.close で資源解放 (pagehide 実破棄のみ)。
@@ -888,8 +782,6 @@
   }
 
   window.addEventListener("pagehide", (event) => {
-    // bfcache凍結中はheartbeatを止め、AudioContextが進む環境でもlease期限でneutralへ倒す。
-    // 復帰時はloadAndApplyが最新設定を再適用し、leaseも同じ同期処理内で再開する。
     if (event.persisted) {
       stopLeaseHeartbeat();
       return;
@@ -898,10 +790,6 @@
   });
 
   window.addEventListener("pageshow", (event) => {
-    // bfcache 凍結中は storage.onChanged が配送されず復帰後も再送されないため、凍結中に
-    // popup で行われた設定変更 (master OFF / gain 変更等) が復帰タブに残留する。
-    // 復帰時に storage を読み直して「戻ったタブだけ旧設定で boost 継続」を防ぐ
-    // (orphan / lastError の guard は loadAndApply 内で処理済み)。
     if (event.persisted) loadAndApply();
   });
 

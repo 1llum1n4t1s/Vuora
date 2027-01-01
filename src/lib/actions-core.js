@@ -1,6 +1,5 @@
 "use strict";
 
-// 定義を globalThis で共有し、同じフレームでの再評価時も参照を維持する。
 (() => {
   if (globalThis.__cpaActionsCoreLoaded === true) return;
   globalThis.__cpaActionsCoreLoaded = true;
@@ -77,7 +76,6 @@ const SenderCheck = Object.freeze({
   isFromBackground(sender) {
     if (!sender || sender.id !== chrome.runtime.id) return false;
     if (sender.tab) return false;
-    // Firefox は background.scripts を自動生成ページで動かし、sender.url もそのページになる。
     return sender.url === chrome.runtime.getURL(ExtensionPaths.BACKGROUND) ||
       sender.url === chrome.runtime.getURL("_generated_background_page.html");
   },
@@ -175,7 +173,6 @@ const StorageKeys = Object.freeze({
   VOLUME_BOOSTER_EQ_PRESET: "volumeBoosterEqPreset",
   /** 動画ガンマ補正: マスタートグル（OFF 時は SVG filter 一切注入せず completely no-op） */
   VIDEO_GAMMA_ENABLED: "videoGammaEnabled",
-  // サブ機能として searchFixerEnabled (master) AND で制御する (Shorts 5 サブ機能と同じ統合方式)。
   /** 動画ガンマ補正: ガンマ値（VideoGamma.MIN..MAX、デフォルト 1.0 = 補正なし） */
   VIDEO_GAMMA_VALUE: "videoGammaValue",
   /** 動画黒帯除去: マスタートグル（OFF または拡大率 1.0 のとき style 一切注入せず completely no-op、オプトイン） */

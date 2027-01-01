@@ -34,14 +34,12 @@
 
   const ROOT = AmazonMerchantInfo.ROOT_CLASS;
 
-  // /rere B1-007/B2-I002/D-002 修正: rAF coalesce + observer guard + context invalidation guard を
-  // ScanRunner (src/lib/scan-runner.js) に集約。本ファイルは render / cleanup のみ残す。
   const runner = ScanRunner.create({
     render: scanAndRender,
     cleanup: removePanel,
   });
+  removePanel();
 
-  // ---------- 状態購読 ----------
   CleanerCore.subscribeBoolean({
     masterKey: StorageKeys.AMAZON_MERCHANT_INFO_ENABLED,
     applyAction: Actions.APPLY_AMAZON_MERCHANT_INFO_CS,
@@ -52,8 +50,6 @@
     if (enabled) runner.start();
     else runner.stop();
   }
-
-  // ---------- 検出 ----------
 
   /**
    * 隠し div から「先頭の値テキスト」を取り出す。
@@ -101,16 +97,11 @@
       if (panelEl) removePanel();
       return;
     }
-    // 出荷元は fulfillerInfoFeature にあるが、Amazon 直販では省略されることが多い。
-    // 取れないときに販売元と同じだと推定して事実のように見せず、出荷元は表示しない（null）。
     const shipper = readValue(AmazonMerchantInfo.FULFILLER_DIV_ID);
 
-    // 種別の判定は純粋関数に集約（isInternal フラグ最優先 → 取れなければ販売元名。判定の根拠は actions.js 側）。
     const variant = AmazonMerchantInfo.classify({ internal: readIsInternal(), seller, shipper });
     upsertPanel(seller, shipper, variant);
   }
-
-  // ---------- レンダリング ----------
 
   /** 種別ごとの見出し（目に見える文字）。色や絵文字だけに頼らず、判定を文字で伝える。 */
   function verdictText(variant) {
@@ -134,8 +125,6 @@
     if (!panelEl) panelEl = buildPanel();
     if (!panelEl.isConnected) placePanel(panelEl);
 
-    // variant 切替（CSS の data-variant attribute selector で色変更）
-    // amazon=緑(確実な直販) / fba=薄い琥珀(Amazon 出荷のマーケット) / marketplace=琥珀(出品者出荷) / unknown=灰(判定不能)
     if (panelEl.getAttribute("data-variant") !== variant) {
       panelEl.setAttribute("data-variant", variant);
     }
@@ -148,16 +137,14 @@
     const detailEl = panelEl.querySelector(`.${ROOT}__detail`);
     if (detailEl && detailEl.textContent !== detail) detailEl.textContent = detail;
 
-    // 省略表示になる長い販売元名のため、全文を title に持たせる。読み上げは見える文字をそのまま使う。
     const full = `${verdict}: ${detail}`;
     if (panelEl.getAttribute("title") !== full) panelEl.setAttribute("title", full);
   }
 
   function buildPanel() {
-    // クリックできない情報タグ。ボタンと形を分ける（平らな淡色面・角丸 4px・枠線なし）。
     const root = document.createElement("span");
     root.className = ROOT;
-    root.setAttribute("data-variant", "unknown"); // 初期は仮設定（upsertPanel で上書き）
+    root.setAttribute("data-variant", "unknown");
 
     const icon = document.createElement("span");
     icon.className = `${ROOT}__icon`;

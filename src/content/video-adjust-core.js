@@ -27,7 +27,7 @@
     try {
       const message = chrome?.i18n?.getMessage?.(key);
       if (message) return message;
-    } catch { /* context 失効時は既定文言 */ }
+    } catch { }
     return fallback;
   }
 
@@ -50,11 +50,9 @@
     const read = (restoring) => chrome.storage.local.get(Object.values(SETTINGS)).then((stored) => {
       const before = JSON.stringify(state);
       for (const [name, key] of Object.entries(SETTINGS)) if (!updated.has(name)) assign(name, stored[key]);
-      // 復帰で設定が変わっていなければ、表示を作り直さない。
       if (!restoring || JSON.stringify(state) !== before) onChange(state);
-    }).catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
+    }).catch(() => { });
     read(false);
-    // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
     window.addEventListener("pageshow", (event) => {
       if (!event.persisted || !chrome.runtime?.id) return;
       updated.clear();
@@ -98,7 +96,7 @@
       let ok = false;
       try {
         ok = (await chrome.runtime.sendMessage({ action, data: { value } }))?.ok === true;
-      } catch { /* 保存できなければ下で元の値へ戻す */ }
+      } catch { }
       if (current !== sequence) return;
       pending = false;
       if (ok) {
@@ -110,23 +108,19 @@
     }
 
     slider.addEventListener("pointerdown", () => { dragging = true; });
-    // lostpointercapture は、操作中に要素が隠れて pointerup が届かなかったときの解除も兼ねる。
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       slider.addEventListener(type, () => {
         dragging = false;
-        // つまみにフォーカスを残すと、矢印などのサイトのキー操作がここへ向かう。
         slider.blur();
       });
     }
     slider.addEventListener("input", () => {
-      // 前の保存の結果で、いま動かしている値を巻き戻さない。
       sequence++;
       pending = false;
       const value = VideoGamma.sliderToValue(slider.value);
       describe(value.toFixed(2));
       preview(value);
     });
-    // ページの JS が作ったイベントでは、全タブ共通の設定を書き換えない。
     slider.addEventListener("change", (event) => { if (event.isTrusted) void commit(VideoGamma.sliderToValue(slider.value)); });
     reset.addEventListener("click", (event) => {
       event.preventDefault();

@@ -191,9 +191,6 @@ describe("manifests", () => {
         });
       }
 
-      // 問い合わせフォームはメールアドレス（personallyIdentifyingInfo）と確認コード（authenticationInfo）を送る。
-      // 利用者が自分で入力した値も申告対象で、"none" は他の値と併記できない。
-      // gecko 設定を持たない manifest（Chrome 版）では申告の検査を行わない。
       if (gecko) {
         for (const category of ["personallyIdentifyingInfo", "authenticationInfo"]) {
           it(`declares ${category} as collected data`, () => {

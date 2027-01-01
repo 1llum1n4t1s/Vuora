@@ -22,7 +22,6 @@ const { SearchFixer, StorageKeys, Actions, SenderCheck } = require("./_load-acti
  * @param {Function} [options.fetch]
  */
 const loadSearchFixer = ({ seam, pathname = "/results", search = "?search_query=a", document = createDocument(), chrome, sessionStorage, fetch, navigator, globals: extraGlobals = {} } = {}) => {
-  // scriptsDocument のような最小の代用 document にも、起動時に呼ばれる最低限の API を足す。
   const documentDefaults = { addEventListener() {}, removeEventListener() {}, readyState: "complete", querySelector: () => null, querySelectorAll: () => [] };
   for (const [key, value] of Object.entries(documentDefaults)) if (!(key in document)) document[key] = value;
   const timers = [];

@@ -46,8 +46,6 @@
   let stopPointer = null;
   let checkScheduled = false;
 
-  // ---------- チップ ----------
-
   function makeGroup(text, controls) {
     const label = Chip.createLabel(text);
     labels.push(label);
@@ -58,7 +56,6 @@
 
   function ensureHost() {
     if (host) return;
-    // チップの上にポインターがある間は消さず、位置も動かさない（回転直後にボタンが逃げないようにする）。
     ({ host, chip } = Chip.createChip({ "flex-wrap": "wrap", gap: "6px", width: "max-content" }, {
       onEnter() {
         hovering = true;
@@ -121,7 +118,6 @@
   function scheduleHide() {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
-      // スライダーを動かしている間は、ポインターがチップの外へ出ても消さない。
       if (gamma?.isDragging()) scheduleHide();
       else hideChip();
     }, Chip.HIDE_DELAY_MS);
@@ -134,8 +130,6 @@
     chip?.style.setProperty("display", "none");
     chipVideo = null;
   }
-
-  // ---------- ポインターの追従 ----------
 
   /** YouTube で、共通オーバーレイが操作を出している動画と、一覧のサムネイルのプレビュー。 */
   function isHandledByYouTube(video) {
@@ -169,15 +163,18 @@
   function onFullscreenChange() {
     if (!host) return;
     const parent = host.parentNode;
+    const dragging = gamma.isDragging();
     mountHost();
     placeChip();
-    // 付け替えた要素には pointerleave が届かないことがあるので、「チップの上」の状態を残さず、消すタイマーを張り直す。
+    if (host.parentNode !== parent && dragging) {
+      discardChip();
+      window.__cpaVideoGamma?.preview(state.gammaValue);
+      return;
+    }
     if (host.parentNode === parent || !chipVideo) return;
     hovering = false;
     scheduleHide();
   }
-
-  // ---------- 有効化 / 無効化 ----------
 
   function enable() {
     if (enabled) return;
@@ -193,6 +190,10 @@
     stopPointer();
     document.removeEventListener("fullscreenchange", onFullscreenChange, true);
     window.removeEventListener("scroll", onScroll, true);
+    discardChip();
+  }
+
+  function discardChip() {
     hideChip();
     host?.remove();
     host = null;

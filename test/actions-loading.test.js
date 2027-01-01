@@ -1,6 +1,4 @@
 "use strict";
-// 分割定義（actions-core / video / loupe / volume / actions と audio-pipeline）の読み込み順・依存閉包・再評価時の参照同一性。
-// manifest・HTML・background の記述と vm での評価が噛み合うことを見る drift 検知（契約テスト）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -99,7 +97,6 @@ describe("page and background load order", () => {
   const firefox = firefoxScripts.filter((file) => all.includes(file));
   const chrome = [...read("src/background/background.js").matchAll(/"\/(src\/lib\/actions[^"/]*)"/g)].map((match) => match[1]);
 
-  // ui-localizer.js は actions-core.js より前（popup は <head>、offscreen は先頭）で読み込む。
   for (const file of ["src/popup/popup.html", "src/offscreen/offscreen.html"]) {
     it(`${file} loads ui-localizer.js before actions-core.js`, () => {
       const html = read(file);

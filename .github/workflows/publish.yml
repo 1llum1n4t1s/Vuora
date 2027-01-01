@@ -1,7 +1,4 @@
 name: Publish to Chrome Web Store + Firefox AMO
-# CWS は「アップロード」と「審査への申請」を別 workflow に分けている。
-# この workflow は検証済みZIPを下書きとしてアップロードするだけで、申請しない。
-# 申請は掲載画像などを Dashboard で整えた後に、cws-submit.yml を手動で実行する。
 
 on:
   workflow_dispatch:
@@ -14,7 +11,7 @@ on:
           - firefox
         required: true
       expected_sha:
-        description: '事前照合済みの release head または修復コミットの完全 SHA'
+        description: '事前照合済みの release head の完全 SHA'
         type: string
         required: true
   push:
@@ -34,12 +31,9 @@ jobs:
     name: ZIP パッケージ作成
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # 修復 push と GitHub rerun は提出を開始しない。再開時の外部状態照合は vava が行う。
     if: ${{ github.run_attempt == 1 && github.ref_type == 'tag' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.created == true)) }}
     outputs:
       artifact-attempt: ${{ steps.artifact-identity.outputs.attempt }}
-      # version を後続 job (publish / publish-firefox) の pre-flight check に渡す。
-      # 同 version や不明な状態では停止し、重複提出を防ぐ。
       version: ${{ steps.version.outputs.version }}
       chrome-sha256: ${{ steps.verify-chrome.outputs.sha256 }}
       firefox-sha256: ${{ steps.verify-firefox.outputs.sha256 }}
@@ -58,9 +52,6 @@ jobs:
             *) echo "::error::未対応の提出対象です"; exit 1 ;;
           esac
 
-      # サプライチェーン攻撃対策で SHA ピン留め (#6)。タグは指すコミットを書き換え可能なため
-      # 信頼境界として弱い。Dependabot (.github/dependabot.yml) が SHA + タグコメント形式の
-      # 更新 PR を自動生成するので、そちらをマージして最新化する運用。
       - name: Checkout release commit with native git
         shell: bash
         env:
@@ -95,8 +86,6 @@ jobs:
           echo "📦 公開対象バージョン: $version"
 
       - name: タグと manifest バージョンの整合性を確認
-        # タグ（厳密な v<x.y.z>・軽量タグがこの commit を指す・既定ブランチの祖先）と manifest.json の版の一致を、無条件に確認する。
-        # Secrets を使う step より前に置く。
         env:
           GH_TOKEN: ${{ github.token }}
           MANIFEST_VERSION: ${{ steps.version.outputs.version }}
@@ -107,10 +96,8 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::版タグ v<x.y.z> の形ではありません: $GITHUB_REF_NAME"; exit 1; }
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit id が不正です"; exit 1; }
           [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::タグ ($GITHUB_REF_NAME) と manifest.json の版 ($version) が一致しません。期待値: v$version"; exit 1; }
-          # 軽量タグで、いまもこの commit を指すこと（注釈付きタグ・付け替え済みのタグを拒否する）。
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type + " " + .object.sha')" == "commit $GITHUB_SHA" ]] \
             || { echo "::error::タグ $GITHUB_REF_NAME が $GITHUB_SHA を指す軽量タグではありません"; exit 1; }
-          # 既定ブランチの祖先であること（depth=1 の checkout では判定できないので compare API を使う）。
           default="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
           [[ "$default" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::既定ブランチ名が不正です"; exit 1; }
           cmp="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$default?per_page=1" --jq '.status + " " + (.behind_by | tostring)')"
@@ -122,11 +109,7 @@ jobs:
         run: ./scripts/Initialize-BunBuild.ps1 -VersionFile package.json
 
       - name: 依存インストール
-        # lockfile の整合性を強制するため bun run deps のみ。
-        # frozen-lockfile は lockfile を迂回した最新依存取得を禁止し、サプライチェーン攻撃の
-        # 経路を塞ぐ。lockfile が古い場合は CI を失敗させ、開発者に更新を促す。
         env:
-          # publish workflow ではスクリーンショット生成をしないため、Puppeteer のブラウザ取得は不要。
           PUPPETEER_SKIP_DOWNLOAD: "1"
         run: bun run deps
       - name: Validate dependency security patches
@@ -137,8 +120,6 @@ jobs:
       - name: テスト実行
         run: bun --bun run test
 
-      # 依存更新 PR の検証（dependency-validation.yml）と同じ lint を、提出物の作成前にも実行する。
-      # no-undef は error 設定のため、未定義参照を含む成果物を提出しない。
       - name: Lint
         run: bun --bun run lint
 
@@ -148,10 +129,6 @@ jobs:
       - name: zip パッケージを作成
         if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'chrome') }}
         run: |
-          # _locales/ は manifest.json の default_locale 参照先 (en/ja の messages.json)。
-          # 含めないと CWS の Submit for review で `PKG_DEFAULT_LOCALE_MISSING` エラー。
-          # 2026-05-13: Draft only 時代はフル validation が走らず通過していたが、auto-publish
-          # 化で発覚した bug。zip.ps1 / zip.sh は最初から _locales を含めている。
           bun scripts/copy-package-files.js chrome chrome-build
           (cd chrome-build && zip -r ../web-viewing-assist.zip .)
           ls -lh web-viewing-assist.zip
@@ -177,16 +154,9 @@ jobs:
 
       - name: Firefox 用ソースディレクトリを構築
         if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'firefox') }}
-        # manifest.firefox.json を manifest.json として配置し、icons / src / _locales を同梱。
-        # 音量ブースター関連 permission (offscreen / tabCapture) は manifest.firefox.json で
-        # 除外済み。さらに background.js から chrome.offscreen / chrome.tabCapture の呼び出し
-        # ブロックを __FIREFOX_STRIP_BEGIN__ / __FIREFOX_STRIP_END__ マーカー間で物理削除する
-        # (AMO linter の UNSUPPORTED_API 警告 3 件を消すため、v1.0.33 で導入)。
-        # ここでは source dir のまま保存する (二度手間の zip 化を避ける)。
         run: |
           mkdir -p firefox-build
           bun scripts/copy-package-files.js firefox firefox-build
-          # Firefox 未対応 API 呼び出しブロックを strip (AMO linter UNSUPPORTED_API 警告対策)
           bun scripts/strip-firefox-background.js firefox-build/src/background/background.js
           echo "🦊 Firefox strip 完了 (chrome.offscreen / chrome.tabCapture 呼び出しを削除)"
           echo "📂 firefox-build 内容:"
@@ -216,7 +186,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: package
-    # Firefox の再開時は、審査中・公開済みの Chrome へ再提出しない。
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target != 'firefox' }}
     environment: chrome-web-store
     steps:
@@ -267,11 +236,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: package
-    # package 成功を必須にし、Chrome の結果からは独立して提出する。
-    # Chrome のみ再開するときは Firefox へ再提出しない。
     if: ${{ needs.package.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.target != 'chrome') }}
-    # AMO 用 environment が必要なら gh api で別途作成可能だが、当面は repository scope の
-    # AMO_JWT_ISSUER / AMO_JWT_SECRET secrets で動かす (Chrome 側と同じ秘匿レベル)。
     steps:
       - name: Checkout release commit with native git
         shell: bash
@@ -302,8 +267,6 @@ jobs:
         run: ./scripts/Initialize-BunBuild.ps1 -VersionFile package.json
 
       - name: 依存インストール
-        # bun run deps で integrity 検証する（web-ext の patch 検証は直後の test:dependencies）。
-        # publish では screenshot 生成不要なので Puppeteer browser DL は skip。
         env:
           PUPPETEER_SKIP_DOWNLOAD: "1"
         run: bun run deps

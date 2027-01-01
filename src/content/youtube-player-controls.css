@@ -1,10 +1,3 @@
-/*
- * プレイヤー内の共通オーバーレイ。
- * 操作欄の直上に「チップ型の1行ツールバー」を左寄せで置き、動画を覆う面積を最小にする。
- * 設定はツールバーの上に開くポップオーバーとし、展開中もツールバー（画質・音量・速度）を操作できる。
- * 表示先は通常の操作欄・全画面のクイック操作・左側操作群・埋め込みの #player-controls と複数あるため、
- * 幅と高さは共通ホストが実寸から計算した変数（--ypc-available-width / -height）に従う。
- */
 .__cpa-ypc-overlay {
   --ypc-accent: #ffffff;
   --ypc-surface: rgba(18, 18, 18, 0.78);
@@ -19,7 +12,6 @@
   width: var(--ypc-available-width, 100%);
   max-width: 100vw;
   display: flex;
-  /* 方向は明示する（ページ側・旧版の縦並び指定が残っていても横並びのツールバーにする）。 */
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -36,30 +28,16 @@
   text-shadow: none;
   white-space: normal;
   color-scheme: dark;
-  /* ツールバー以外の空白は動画のクリック・ホバーを妨げない。 */
   pointer-events: none;
 }
 .__cpa-ypc-overlay > * { pointer-events: auto; }
 .__cpa-ypc-overlay *, .__cpa-ypc-overlay *::before, .__cpa-ypc-overlay *::after { box-sizing: border-box; }
 .__cpa-ypc-overlay[hidden], .__cpa-ypc-overlay [hidden] { display: none !important; }
-/* YouTube の自動非表示より、設定中・キーボード操作中の表示を優先する。 */
 .ytp-chrome-bottom:has(> .__cpa-ypc-overlay:hover, > .__cpa-ypc-overlay:focus-within, > .__cpa-ypc-overlay .__cpa-ypc-settings[open]) { opacity: 1 !important; }
 
-/* ---------- 分類（セクション）の並び ---------- */
 .__cpa-ypc-section { flex: none; min-width: 0; }
-/*
- * プレイヤー操作の slot（MAIN が参照する登録ノード）と選択欄の列は箱を作らず、
- * 中のチップをオーバーレイ直下の flex 項目として扱う。狭い幅でもチップ単位で折り返せる。
- * hidden 指定（広告中）は上の display:none !important が優先される。
- */
 .__cpa-ypc-player, .__cpa-ypc-controls { display: contents; }
 
-/* ---------- チップ共通 ---------- */
-/*
- * 選択欄・ライブ指標・配信時刻のチップと設定の歯車チップは同じ外観を共有する。
- * 対応ブラウザ（Chrome 140+ / Firefox 142+）は接頭辞なしの backdrop-filter / appearance / mask を
- * 解釈するため、-webkit- 接頭辞は付けない。
- */
 .__cpa-ypc-group, .__cpa-ypc-settings > summary {
   display: inline-flex;
   align-items: center;
@@ -75,7 +53,6 @@
 .__cpa-ypc-heading { display: inline-flex; align-items: center; font: inherit; }
 .__cpa-ypc-label { flex: none; color: var(--ypc-muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 
-/* 画質・音量・速度: ラベル付きチップの中に枠なしの選択欄を置く。 */
 .__cpa-ypc-select {
   flex: none;
   width: auto;
@@ -94,7 +71,6 @@
 .__cpa-ypc-select:hover { background-color: var(--ypc-hover); }
 .__cpa-ypc-overlay option { background: #282828; color: #ffffff; }
 
-/* ---------- ライブ指標（ツールバー内の小さなチップ） ---------- */
 .__cpa-ypc-group.__cpa-ypc-live { gap: 4px; padding: 0 4px; }
 .__cpa-ypc-live:not(:has(button:not([hidden]))) { display: none; }
 .ytp-button.__cpa-ypc-button {
@@ -117,8 +93,6 @@
 .ytp-button.__cpa-ypc-button:hover { background: var(--ypc-hover); }
 .ytp-button.__cpa-ypc-button.__cpa-ypc-active { background: #ffffff; color: #0f0f0f; }
 
-/* ---------- 設定（ツールバーのチップ + 上に開くポップオーバー） ---------- */
-/* details 自体は位置指定しないので、ポップオーバーの配置基準はオーバーレイになる。 */
 .__cpa-ypc-settings { display: block; flex: none; color: #eeeeee; font: inherit; }
 .__cpa-ypc-settings > summary {
   padding: 0 12px 0 10px;
@@ -131,7 +105,6 @@
 }
 .__cpa-ypc-settings > summary::-webkit-details-marker { display: none; }
 .__cpa-ypc-settings > summary::marker { content: ""; }
-/* 歯車アイコン。文字は summary 内の span に残し、狭い表示でもアクセシブル名を保つ。 */
 .__cpa-ypc-settings > summary::before {
   content: "";
   flex: none;
@@ -145,7 +118,6 @@
 .__cpa-ypc-settings[open] > summary { background: #ffffff; color: #0f0f0f; border-color: #ffffff; }
 .__cpa-ypc-settings[open] > summary::before { transform: rotate(60deg); }
 
-/* ポップオーバー本体。位置の基準はオーバーレイ（ツールバー）で、その上へ開く。 */
 .__cpa-ypc-popover {
   position: absolute;
   left: 0;
@@ -191,10 +163,8 @@
 .__cpa-ypc-save-status:not(:empty) { position: sticky; top: 0; z-index: 1; padding: 10px 14px; background: #3b1715; color: #ffb8b5; }
 .__cpa-ypc-overlay :is(button, input, select, summary):focus-visible { outline: 2px solid var(--ypc-accent); outline-offset: 2px; }
 
-/* ---------- 幅に応じた調整（表示先の実寸 = オーバーレイ幅で判定） ---------- */
 @container (min-width: 520px) { .__cpa-ypc-setting-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 6px; } }
 @container (max-width: 900px) {
-  /* 通常サイズ以下では設定チップを歯車だけにして、選択欄と配信時刻を1行に収めやすくする。 */
   .__cpa-ypc-settings > summary { padding: 0 8px; }
   .__cpa-ypc-settings > summary > span {
     position: absolute;
@@ -206,7 +176,6 @@
   }
 }
 @container (max-width: 560px) {
-  /* 狭いプレイヤーでは項目名も視覚的に隠して1行に収める（選択欄の aria-label・要約のテキストは保持）。 */
   .__cpa-ypc-controls .__cpa-ypc-label {
     position: absolute;
     width: 1px;
@@ -217,15 +186,10 @@
   }
   .__cpa-ypc-controls > .__cpa-ypc-group { padding-left: 4px; }
   .__cpa-ypc-popover { width: 100%; }
-  /*
-   * 小さなプレイヤーで設定を開いている間は、ライブ指標と配信時刻のチップを一時的に畳み、
-   * ポップオーバーの高さを確保する（選択欄と歯車は残し、閉じれば元に戻る）。
-   */
   .__cpa-ypc-overlay:has(.__cpa-ypc-settings[open]) :is(.__cpa-ypc-live, .__cpa-bc-section) { display: none; }
 }
 @media (forced-colors: active) {
   .__cpa-ypc-group, .__cpa-ypc-settings > summary, .__cpa-ypc-popover { border: 1px solid CanvasText; }
-  /* 白線の矢印画像は明るい配色で埋もれるため、強制カラーではネイティブの選択欄表示に戻す。 */
   .__cpa-ypc-select { appearance: auto; background-image: none; }
   .__cpa-ypc-setting-row input[type="checkbox"] { appearance: auto; }
   .__cpa-ypc-setting-row input[type="checkbox"]::before { display: none; }
@@ -237,7 +201,6 @@
 }
 .__cpa-ypc-hide-slider .ytp-volume-panel,
 .__cpa-ypc-hide-slider .ytdVolumeControlsSliderContainer,
-/* 新しい埋め込み UI は標準操作欄が #movie_player の外側にある。 */
 body:has(> #player > #movie_player.__cpa-ypc-hide-slider) > #player-controls :is(.ytp-volume-panel, .ytdVolumeControlsSliderContainer) { display: none !important; }
 .__cpa-ypc-hide-volume .ytp-mute-button,
 .__cpa-ypc-hide-volume .ytdVolumeControlsMuteIconButton,

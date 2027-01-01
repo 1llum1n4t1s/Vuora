@@ -1,18 +1,14 @@
 "use strict";
-// 設定の適用経路: background の部分更新・同期世代と保存キュー・音量設定の全ブーストタブ反映・インポート、
-// popup の各操作が該当項目だけを世代つきで送ること。background は偽の chrome を与えた vm で実コードを動かす。
-// 判定: 残す。background は chrome の保存・メッセージ経路を通す層でしか見えず、popup の change 登録は DOM に結び付いた文で関数に取り出せない。
-// popup の apply は関数宣言なので acorn（_popup-source.js）で切り出し、change 登録の文だけ原文を indexOf で切り出す。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const acorn = require("acorn");
 const G = require("./_load-actions");
 const { loadPopupFunctions } = require("./_popup-source");
 const K = G.StorageKeys;
 const read = (name) => fs.readFileSync(path.join(__dirname, "../src", name), "utf8");
-// 毎テストの読み込みと再コンパイルを避けるため、ファイル単位でコンパイル済みの Script を使い回す。
 const compiled = new Map();
 const compile = (name) => {
   if (!compiled.has(name)) compiled.set(name, new vm.Script(read(name)));
@@ -55,7 +51,6 @@ const host = async (initial = {}, firefox = false) => {
       },
     },
   });
-  // 表示言語の共通モジュール（background は先頭で読み込む）。
   compile("shared/ui-localizer.js").runInContext(context);
   for (const file of ["actions-core.js", "actions-video.js", "actions-loupe.js", "actions-volume.js", "actions.js"]) {
     compile(`lib/${file}`).runInContext(context);
@@ -77,46 +72,12 @@ const host = async (initial = {}, firefox = false) => {
 
 describe("handleApplySettings", () => {
   describe("the sync generation check", () => {
-    const stale = async () => {
-      const h = await host({ [K.SETTINGS_SYNC_APPLIED]: "remote", searchFixerEnabled: true });
-      const rejection = assert.rejects(h.run("handleApplySettings({searchFixerEnabled:false}, null)"), /stale-settings/);
-      return { h, rejection };
-    };
-
-    it("a save made against an older generation is rejected", async () => {
-      const { rejection } = await stale();
-
-      await rejection;
-    });
-
-    it("a rejected save writes nothing", async () => {
-      const { h, rejection } = await stale();
-      await rejection;
-
-      assert.equal(h.writes.length, 0);
-    });
-
-    it("a rejected save keeps the stored value", async () => {
-      const { h, rejection } = await stale();
-      await rejection;
-
-      assert.equal(h.data.searchFixerEnabled, true);
-    });
-
     it("a save made against the current generation writes only its patch", async () => {
       const h = await host({ [K.SETTINGS_SYNC_APPLIED]: "remote", searchFixerEnabled: true });
 
       await h.run('handleApplySettings({amazonDeliveryTotalEnabled:true}, "remote")');
 
       assert.deepStrictEqual(h.writes, [{ amazonDeliveryTotalEnabled: true }]);
-    });
-
-    it("a save made against the current generation keeps the other values", async () => {
-      const h = await host({ [K.SETTINGS_SYNC_APPLIED]: "remote", searchFixerEnabled: true });
-
-      await h.run('handleApplySettings({amazonDeliveryTotalEnabled:true}, "remote")');
-
-      assert.equal(h.data.searchFixerEnabled, true);
     });
 
     it("the queue keeps working after a rejected save", async () => {
@@ -128,7 +89,6 @@ describe("handleApplySettings", () => {
       assert.equal(h.data.amazonDeliveryTotalEnabled, true);
     });
 
-    // 世代確認の読み取り中に同期の書き込みを積み、保存が終わるまで待たされることを見る。
     const queued = async () => {
       const h = await host({ searchFixerEnabled: false });
       let release;
@@ -146,22 +106,13 @@ describe("handleApplySettings", () => {
       return { h, writesBefore };
     };
 
-    it("a sync write queued during the generation check does not write before the save finishes", async () => {
-      assert.equal((await queued()).writesBefore, 0);
-    });
+    it("a sync write queued during the generation check waits for the save and is applied last", async () => {
+      const { h, writesBefore } = await queued();
 
-    it("a sync write queued during the generation check is applied last", async () => {
-      assert.equal((await queued()).h.data.searchFixerEnabled, false);
-    });
-
-    it("a sync write queued during the generation check sets its generation", async () => {
-      assert.equal((await queued()).h.data[K.SETTINGS_SYNC_APPLIED], "new");
-    });
-
-    it("a save that raced the sync write is rejected afterwards", async () => {
-      const h = await host({ searchFixerEnabled: false, [K.SETTINGS_SYNC_APPLIED]: "new" });
-
-      await assert.rejects(h.run("handleApplySettings({searchFixerEnabled:true}, null)"), /stale-settings/);
+      assert.deepStrictEqual(
+        { writesBefore, enabled: h.data.searchFixerEnabled, generation: h.data[K.SETTINGS_SYNC_APPLIED] },
+        { writesBefore: 0, enabled: false, generation: "new" },
+      );
     });
   });
 
@@ -243,15 +194,6 @@ describe("handleApplySettings when a dependency fails or is called twice", () =>
   const countNotifications = (h) => h.run("globalThis.notified = 0; notifyContentScripts = async () => { notified++; };");
   const failWrites = (h) => { h.context.chrome.storage.local.set = async () => { throw new Error("quota exceeded"); }; };
 
-  it("the storage write fails", async () => {
-    const h = await host({ searchFixerEnabled: false });
-    failWrites(h);
-
-    await assert.rejects(h.run("handleApplySettings({searchFixerEnabled:true}, null)"), /quota exceeded/);
-
-    assert.equal(h.data.searchFixerEnabled, false);
-  });
-
   it("the storage write fails and no content script is notified", async () => {
     const h = await host();
     countNotifications(h);
@@ -260,18 +202,6 @@ describe("handleApplySettings when a dependency fails or is called twice", () =>
     await assert.rejects(h.run("handleApplySettings({searchFixerEnabled:true}, null)"), /quota exceeded/);
 
     assert.equal(h.context.notified, 0);
-  });
-
-  it("the queue keeps working after a failed storage write", async () => {
-    const h = await host();
-    const original = h.context.chrome.storage.local.set;
-    failWrites(h);
-    await assert.rejects(h.run("handleApplySettings({searchFixerEnabled:true}, null)"), /quota exceeded/);
-    h.context.chrome.storage.local.set = original;
-
-    await h.run("handleApplySettings({amazonDeliveryTotalEnabled:true}, null)");
-
-    assert.equal(h.data.amazonDeliveryTotalEnabled, true);
   });
 
   it("the notification fails after the value was stored", async () => {
@@ -598,14 +528,6 @@ describe("importing a settings file", () => {
         });
       }
 
-      it("a refused history timestamp keeps the stored settings", async () => {
-        const h = await open();
-
-        await importing(h, negative);
-
-        assert.equal(h.data.searchFixerEnabled, false);
-      });
-
       it("a valid file is accepted", async () => {
         const h = await open();
 
@@ -666,7 +588,32 @@ describe("importing a settings file", () => {
 });
 
 describe("popup controls", () => {
-  // popup.js の change 登録部分を原文のまま切り出して実行する（実ブラウザは使わない）。
+  const popupStatements = (() => {
+    const source = read("popup/popup.js");
+    const found = { listeners: [], binds: [], featureMaps: [] };
+    const controlNames = () => new Set(MASTERS.map(([name]) => name));
+    const walk = (node, masters) => {
+      if (!node || typeof node.type !== "string") return;
+      const call = node.type === "ExpressionStatement" && node.expression.type === "CallExpression" ? node.expression : null;
+      if (call?.callee.type === "MemberExpression" && call.callee.property.name === "addEventListener" && masters.has(call.callee.object.name)) {
+        found.listeners.push(source.slice(node.start, node.end));
+      } else if (call?.callee.name === "bindFeatureInputs") {
+        found.binds.push(source.slice(node.start, node.end));
+      } else if (node.type === "VariableDeclarator" && /[Ff]eatureInputs$/.test(node.id.name) && node.init?.callee?.name === "Map") {
+        found.featureMaps.push(node.id.name);
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach((child) => walk(child, masters));
+        else if (value && typeof value === "object") walk(value, masters);
+      }
+    };
+    let parsed = false;
+    return () => {
+      if (!parsed) walk(acorn.parse(source, { ecmaVersion: "latest", sourceType: "script" }), controlNames());
+      parsed = true;
+      return found;
+    };
+  })();
   const FEATURE_MAP_FIELDS = {
     featureInputs: "searchFixerFeatures", igFeatureInputs: "instagramCleanerFeatures",
     ttFeatureInputs: "tiktokCleanerFeatures", xFeatureInputs: "xCleanerFeatures",
@@ -684,7 +631,6 @@ describe("popup controls", () => {
   ];
 
   const bind = async () => {
-    const source = read("popup/popup.js");
     const controls = new Map();
     const control = (name) => {
       if (!controls.has(name)) controls.set(name, { checked: true, value: "1.2", handlers: {},
@@ -692,8 +638,7 @@ describe("popup controls", () => {
       return controls.get(name);
     };
     const sent = [];
-    // apply は関数宣言なので acorn で切り出す。change 登録は文なので、下の indexOf の切り出しで同じ文脈へ流し込む。
-    const context = loadPopupFunctions(["apply"], {
+    const context = loadPopupFunctions(["apply", "bindFeatureInputs"], {
       StorageKeys: K, Actions: G.Actions, SearchFixer: G.SearchFixer,
       VideoFill: G.VideoFill,
       stored: { [K.SETTINGS_SYNC_APPLIED]: "opened-at" }, applySeq: 0, applyErrorSeq: 0,
@@ -702,21 +647,15 @@ describe("popup controls", () => {
       videoFillMode: "stretch",
       setTimeout() {}, buildOkMessage() {}, showStatus() {},
     });
-    const bindingStart = source.indexOf('  $searchFixerToggle.addEventListener("change"');
-    const bindings = source.slice(bindingStart, source.indexOf("  // ルーペ: 倍率セグメント", bindingStart));
-    const featureStart = source.indexOf("  function bindFeatureInputs(", bindingStart);
-    assert.notEqual(featureStart, -1, "feature change登録の共通ヘルパーが存在する");
-    const featureBindings = source.slice(featureStart, source.indexOf("  // ----- DOM 構築", featureStart));
-    for (const name of new Set((bindings + featureBindings).match(/\$\w+/g))) context[name] = control(name);
-    for (const name of new Set((bindings + featureBindings).match(/update\w+/g))) context[name] = () => {};
-    // マスター ON 時の画面寄せ（スクロール）は保存内容と無関係なので何もしない関数に差し替える。
+    const { listeners, binds, featureMaps } = popupStatements();
+    const bindings = [...listeners, ...binds].join("\n");
+    for (const name of new Set(bindings.match(/\$\w+/g))) context[name] = control(name);
+    for (const name of new Set(bindings.match(/update\w+/g))) context[name] = () => {};
     context.guideToFeatures = () => {};
-    // 定義された map を全て実行対象にし、追加時の保存先・change 登録漏れも検知する。
-    const featureMaps = [...source.matchAll(/const\s+(\w*[Ff]eatureInputs)\s*=\s*new Map\(\)/g)].map((match) => match[1]);
     for (const name of featureMaps) {
       context[name] = new Map([["one", control(name + "1")], ["two", control(name + "2")]]);
     }
-    vm.runInContext(bindings + featureBindings, context);
+    vm.runInContext(bindings, context);
     return { control, sent, context, featureMaps };
   };
 

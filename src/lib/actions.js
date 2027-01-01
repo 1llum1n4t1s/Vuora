@@ -1,6 +1,5 @@
 "use strict";
 
-// サイト用定義と設定スキーマ。actions-core.js の後に読み込む。
 (() => {
   if (globalThis.__cpaActionsLoaded === true) return;
   globalThis.__cpaActionsLoaded = true;
@@ -113,11 +112,6 @@ const YouTubeShorts = Object.freeze({
  * セレクタは YouTube が公開する DOM 要素タグ名（`ytd-video-renderer` 等）に依存する事実情報。
  */
 const SearchFixerFeatures = Object.freeze([
-  // === カテゴリ "video_filter": 動画フィルタ（検索結果ページ + ホーム / 登録チャンネル / 急上昇等のフィードページで動作）===
-  // ChromeMCP 実機検証済みの 5 機能 + Shorts 棚削除。yt-lockup-view-model 系フィードと
-  // 検索結果 ytd-video-renderer の両方で同じ判定ロジックを適用する（検索専用 DOM の機能は
-  // category="search_only" を参照）。
-  // ラベル / 説明文は _locales/{en,ja}/messages.json の `feat_sf_<key>_{label,desc}` を参照。
   Object.freeze({ key: "playlist", category: "video_filter" }),
   Object.freeze({ key: "mix", category: "video_filter" }),
   Object.freeze({ key: "shortsBtn", category: "video_filter" }),
@@ -125,39 +119,12 @@ const SearchFixerFeatures = Object.freeze([
   Object.freeze({ key: "live", category: "video_filter" }),
   Object.freeze({ key: "membersOnly", category: "video_filter" }),
   Object.freeze({ key: "watched", category: "video_filter" }),
-  // ホームのおすすめセクション一括除去（「その他のトピック」「ニュース速報」「ゲームルーム」）。
-  // 旧 removeTopicsSection / removeBreakingNewsSection を統合した機能（background の onInstalled で転写）。
   Object.freeze({ key: "removeFeedSections", category: "video_filter" }),
-  // チャンネルブロックリスト: YouTube ホームの公式「このチャンネルは表示しない」に相当する機能を
-  // 独自拡張した版。登録は検索結果カードの登録ボタンから行うが、除去自体は検索結果 /
-  // ホーム・登録チャンネル・急上昇等のフィードページ双方の動画カードに一律適用される
-  // （2026-07-14 に検索結果限定から拡張。yt-lockup-view-model はメタデータ内のチャンネル名が
-  // `a.ytAttributedStringLink[href^="/channel/"|"/@"]` としてリンク化されておりキー抽出可能な
-  // ことを実機確認済み。視聴ページの関連動画欄はプレーンテキストでリンクが無いため対象外）。
-  // リストは popup で管理（一覧 + 個別解除）。
   Object.freeze({ key: "channelBlocklist", category: "video_filter" }),
-  // NG ワード: 利用者が登録した語（1 行 1 件、/…/ は正規表現）に一致する動画を一覧から除去する。
   Object.freeze({ key: "ngWords", category: "video_filter" }),
   Object.freeze({ key: "hideSubscriptionsRelevant", category: "video_filter" }),
-  // 海外チャンネル除外: 自分の国以外のチャンネルの動画をフィード / 検索結果から除去する。
-  // YouTube 標準の検索フィルタには国の条件が無い（「場所」は動画のジオタグ絞り込みで別物）ため
-  // 独自実装。判定は 2 段のハイブリッド:
-  //   1. 言語ヒューリスティック（純粋関数 detectTextOrigin）— タイトル + チャンネル名の文字種で即決。
-  //      fetch ゼロ。自国固有スクリプト（日本語なら仮名）があれば home、別スクリプトなら foreign。
-  //   2. 1 で決まらない (unknown = ラテン文字のみ / 漢字のみ) カードだけ、チャンネルの
-  //      `/@handle/about` を **同一オリジン** fetch して `"country"` を読む（外部送信ゼロを維持）。
-  //      結果はチャンネル単位で sessionStorage キャッシュ。国非公開チャンネルは判定不能 = 残す
-  //      （fail-open。誤って自国チャンネルを消さないことを優先する）。
   Object.freeze({ key: "hideForeignChannels", category: "video_filter" }),
-  // ホームの未登録チャンネルを非表示: 同一オリジンの /feed/channels から登録一覧を読み、ホームの grid で
-  // 未登録チャンネルだけのカードを隠す。一覧を確定できないときは隠さない（fail-open）。
-  // 実装は youtube-unsubscribed-home.js、一覧の解析は SearchFixer.parseSubscribedChannelKeys。
   Object.freeze({ key: "hideUnsubscribedHome", category: "video_filter" }),
-  // === カテゴリ "search_only": 検索結果（検索結果ページ固有の DOM のみが対象）===
-  // shelf / cardList / course / channel / reel / secondary / chapter は検索結果ページ固有の DOM
-  // 構造（ytd-shelf-renderer / ytd-channel-renderer 等）に依存。verified / artist も検索結果のみで
-  // 動作する。demoteUnmatched / highlightThumb / searchGrid は検索結果ページ
-  // のレイアウトや装飾を直接いじる機能で、フィードには対応 DOM が無い。
   Object.freeze({ key: "shelf", category: "search_only" }),
   Object.freeze({ key: "cardList", category: "search_only" }),
   Object.freeze({ key: "course", category: "search_only" }),
@@ -171,41 +138,21 @@ const SearchFixerFeatures = Object.freeze([
   Object.freeze({ key: "highlightThumb", category: "search_only" }),
   Object.freeze({ key: "hideComments", category: "watch_page" }),
   Object.freeze({ key: "hideLiveChat", category: "watch_page" }),
-  // 配信時刻オーバーレイ: 配信アーカイブ (過去ライブの VOD) 再生中に、その瞬間が実際に配信
-  // されていた時刻 (yyyy/MM/dd　hh:mm:ss) をプレーヤー内 HUD に重ねる。純粋ロジックは
-  // BroadcastClock namespace、実装は専用 content script youtube-broadcast-clock.js。
   Object.freeze({ key: "broadcastClock", category: "watch_page" }),
   Object.freeze({ key: "liveLatency", category: "watch_page" }),
   Object.freeze({ key: "playbackQuality", category: "watch_page" }),
   Object.freeze({ key: "playbackRate", category: "watch_page" }),
   Object.freeze({ key: "playerVolume", category: "watch_page" }),
   Object.freeze({ key: "redirectShortsUrl", category: "watch_page" }),
-  // 再生リスト逆順再生: 登録ミスで逆向きに並んだ再生リスト（Part10 → Part1 等）を、再生リスト欄の
-  // 「逆順」ボタンで逆向きに再生する。実装は youtube-playlist-reverse.js（ボタン・状態）と
-  // youtube-playlist-reverse-main.js（MAIN world で YouTube の移動処理を横取り）。状態はタブ内のみ。
   Object.freeze({ key: "playlistReverse", category: "watch_page" }),
-  // ゲーム画面拡大: ゲーム映像を動画の一部にクロップして外側に枠・立ち絵を置く配信で、利用者が指定した範囲
-  // だけをプレーヤー全体へ拡大する。ボタンはプレーヤーのオーバーレイに出し、範囲はチャンネルごとに
-  // youtube.com の localStorage（端末内・タブ間共有）へ保存する。実装は youtube-game-crop.js。
   Object.freeze({ key: "gameCrop", category: "watch_page" }),
   Object.freeze({ key: "searchGrid", category: "search_only" }),
   Object.freeze({ key: "removeShortsChip", category: "search_only" }),
-  // === カテゴリ "menu_ui": メニュー / UI（左サイドバーやレイアウト系）===
   Object.freeze({ key: "removeShortsSidebar", category: "menu_ui" }),
-  // 登録チャンネル拡張 3 機能（YouTube が上限を持つ leftnav 表示と /feed/channels の縦長一覧を補強）。
-  // /feed/channels は ytd-channel-renderer で全件 DOM に存在するためスキャンで全件取得可能。
-  // leftnav は ytd-guide-section-renderer 内に「もっと見る」展開しても件数上限あり、
-  // /feed/channels から取得した一覧を末尾に append して全件可視化する。
   Object.freeze({ key: "subsLeftnavInjectAll", category: "menu_ui" }),
   Object.freeze({ key: "subsAllShortcut", category: "menu_ui" }),
   Object.freeze({ key: "subsChannelsGrid", category: "menu_ui" }),
-  // ホーム / 登録 / 急上昇等のフィードを隙間なく dense グリッド整列する。列数『自動』のときも
-  // 有効化したいユーザー向けのトグル（4/5/6 列を選んだ場合は本トグル OFF でも従来どおりグリッド化）。
   Object.freeze({ key: "homeGrid", category: "menu_ui" }),
-  // === カテゴリ "integration": 外部サービス連携 ===
-  // NotebookLM 送信: 視聴中の動画 / 検索結果 / プレイリスト / チャンネルの動画を Google NotebookLM の
-  // ソースとして追加する。**本拡張で唯一、ユーザー操作を起点にユーザー自身の Google アカウントへ
-  // content script youtube-notebooklm.js + background の NotebookLm RPC クライアント。
   Object.freeze({ key: "notebookLmSend", category: "integration" }),
 ]);
 
@@ -362,7 +309,6 @@ const YouTubePlayerControls = (() => {
   }
   function getPlaybackSettings(raw) {
     const settings = normalizeSettings(raw);
-    // 保存形式は旧ボタン割り当てと互換を保ち、再生 UI とショートカットは固定候補で統一する。
     for (const group of ["quality", "rate", "volume"]) {
       settings[group].values = [...DEFAULT_SETTINGS[group].values].filter((value) => group !== "rate" || value <= 2);
       settings[group].enabled = settings[group].values.map(() => true);
@@ -393,7 +339,7 @@ const YouTubeGameCrop = (() => {
     try {
       return decodeURIComponent(match[1]).toLowerCase();
     } catch {
-      return null; // 壊れた % シーケンスは保存対象にしない
+      return null;
     }
   }
 
@@ -410,8 +356,6 @@ const YouTubeGameCrop = (() => {
  * source は RegExp として構文チェック済みであること。
  */
 function isUnsafeNgPattern(source) {
-  // 順に: 後方参照 / `.*` `.+` の点 / エスケープ / 文字クラス / グループ開始 /
-  // グループ終了（直後の繰り返し、固定回数を先読み） / 選択 / 繰り返し
   const token = /(\\[1-9]|\\k<)|(\.)(?=[*+])|\\.|\[(?:\\.|[^\\\]])*\]|(\()|(\))(?=([*+]|\{\d+,(?:[2-9]|\d{2,})?\})?(\{(?:[2-9]|\d{2,})\})?)|(\|)|([*+]|\{\d+,(?:[2-9]|\d{2,})?\})/g;
   const stack = [{ repeat: false, choice: false }];
   let wildcards = 0;
@@ -435,9 +379,6 @@ const SearchFixer = Object.freeze({
   GAME_CROP: YouTubeGameCrop,
   FEATURES: SearchFixerFeatures,
 
-  // category.label は _locales/.../messages.json の `category<CamelId>` (例: categoryMenuUi)。
-  // category.icon は popup.html のアイコンスプライトの symbol id (`ic-<icon>`)。
-  // 絵文字は OS ごとに絵柄が変わり配色の質感が揃わないため、単色線画に統一している。
   CATEGORIES: Object.freeze([
     Object.freeze({ id: "menu_ui",      icon: "compass" }),
     Object.freeze({ id: "video_filter", icon: "trash" }),
@@ -448,7 +389,6 @@ const SearchFixer = Object.freeze({
 
   DEFAULT_FEATURES: SearchFixerDefaultFeatures,
 
-  // option.label は _locales/.../messages.json の `gridAuto` / `grid4Cols` / `grid5Cols` / `grid6Cols`。
   GRID_OPTIONS: Object.freeze([
     Object.freeze({ value: 0, messageKey: "gridAuto" }),
     Object.freeze({ value: 4, messageKey: "grid4Cols" }),
@@ -507,10 +447,8 @@ const SearchFixer = Object.freeze({
     try {
       decoded = decodeURIComponent(href);
     } catch {
-      // 不正な % シーケンス（壊れた encoding）の場合は素の href にフォールバック
       decoded = href;
     }
-    // \p{M}（結合文字）と中黒 U+00B7 もハンドルに使える。NFC 化はしない。
     const m = decoded.match(/(@[\p{L}\p{M}\p{N}._\u00B7-]{1,60})(?:\/|$|\?|#)/u);
     return m ? m[1] : null;
   },
@@ -568,8 +506,6 @@ const SearchFixer = Object.freeze({
     for (const e of data.entries) {
       if (!e || typeof e !== "object") continue;
       if (typeof e.id !== "string" || !/^UC[\w-]{22}$/.test(e.id)) continue;
-      // ネイティブ項目は自前の描画で隠れるため、url・name が使えなくても項目を捨てない
-      // （/c/…・/user/… は id から /channel/UC… を作り、name は切り詰め／id で代替する）。
       let url = typeof e.url === "string" ? SearchFixer.normalizeChannelHref(e.url) : "/";
       if (url === "/") url = `/channel/${e.id}`;
       let name = typeof e.name === "string" ? e.name.trim().slice(0, 100) : "";
@@ -641,7 +577,6 @@ const SearchFixer = Object.freeze({
       }
       if (depth >= MAX_DEPTH) continue;
       const children = Array.isArray(node) ? node : Object.values(node);
-      // 後ろから積んで、先頭の項目から処理する
       for (let i = children.length - 1; i >= 0; i--) {
         if (children[i] && typeof children[i] === "object") stack.push([children[i], depth + 1]);
       }
@@ -680,7 +615,6 @@ const SearchFixer = Object.freeze({
     const toSet = (v) => new Set(Array.isArray(v) || v instanceof Set ? [...v].filter((x) => typeof x === "string") : []);
     const liveIds = toSet(feedLive?.ids);
     const liveHandles = new Set([...toSet(feedLive?.handles)].map(normHandle));
-    // sessionStorage は同一オリジンのページから書き換え得るため、文字列でない項目は捨てる（欠落は許可）。
     const okStr = (v) => v === undefined || typeof v === "string";
     const feed = Array.isArray(feedList)
       ? feedList.filter((f) => f && typeof f === "object"
@@ -767,7 +701,6 @@ const SearchFixer = Object.freeze({
     return out;
   },
 
-  // ---------- NG ワード (ngWords) ----------
 
   NG_WORDS_MAX_LINES: 300,
   NG_WORDS_MAX_LINE_LENGTH: 200,
@@ -786,14 +719,12 @@ const SearchFixer = Object.freeze({
     if (!Array.isArray(v)) return [];
     const encoder = new TextEncoder();
     const out = new Set();
-    let bytes = 2; // "[]"
+    let bytes = 2;
     for (const value of v) {
       if (out.size >= SearchFixer.NG_WORDS_MAX_LINES) break;
       if (typeof value !== "string") continue;
       const line = value.trim();
       if (!line || line.length > SearchFixer.NG_WORDS_MAX_LINE_LENGTH || out.has(line)) continue;
-      // Chrome の storage.sync は `<` と U+2028 / U+2029 を 6 バイトの \uXXXX にして数える
-      // \p{Zl} は U+2028、\p{Zp} は U+2029 だけを指す
       const json = JSON.stringify(line).replace(/[<\p{Zl}\p{Zp}]/gu, "\\u003C");
       bytes += encoder.encode(json).length + (out.size ? 1 : 0);
       if (bytes > SearchFixer.NG_WORDS_MAX_BYTES) break;
@@ -827,7 +758,6 @@ const SearchFixer = Object.freeze({
         try {
           regex = new RegExp(source, flags.includes("i") ? flags : `${flags}i`);
         } catch {
-          // 構文エラーとフラグの重複は下で invalid にする
         }
       }
       if (!regex) out.errors.push({ line: index + 1, reason: "invalid" });
@@ -848,14 +778,11 @@ const SearchFixer = Object.freeze({
     if (typeof text !== "string") return false;
     const target = text.normalize("NFKC").slice(0, 500);
     const lower = target.toLowerCase();
-    // 正規表現は正規化しないので、全角記号などを書いたパターンだけ元の文字列でも照合する
-    // （すべてのパターンに広げると、否定を含むパターンが全角の表記を除外できなくなる）
     const raw = text.slice(0, 500);
     return compiled.plain.some((word) => lower.includes(word))
       || compiled.regex.some((regex) => regex.test(target) || (regex.source.normalize("NFKC") !== regex.source && regex.test(raw)));
   },
 
-  // ---------- ホームの未登録チャンネルを非表示 (hideUnsubscribedHome) ----------
 
   /** 登録チャンネルのキーを置く sessionStorage キー。値は `{account, ts, keys}`。 */
   SUBS_KEYS_CACHE_KEY: "__cpa_subs_keys_v1",
@@ -934,7 +861,6 @@ const SearchFixer = Object.freeze({
     return hash.toString(16);
   },
 
-  // ---------- 海外チャンネル除外 (hideForeignChannels) ----------
 
   /** チャンネル国キャッシュ (sessionStorage) の prefix。判定ロジックを変えたら version を上げる。 */
   FOREIGN_CACHE_PREFIX: "__cpa_ch_country_v2::",
@@ -991,7 +917,6 @@ const SearchFixer = Object.freeze({
   detectTextOrigin(text, homeLang, homeRegion) {
     if (typeof text !== "string" || text.trim() === "") return "unknown";
     const lang = typeof homeLang === "string" ? homeLang.toLowerCase().split("-")[0] : "";
-    // 自分の言語が不明なら「自国のスクリプト」を定義できないので、全部 unknown に倒す（fail-open）。
     if (lang === "") return "unknown";
     const homeScripts = SearchFixerHomeScripts[lang] ?? [];
     if (SearchFixerScriptTests.some((test) => homeScripts.includes(test.id) && test.re.test(text))) return "home";
@@ -1024,16 +949,13 @@ const SearchFixer = Object.freeze({
     const parse = (tag) => {
       try { return [new Intl.Locale(tag)]; } catch { return []; }
     };
-    // 先頭のタグ自体が国を特定しない指定なら、後ろの同じ言語のタグで補わない。
     const [first] = parse(tags[0]);
     if (first && (/^\d{3}$/.test(first.region ?? "") || (base === "zh" && !first.region && first.script === "Hant"))) return null;
     let locales = same.flatMap(parse);
-    // 簡体字の指定は、繁体字の地域（zh-TW 等）で補わない。
     if (first && !first.region && first.script === "Hans") locales = locales.filter((locale) => locale.maximize().script === "Hans");
     const country = locales.find((locale) => /^[A-Z]{2}$/.test(locale.region ?? ""));
     if (country) return country.region;
     if (locales.some((locale) => locale.region)) return null;
-    // 繁体字は台湾・香港などで、"zh" の既定地域（CN）にすると自国を海外扱いにする。
     if (base === "zh" && locales.some((locale) => locale.script === "Hant")) return null;
     return SearchFixerDefaultRegions[base] ?? null;
   },
@@ -1056,8 +978,6 @@ const SearchFixer = Object.freeze({
    */
   parseChannelCountry(html) {
     if (typeof html !== "string" || html === "") return null;
-    // aboutChannelViewModel が見つからない HTML（別レイアウト / ログイン誘導ページ等）は
-    // 判定材料が無いものとして null を返す（fail-open。全体走査へのフォールバックはしない）。
     const anchor = html.indexOf("aboutChannelViewModel");
     if (anchor < 0) return null;
     const m = html.slice(anchor).match(/"country":"((?:[^"\\]|\\.){1,120})"/);
@@ -1066,7 +986,6 @@ const SearchFixer = Object.freeze({
     try {
       raw = JSON.parse(`"${raw}"`);
     } catch {
-      // 壊れたエスケープ列は素の文字列にフォールバック（比較で外れれば unknown 側に倒れるだけ）
     }
     const name = raw.trim();
     return name === "" ? null : name;
@@ -1093,7 +1012,6 @@ const SearchFixer = Object.freeze({
     if (typeof countryName !== "string" || countryName.trim() === "") return "unknown";
     const name = countryName.trim().toLowerCase();
     if (homeAliases instanceof Set && homeAliases.has(name)) return "home";
-    // 既知の国名として解決できない表記は「自国の別表記かもしれない」ので判定不能に倒す。
     if (!(knownCountries instanceof Set) || !knownCountries.has(name)) return "unknown";
     return "foreign";
   },
@@ -1103,7 +1021,7 @@ const SearchFixer = Object.freeze({
  * @readonly Amazon 定期おトク便 配送ごとの合計金額表示の定数（独自実装）。
  *
  * Amazon 定期おトク便ページの DOM 構造を解析し、配送ごとの合計金額を独自に計算・表示する。
- * 動作対象: `https://www.amazon.co.jp/auto-deliveries*` のみ。通信は amazon.co.jp への GET だけ（privacy-policy の例外 6）。
+ * 動作対象: `https://www.amazon.co.jp/auto-deliveries*`（表示言語付きの `/-/en/auto-deliveries*` を含む）のみ。通信は amazon.co.jp への GET だけ（privacy-policy の例外 6）。
  *
  * 従来の月別 DOM 属性と、現行の配送詳細に付く data-testid を使用する。
  */
@@ -1199,7 +1117,7 @@ const AmazonRankingJump = Object.freeze({
     "#productDetails_detailBullets_sections1",
     "#prodDetails",
     "#SalesRank",
-    "#item_details", // 新 layout (B0FXKSZRDM 等の新カード UI でランキングリンクが集約される)
+    "#item_details",
   ]),
   /** 売れ筋ランキングへのアンカー（商品詳細コンテナ内から取得） */
   BESTSELLER_LINK_SELECTOR: 'a[href*="bestsellers/"]',
@@ -1311,9 +1229,9 @@ const AmazonMerchantInfo = Object.freeze({
    * 配列順は narrower → broader の優先度。最初に typeof boolean が取れた script を採用。
    */
   IS_INTERNAL_CONTAINER_SELECTORS: Object.freeze([
-    "#merchantInfoFeature_feature_div", // 旧 layout (script が seller div 内に直接ある)
-    "#addToCart",                       // 新 layout (買い物カゴ周辺の availability accordion 配下)
-    "#dp-container",                    // 最終フォールバック (商品詳細ページの最大スコープ)
+    "#merchantInfoFeature_feature_div",
+    "#addToCart",
+    "#dp-container",
   ]),
   /** Amazon 自身を示す販売元名のパターン（部分一致）。Amazon 直販と推定するときの fallback 用 */
   AMAZON_OWNED_NAMES: Object.freeze(["Amazon.co.jp", "Amazon.com", "Amazon"]),
@@ -1402,8 +1320,6 @@ const AmazonMerchantInfo = Object.freeze({
  * 公開する意味論的属性に依存（難読化 class への依存は避けて安定性とライセンス安全性を確保）。
  */
 const InstagramCleanerFeatures = Object.freeze([
-  // ラベル / 説明文は _locales/{en,ja}/messages.json の `feat_ig_<key>_{label,desc}` を参照。
-  // カテゴリは意味で 3 群（隠す ig_hide / 移動と再生を止める ig_block / 操作を足す ig_tools）。保存キーは群と無関係。
   Object.freeze({ key: "reels", category: "ig_block" }),
   Object.freeze({ key: "explore", category: "ig_block" }),
   Object.freeze({ key: "stories", category: "ig_hide" }),
@@ -1415,7 +1331,6 @@ const InstagramCleanerFeatures = Object.freeze([
   Object.freeze({ key: "notes", category: "ig_hide" }),
   Object.freeze({ key: "msgCounters", category: "ig_hide" }),
   Object.freeze({ key: "videoControls", category: "ig_tools" }),
-  // === 画像ダウンロード（YouTube / Instagram / TikTok 共通機能。実装は src/content/image-downloader.js）===
   Object.freeze({ key: "imageDownload", category: "ig_tools" }),
 ]);
 
@@ -1426,7 +1341,6 @@ const InstagramCleanerDefaultFeatures = Object.freeze(
 const InstagramCleaner = Object.freeze({
   FEATURES: InstagramCleanerFeatures,
 
-  // category.label は _locales/.../messages.json の `categoryIgHide` / `categoryIgBlock` / `categoryIgTools`。
   CATEGORIES: Object.freeze([
     Object.freeze({ id: "ig_hide",  icon: "scissors" }),
     Object.freeze({ id: "ig_block", icon: "ban" }),
@@ -1629,10 +1543,8 @@ const InstagramCleaner = Object.freeze({
  * 名（ビルドごとに変わる）には依存しない。
  */
 const TikTokCleanerFeatures = Object.freeze([
-  // ラベル / 説明文は _locales/{en,ja}/messages.json の `feat_tt_<key>_{label,desc}` を参照。
   Object.freeze({ key: "hideComments", category: "tt_main" }),
   Object.freeze({ key: "hideSuggested", category: "tt_main" }),
-  // === 画像ダウンロード（YouTube / Instagram / TikTok 共通機能。実装は src/content/image-downloader.js）===
   Object.freeze({ key: "imageDownload", category: "tt_main" }),
 ]);
 
@@ -1643,7 +1555,6 @@ const TikTokCleanerDefaultFeatures = Object.freeze(
 const TikTokCleaner = Object.freeze({
   FEATURES: TikTokCleanerFeatures,
 
-  // category.label は _locales/.../messages.json の `categoryTtMain`。
   CATEGORIES: Object.freeze([
     Object.freeze({ id: "tt_main", icon: "ban" }),
   ]),
@@ -1683,7 +1594,6 @@ const TikTokCleaner = Object.freeze({
  *   - ホームのタブ    … `[role="tablist"] [role="tab"]` の index 0 = おすすめ / 1 = フォロー中
  */
 const XCleanerFeatures = Object.freeze([
-  // ラベル / 説明文は _locales/{en,ja}/messages.json の `feat_x_<key>_{label,desc}` を参照。
   Object.freeze({ key: "hideRightPane", category: "x_layout" }),
   Object.freeze({ key: "hideTrends", category: "x_layout" }),
   Object.freeze({ key: "hideWhoToFollow", category: "x_layout" }),
@@ -1710,9 +1620,7 @@ const XCleanerDefaultFeatures = Object.freeze(
  */
 function mediaLine(ratios, unit, mayGap) {
   const sum = (values) => values.reduce((total, value) => total + value, 0);
-  // 極端な縦長は切り抜かず、細いまま全体を見せる。
   const isTall = (ratio) => ratio < 0.5;
-  // 極端な縦長だけの段は切り抜いて埋められないので、代わりに正方形 3 つ分の高さまで伸ばす。
   const limit = !mayGap && ratios.every(isTall) ? 3 * unit : 2 * unit;
   const height = Math.min(limit, Math.max(unit, 1 / sum(ratios)));
   const natural = ratios.map((ratio) => ratio * height);
@@ -1720,7 +1628,6 @@ function mediaLine(ratios, unit, mayGap) {
 
   const build = (shares) => {
     const rest = Math.max(0, 1 - sum(shares));
-    // 少しの切り抜きは目立たないので軽く、大きな切り抜きほど重く数える。
     const cropped = sum(shares.map((share, index) => (1 - Math.min(share, natural[index]) / Math.max(share, natural[index])) ** 2));
     const shrunk = sum(shares.map((share) => Math.max(0, 1 - (share * height) / unit ** 2)));
     return {
@@ -1732,7 +1639,6 @@ function mediaLine(ratios, unit, mayGap) {
   };
 
   if (spare < -1e-9) {
-    // 入りきらない分は横長の左右だけを切り抜き、縦長の隣が小さくならないようにする。
     const excess = sum(ratios.map((ratio) => Math.max(0, ratio - 1) * height));
     if (excess + spare < -1e-9) return { cost: Infinity, cells: [] };
     const keep = (excess + spare) / excess;
@@ -1748,7 +1654,6 @@ function mediaLine(ratios, unit, mayGap) {
 const XCleaner = Object.freeze({
   FEATURES: XCleanerFeatures,
 
-  // category.label は _locales/.../messages.json の `categoryX*`。
   CATEGORIES: Object.freeze([
     Object.freeze({ id: "x_layout", icon: "window" }),
     Object.freeze({ id: "x_noise", icon: "ban" }),
@@ -1771,7 +1676,6 @@ const XCleaner = Object.freeze({
     hideReplies: "__cpa-x-replies",
     mediaAspectRatio: "__cpa-x-media-ratio",
     mediaExpand: "__cpa-x-media-expand",
-    // followingTabDefault は CSS ではなく JS（タブ選択）なので BODY_CLASS を持たない。
   }),
 
   /**
@@ -1842,7 +1746,6 @@ const XCleaner = Object.freeze({
   mediaLayout(ratios, columns) {
     if (ratios.length === 0 || !ratios.every((ratio) => ratio > 0)) return null;
     const wanted = ratios.map((ratio) => Math.min(2.5, ratio));
-    // best[i] = 先頭から i 枚を並べた最良の結果
     const best = [{ cost: 0, cells: [] }];
     for (let end = 1; end <= wanted.length; end++) {
       best[end] = { cost: Infinity, cells: [] };
@@ -1869,6 +1772,7 @@ const XCleaner = Object.freeze({
  * 動作対象:
  *   - Instagram: 投稿写真（フィード / プロフィールグリッド / 投稿詳細）+ リールカバー
  *   - TikTok: フォト投稿 + 動画サムネ
+ *   - X: 投稿の画像と動画
  *
  * 機能の有効/無効は **各サイトクリーナーの features.imageDownload** が単一情報源（共通 master
  * トグルは持たない）。サイトクリーナー master OFF 時は機能ごと無効になる設計。
@@ -1927,40 +1831,22 @@ const ImageDownloader = Object.freeze({
     x: Object.freeze(["pbs.twimg.com"]),
     instagram: Object.freeze([
       /^scontent(-[a-z0-9]+)?(-[a-z0-9]+)?\.cdninstagram\.com$/,
-      // /rere レビュー A2-002 修正: 旧 `[a-z0-9-]+\.cdninstagram\.com$` パターンは任意 1 段
-      // サブドメインを通過させ、Meta が将来 cdninstagram.com 配下に tracker / リダイレクタ /
-      // OAuth エンドポイント等を追加した場合に攻撃者注入 `<img src="https://tracker.cdninstagram.com/log">`
-      // から代理 fetch される経路ができる。fbcdn.net 系 (665, 670-676 行) や TikTok 側
-      // (`p\d+` 必須化) と対称防御原則を揃えて `scontent-` prefix 必須化する。
       /^scontent-[a-z0-9-]+\.cdninstagram\.com$/,
-      // Meta の正規 fbcdn CDN は `scontent.{POP}-{NUM}.fna.fbcdn.net` または
-      // `scontent-{POP}.fna.fbcdn.net` 形式の 2 段サブドメイン。
-      // 任意の `evil.attacker.fbcdn.net` を通さないため `scontent[-.]` で開始を限定する。
       /^scontent\.[a-z]+\d+-\d+\.fna\.fbcdn\.net$/,
       /^scontent-[a-z0-9-]+\.fna\.fbcdn\.net$/,
-      // 1 段サブドメインの fbcdn.net も scontent- prefix 限定で許可する。
-      // `tracking.fbcdn.net` / `video.fbcdn.net` 等の非画像 CDN への代理 fetch を
-      // 防ぐため、上の 2 段パターン（fna.fbcdn.net 系）に加えてこの 1 段パターンも
-      // `scontent-` 限定にする（過剰許可で外部追跡経路化するのを遮断）。
       /^scontent-[a-z0-9-]+\.fbcdn\.net$/,
-      // 回線事業者内の配信拠点は instagram.{POP}-{NUM}.fna.fbcdn.net も使う。拠点の形まで固定する。
       /^instagram\.[a-z]+\d+-\d+\.fna\.fbcdn\.net$/,
     ]),
     tiktok: Object.freeze([
       /^p\d*-sign[a-z0-9-]*\.tiktokcdn(-us|-eu)?\.com$/,
       /^p\d*-pu[a-z0-9-]*\.tiktokcdn(-us|-eu)?\.com$/,
-      // TikTok の正規 CDN サブドメインは `p<数字>` または `p<数字>-<region>` 形式。
-      // 旧 `[a-z0-9-]+\.tiktokcdn\.com$` パターンは `evil.tiktokcdn.com` や
-      // `tracking.tiktokcdn.com` 等の任意サブドメインを通過させて代理 fetch 攻撃面を広げる
-      // 設計欠陥があった (/rere レビュー A2-SC-1 指摘)。`p\d+` プレフィックス必須化で
-      // 攻撃面を絞り込む。Instagram 側が `scontent-` prefix 限定なのと対称的な設計。
       /^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us|-eu)?\.com$/,
     ]),
   }),
 
   /**
-   * `location.hostname` から対応サイトを判定し、HOSTS の値（"instagram" / "tiktok"）
-   * または null を返す。`*.instagram.com` / `*.tiktok.com` のサブドメインも認識。
+   * `location.hostname` から対応サイトを判定し、HOSTS の値（"instagram" / "tiktok" / "x"）
+   * または null を返す。`*.instagram.com` / `*.tiktok.com` / `*.x.com` / `*.twitter.com` のサブドメインも認識。
    */
   detectHost(loc) {
     if (!loc || typeof loc.hostname !== "string") return null;
@@ -2003,7 +1889,7 @@ const ImageDownloader = Object.freeze({
   /**
    * `{host}_{YYYYMMDD_HHMMSS}.{ext}` 形式のファイル名を生成。
    * ext は MIME タイプから抽出（`image/jpeg` → `jpg`、`image/webp` → `webp`、`image/png` → `png`）。
-   * 不明な MIME は `jpg` にフォールバック（Instagram / TikTok の画像はほぼ jpg/webp）。
+   * 不明な MIME は `jpg` にフォールバック（Instagram / TikTok / X の画像はほぼ jpg/webp）。
    */
   buildFilename(host, mimeType) {
     const safeHost = ImageDownloader._isValidHost(host) ? host : "image";
@@ -2024,7 +1910,7 @@ const ImageDownloader = Object.freeze({
   },
 
   /**
-   * URL が指定 host (`"instagram"` / `"tiktok"`) のホワイトリスト CDN に
+   * URL が指定 host (`"instagram"` / `"tiktok"` / `"x"`) のホワイトリスト CDN に
    * 該当するかを判定。`new URL()` で hostname を取り出して ALLOWED_HOSTS と照合する。
    * 不正 URL や非 http(s) スキームは false。
    */
@@ -2274,11 +2160,9 @@ const NotebookLm = Object.freeze({
       rpcids: String(input?.rpcId ?? ""),
       "source-path": String(input?.sourcePath ?? "/"),
       bl: String(input?.bl ?? ""),
-      // _reqid は Web アプリが付ける連番。値自体に意味はないので範囲内の乱数で足りる。
       _reqid: String(input?.reqId ?? ""),
       rt: "c",
     });
-    // authuser は既定アカウント (0) のときは付けない（Web アプリの挙動に合わせる）。
     if (accountIndex > 0) params.set("authuser", String(accountIndex));
     const body = new URLSearchParams({
       "f.req": JSON.stringify([[[String(input?.rpcId ?? ""), String(input?.payload ?? ""), null, "generic"]]]),
@@ -2670,7 +2554,6 @@ const ColorPicker = Object.freeze({
     if (!fn) {
       const hex = ColorPicker.normalizeHex(raw);
       if (hex) return hex;
-      // "#" 始まりなのに HEX として読めない値は、数値列として解釈し直さない
       if (raw.startsWith("#")) return null;
     }
 
@@ -2698,28 +2581,16 @@ const ColorPicker = Object.freeze({
       (kind === "" && (a.unit === "°" || a.unit === "deg" || b.unit === "%" || c.unit === "%"));
     if (isHsl) return ColorPicker.rgbToHex(ColorPicker.hslToRgb(a.n, b.n, c.n));
 
-    // rgb(50%, 50%, 50%) 形式のパーセント指定に対応
     const ch = (t) => (t.unit === "%" ? (t.n * 255) / 100 : t.n);
     return ColorPicker.rgbToHex({ r: ch(a), g: ch(b), b: ch(c) });
   },
 });
 
-/**
- * @readonly Popup のタブ識別子。
- *
- * v1.0.x: タブを「アシスト / カラーピッカー」の 2 つから「調整 / YouTube /
- * Instagram / TikTok / カラーピッカー」の 5 つに再編。アコーディオンを廃止して
- * YouTube 機能拡張 (40 機能)・Instagram クリーナー (12 機能)・TikTok クリーナー (3 機能)
- * を専用タブで直接表示する設計に移行した。
- *
- * 旧値 "assist" は `migrate()` で "tune" に変換する（POPUP_LAST_TAB の後方互換）。
- */
+/** @readonly Wikipedia の表示調整の定数と、保存値の正規化。 */
 const WikipediaReader = Object.freeze({
-  // 旧テーマは保存データとバックアップを読めるように残す。
   THEMES: Object.freeze(["original", "auto", "light", "dark", "sepia", "algae", "calmness", "deep-ocean", "desert", "fairy-dust", "grey", "nature",
     "one-dark", "one-light", "dracula", "nord", "monokai", "solarized-dark", "solarized-light", "github-dark", "github-light"]),
   AVAILABLE_THEMES: Object.freeze(["original", "auto", "one-dark", "one-light", "dracula", "nord", "monokai", "solarized-dark", "solarized-light", "github-dark", "github-light"]),
-  // 本文用の同梱書体。固定ウェイトと可変書体のファイル共有を同じ入口で扱う。
   FONTS: Object.freeze([
     Object.freeze({ key: "noto-sans-jp", regular: "NotoSansJP-Regular.woff2", bold: "NotoSansJP-Bold.woff2" }),
     Object.freeze({ key: "ibm-plex-sans-jp", regular: "IBMPlexSansJP-Regular.woff2", bold: "IBMPlexSansJP-Bold.woff2" }),
@@ -2745,7 +2616,6 @@ const WikipediaReader = Object.freeze({
     for (const key of Object.keys(out)) if (typeof value?.[key] === "boolean") out[key] = value[key];
     return out;
   },
-  // 旧設定も受け入れ、追加項目だけ既定値で補完する。
   isValidAppearance(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
     const required = ["theme", "font", "fontSize", "contentWidth"];
@@ -2767,13 +2637,18 @@ const WikipediaReader = Object.freeze({
       headingFont: ["inherit", "sans", "serif", ...WikipediaReader.FONTS.map(({ key }) => key)].includes(value?.headingFont) ? value.headingFont : d.headingFont,
       linkStyle: ["underline", "color"].includes(value?.linkStyle) ? value.linkStyle : d.linkStyle,
       coverImage: ["show", "hide"].includes(value?.coverImage) ? value.coverImage : d.coverImage,
-      // 旧設定・バックアップの互換用。角の形は表示に使わない。
       borderRadius: ["rounded", "square"].includes(value?.borderRadius) ? value.borderRadius : d.borderRadius,
       articleStyle: ["full", "pictures", "text"].includes(value?.articleStyle) ? value.articleStyle : d.articleStyle,
     };
   },
 });
 
+/**
+ * @readonly Popup のタブ識別子（11 タブ。一覧は ALL が正）。
+ *
+ * YouTube 機能拡張（42 サブ機能）や各サイトのクリーナーは専用タブで表示する。
+ * 旧値 "assist" は `migrate()` で "tune" に変換する（POPUP_LAST_TAB の後方互換）。
+ */
 const PopupTabs = Object.freeze({
   WIKIPEDIA: "wikipedia",
   TUNE: "tune",
@@ -2906,9 +2781,6 @@ const PopupTabs = Object.freeze({
     Object.freeze({ field: "loupeEnabled", storageKey: StorageKeys.LOUPE_ENABLED, applyAction: Actions.APPLY_LOUPE_CS }),
   ]);
 
-  // サイト用定義を globalThis に明示的に公開する。これで content scripts / popup / offscreen /
-  // background が `Actions.X` の bare 名でアクセスできる（globalThis のプロパティは bare 名で
-  // 参照可能という JS 言語仕様）。Chrome 実装の script scope 共有に依存しない安全な設計。
   globalThis.SettingsSchema = SettingsSchema;
   globalThis.Offscreen = Offscreen;
   globalThis.YouTubeShorts = YouTubeShorts;

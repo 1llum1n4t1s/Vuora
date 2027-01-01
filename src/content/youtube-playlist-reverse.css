@@ -1,12 +1,3 @@
-/*
- * YouTube 再生リスト逆順再生（youtube-playlist-reverse.js が付けるクラスだけを対象にする）
- *   - __cpa-ypr-reversed: 再生リスト欄の並びを見た目だけ逆にする（DOM 順は変えない）
- *   - __cpa-ypr-toggle:   再生リスト欄のループ・シャッフルの隣の「逆順」切り替え
- *   - __cpa-ypr-play:     再生リストページの「すべて再生」の隣の「逆順で再生」
- * 色はライト / ダークの両テーマに合わせて明示する（再生リストページのボタンは見出しの
- * サムネイル色の背景に重ねるため、テーマに関係なく白文字の半透明）。
- */
-
 ytd-playlist-panel-renderer.__cpa-ypr-reversed #items {
   display: flex !important;
   flex-direction: column-reverse !important;
@@ -43,11 +34,6 @@ ytd-playlist-panel-renderer.__cpa-ypr-reversed #items {
   outline-offset: 2px;
 }
 
-/*
- * 再生リスト欄: ループ・シャッフルのアイコンボタンと並ぶため、通常時は背景なし。
- * 配色は YouTube の変数に頼らず、ライト / ダークそれぞれの組を明示する（変数が無いと
- * ダークで白地に白文字になるため）。ダークは html[dark] と、再生リスト欄自身の is-dark-theme で判定する。
- */
 .__cpa-ypr-toggle {
   --cpa-ypr-text: #0f0f0f;
   --cpa-ypr-hover: rgba(0, 0, 0, 0.08);
@@ -71,7 +57,6 @@ ytd-playlist-panel-renderer[is-dark-theme] .__cpa-ypr-toggle {
   background: var(--cpa-ypr-hover);
 }
 
-/* ON は塗りつぶしで、逆順中であることを一目で分かるようにする。 */
 .__cpa-ypr-toggle[aria-pressed="true"] {
   background: var(--cpa-ypr-on-bg);
   color: var(--cpa-ypr-on-text);
@@ -82,11 +67,6 @@ ytd-playlist-panel-renderer[is-dark-theme] .__cpa-ypr-toggle {
   opacity: 0.88;
 }
 
-/*
- * 再生リストページ: 見出しの操作列（「すべて再生」など）と同じ並びに置く。
- * YouTube の各操作は右側に 8px の余白を含む箱になっているため、同じ余白を右に持たせて
- * ボタン間の間隔をそろえる（左に余白を足すと、前のボタンとの間だけ広がって右に寄って見える）。
- */
 .__cpa-ypr-play-wrap {
   display: inline-flex;
   align-items: center;

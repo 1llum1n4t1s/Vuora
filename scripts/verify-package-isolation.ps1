@@ -46,7 +46,6 @@ foreach ($variant in @('chrome','firefox')) {
     } finally { $zip.Dispose() }
 }
 $before = Get-FileHash "$Root/output/web-viewing-assist-chrome.zip"
-# 出力先へのコピーを途中で失敗させ、未完 staging のみ残ることを確認する。
 $wrapper = [IO.File]::ReadAllText("$fixture/zip.ps1")
 if (-not $wrapper.Contains('$source.CopyTo($destination)')) { throw 'Copy injection boundary missing.' }
 [IO.File]::WriteAllText("$fixture/zip.ps1", $wrapper.Replace('$source.CopyTo($destination)', '$destination.WriteByte(80); throw "Injected partial archive copy failure"'))
@@ -55,7 +54,6 @@ if ($LASTEXITCODE -eq 0) { throw 'Expected archive copy failure.' }
 if ((Get-FileHash "$Root/output/web-viewing-assist-chrome.zip").Hash -ne $before.Hash) { throw 'Existing artifact changed during partial copy.' }
 if (@(Get-ChildItem "$Root/output" -Force -Filter '.package-*.zip' | Where-Object Length -eq 1).Count -ne 1) { throw 'Partial staging file not observed.' }
 [IO.File]::WriteAllText("$fixture/zip.ps1", $wrapper)
-# コピー工程を失敗させ、既存成果物が置換されないことを確認する。
 [IO.File]::WriteAllText("$fixture/scripts/copy-package-files.js", 'process.exit(7);')
 & pwsh -NoProfile -File "$fixture/zip.ps1" -Target chrome -WorkRoot "$Root/work" -OutputRoot "$Root/output" -KeepWork
 if ($LASTEXITCODE -eq 0) { throw 'Expected packaging failure.' }

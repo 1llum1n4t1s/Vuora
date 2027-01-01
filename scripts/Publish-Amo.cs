@@ -13,7 +13,6 @@ using System.Threading;
 
 namespace Kagayoi.AmoSource
 {
-    // HTTP handler は既存の公開入口から受け取り、検証でも同じ経路を通す。
     public static class Publisher
     {
         const string Origin = "https://addons.mozilla.org";
@@ -75,7 +74,6 @@ namespace Kagayoi.AmoSource
                 metadataValue["categories"] = null;
                 metadataValue["categories"] = new JsonObject { ["firefox"] = categories };
             }
-            // hash・manifest・multipart はファイルの同じ不変スナップショットを使う。
             var bytes = File.ReadAllBytes(archivePath);
             using var http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false });
             http.Timeout = TimeSpan.FromMinutes(5);
@@ -132,8 +130,6 @@ namespace Kagayoi.AmoSource
             uploadRequest.Content = form;
             var upload = Send(http, "Upload", uploadRequest);
             var uuid = Text(upload, "uuid");
-            // AMO の FileUploadSerializer は uuid を UUIDField(format='hex')、つまりハイフンなし32桁で返す。
-            // 将来の表記揺れに備えて正規のハイフン区切り形式も受け付けるが、それ以外（パス文字等）は拒否する。
             if (uuid == null || !Regex.IsMatch(uuid, @"^(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})$"))
                 throw new InvalidOperationException("Upload UUID not confirmed; acceptance unknown");
             var deadline = DateTime.UtcNow.AddMinutes(15);

@@ -1,9 +1,4 @@
 "use strict";
-// offscreen.js の音量ブースター初期化（SET_GAIN → volumeSetGain → createAudioState）を検証する。
-// 解放の順序契約は「track stop → ctx.close」。state 登録前の失敗では 30 秒のアイドル close まで
-// AudioContext が生き続けるため、失敗経路でも同じ順序で解放する。
-// 判定: 残す。解放順序・状態登録・失敗の巻き戻しは MediaStream・AudioContext の代役を介した vm 層でしか証明できない
-// （入力検証の純粋な分岐は volumeSetGain の入口で、押し下げ先となる速い純粋関数テストは無い）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadOffscreen, settle, STREAM_ID } = require("./_offscreen-harness");
@@ -19,20 +14,11 @@ describe("createAudioState", () => {
     ]);
   });
 
-  it("a mandatory format that is rejected falls back to the flat format", async () => {
-    const h = loadOffscreen({ mandatoryFails: true });
-    const result = await h.setGain();
-    assert.deepStrictEqual(result, { ok: true, gain: 100 });
-    assert.deepStrictEqual(h.constraints[1], { audio: { chromeMediaSourceId: STREAM_ID }, video: false });
-    assert.deepStrictEqual(h.warnings, [
-      "[Vuora] getUserMedia mandatory failed, falling back to flat: getUserMedia 1 failed",
-    ]);
-  });
-
-  it("both capture formats rejected", async () => {
+  it("a rejected capture request reports the first error without a second request", async () => {
     const h = loadOffscreen({ streamFails: true });
     const result = await h.setGain();
-    assert.deepStrictEqual(result, { ok: false, error: "getUserMedia 2 failed" });
+    assert.deepStrictEqual(result, { ok: false, error: "getUserMedia 1 failed" });
+    assert.equal(h.constraints.length, 1);
     assert.deepStrictEqual(h.log, []);
     assert.equal(h.contexts.length, 0);
     assert.equal(h.activeCount(), 0);
@@ -78,8 +64,6 @@ describe("createAudioState", () => {
     assert.deepStrictEqual(h.log, ["track.stop", "ctx.close"]);
   });
 
-  // 失敗経路は throw 前の解放に加え、外側の catch でも track.stop を呼ぶ（stop は冪等）。
-  // 契約は「ctx.close は 1 回だけ、その前に track.stop」なので、そこだけを確かめる。
   const closedOnceAfterStop = (log) => ({
     closes: log.filter((entry) => entry === "ctx.close").length,
     stoppedBeforeClose: log.indexOf("track.stop") < log.indexOf("ctx.close"),
@@ -99,7 +83,6 @@ describe("createAudioState", () => {
   it("a release-all during init closes the context once", async () => {
     const h = loadOffscreen({ deferStream: true });
     const pending = h.setGainPending();
-    // RELEASE_ALL は初期化の完了を待つので、stream を渡してから両方の完了を待つ。
     const releasing = h.command(G.Offscreen.ACTION_VOLUME_RELEASE_ALL);
     h.resolveStream();
     const result = await pending;
@@ -232,7 +215,7 @@ describe("volumeSetGain", () => {
     const h = loadOffscreen({ streamFails: true });
     const first = h.setGainPending();
     const second = h.setGainPending({ streamId: undefined });
-    assert.deepStrictEqual(await first, { ok: false, error: "getUserMedia 2 failed" });
+    assert.deepStrictEqual(await first, { ok: false, error: "getUserMedia 1 failed" });
     assert.deepStrictEqual(await second, rejected("invalid-stream-id"));
   });
 

@@ -127,7 +127,7 @@ Popup (src/popup/popup.{html,js,css})
 |------|------|
 | `src/lib/actions-core.js` / `actions-video.js` / `actions-loupe.js` / `actions-volume.js` / `actions.js` | 用途別の単一情報源（共通 / 映像 / ルーペ / 音量 / サイト定義・SettingsSchema を `globalThis` に公開） |
 | `src/lib/scan-runner.js` | rAF + MutationObserver + context invalidation guard の共通ランタイム |
-| `src/lib/audio-pipeline.js` | 音量ブースター DSP コア 9 関数 (`dbToGain` / `applyCompressorPreset` / `applyFilterPreset` / `createBassCutChain` / `applyEqualizer` / `createEqChain` / `createOutputCeiling` / `applyOutputCeiling` / `connectAudioGraph`。caller は offscreen.js = Chrome と volume-booster-mes.js = Firefox の 2 つ) |
+| `src/lib/audio-pipeline.js` | 音量ブースター DSP コアの公開 10 関数 (`applySettings` / `dbToGain` / `applyCompressorPreset` / `applyFilterPreset` / `createBassCutChain` / `applyEqualizer` / `createEqChain` / `createOutputCeiling` / `applyOutputCeiling` / `connectAudioGraph`。caller は offscreen.js = Chrome と volume-booster-mes.js = Firefox の 2 つ) |
 | `src/background/background.js` | Service Worker (settings 集約 / offscreen 管理 / 音量ブースター制御) |
 | `src/content/*.js` | 各機能の content script |
 | `src/offscreen/` | 音量ブースター用 offscreen document (tabCapture 経路の AudioContext 実体・Chrome の唯一の経路) |

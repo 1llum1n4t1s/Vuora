@@ -14,6 +14,8 @@
 | `test/_popup-ui-env.js`（補足） | 偽 document の `getElementById` は id ごとに要素を 1 回だけ作って Map に保持し（木の再走査をしない）、`loadPopupCallback` は popup.js の構文解析結果を 1 回だけ作って使い回す |
 | `scripts/verify-*.js` | 実ブラウザ（Puppeteer）の手動 E2E。`bun --bun run test` の対象外。未使用の絶対パスを `VUORA_BROWSER_TEST_DIR` に渡して `bun test ./scripts/verify-popup-settings.js` のように個別実行する |
 
+`test/find-cws-upload.test.js`: `scripts/find-cws-upload.cjs`（Chrome Web Store 申請前のアップロード履歴の判定）
+
 ## C# の検証（対象外）
 
-`tests/R2Transfer/Run.ps1`（`TransferTests.cs` / `PureFunctionTests.cs`）/ `tests/Publishers/Run.ps1`（`PublisherPureTests.cs`）/ `tests/Common/CaseRunner.cs`: C# の検証（`bun --bun run test` の対象外）。R2 の転送・安全確認と純粋関数、CwsPublisher / Publish-Amo の通信なし純粋関数。`pwsh -NoProfile -File tests/R2Transfer/Run.ps1 -WorkRoot <未使用の絶対パス>` と `pwsh -NoProfile -File tests/Publishers/Run.ps1`。共通の実行器 CaseRunner を各自 Add-Type するため、2 つを同じ pwsh で続けて実行しない（型が重複する）。CI では `dependency-validation.yml` が別々のステップで両方を実行する。既知の不具合は SKIP で記録
+`tests/R2Transfer/Run.ps1`（`TransferTests.cs` / `PureFunctionTests.cs`）/ `tests/Publishers/Run.ps1`（`PublisherPureTests.cs`）/ `tests/Common/CaseRunner.cs`: C# の検証（`bun --bun run test` の対象外）。R2 の転送・安全確認と純粋関数、CwsPublisher / Publish-Amo の通信なし純粋関数。`pwsh -NoProfile -File tests/R2Transfer/Run.ps1 -WorkRoot <未使用の絶対パス>` と `pwsh -NoProfile -File tests/Publishers/Run.ps1`。共通の実行器 CaseRunner を各自 Add-Type するため、2 つを同じ pwsh で続けて実行しない（型が重複する）。CI では `dependency-validation.yml` が `tests/R2Transfer/Run.ps1` と `tests/Publishers/Run.ps1` を別々のステップで実行する。実行環境の制約で確かめられないケースは理由付きの SKIP として表示する

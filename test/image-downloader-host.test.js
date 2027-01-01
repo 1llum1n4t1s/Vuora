@@ -1,9 +1,5 @@
 "use strict";
 
-// image-downloader.js の「どの画像か」「どの要素にボタンを挿すか」の判定
-// （findXPhotoHost / findHostEl / hasOverlayingSibling / adapter.isContentImage）。
-// セレクタは偽 DOM が本番の記法（`*=`・`i`・`:scope >`）で解釈する。実サイトの DOM 構造そのものは未検証。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { createEnv } = require("./_image-downloader-env.js");

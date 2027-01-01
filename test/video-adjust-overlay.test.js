@@ -1,7 +1,4 @@
 "use strict";
-// video-adjust-overlay.js（YouTube 以外の動画に出す「動画ガンマ補正」「動画の回転」のチップ）を vm で動かし、
-// 出す条件・置く段・対象の動画・撤去を確かめる。ガンマの保存と巻き戻しは youtube-video-adjust.test.js が見る。
-// 判定: 残す。設定・動画の大きさ・ページの種類の組み合わせによる出し分けは、本番ソースを vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -26,7 +23,6 @@ const makeElement = (tagName = "div") => {
 };
 const makeVideo = ({ width = 640, height = 360, layout = null, within = [], overlay = false } = {}) => ({
   tagName: "VIDEO", hasAttribute: () => false,
-  // within: 動画を囲む要素のセレクター。overlay: プレーヤー内に共通オーバーレイが出ているか。
   closest: (selector) => (within.some((name) => selector.includes(name)) ? { querySelector: () => (overlay ? {} : null) } : null),
   getBoundingClientRect: () => ({ left: 0, top: 0, right: width, bottom: height, width, height }),
   offsetParent: layout && { clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 0, top: 0 }) },
@@ -39,7 +35,9 @@ const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "exampl
   const document = { documentElement: root, body: {}, fullscreenElement: null, getElementsByTagName: () => videos, createElement: makeElement,
     querySelectorAll: (selector) => (selector === ":modal" ? modals : []), elementFromPoint: () => null,
     addEventListener: (type, fn) => { docListeners[type] = fn; }, removeEventListener: (type) => { delete docListeners[type]; } };
+  const previews = [];
   const window = { innerWidth: 1280, innerHeight: 720, addEventListener: (type, fn) => { winListeners[type] = fn; }, removeEventListener() {},
+    __cpaVideoGamma: { preview: (value) => previews.push(value) },
     __cpaVideoRotate: { rotate: (...args) => rotated.push(args), angle: () => angle } };
   window.top = top ? window : {};
   const context = vm.createContext({ window, document, Actions, StorageKeys: K, VideoGamma, VideoRotate, location: { hostname, pathname },
@@ -49,7 +47,7 @@ const fixture = async ({ stored = {}, videos = [makeVideo()], hostname = "exampl
   for (const script of scripts) script.runInContext(context);
   await settle();
   const chip = () => root.children[0]?.shadow.children[0];
-  return { root, document, chip, docListeners, winListeners, rotated, videos,
+  return { root, document, chip, docListeners, winListeners, rotated, videos, previews,
     hover: (x = 100, y = 100) => docListeners.pointermove?.({ clientX: x, clientY: y }),
     timeout: () => timers.at(-1)(),
     shown: () => (chip()?.styles.get("display") === "flex" ? chip().children.map((group) => group.styles.get("display")) : null),
@@ -148,6 +146,19 @@ describe("操作", () => {
     f.hover();
     f.timeout();
     assert.equal(chip.styles.get("display"), "none");
+  });
+
+  it("ドラッグ中に置き場所が変わったら、チップを作り直して保存済みの値へ戻す", async () => {
+    const f = await fixture({ stored: { ...GAMMA, [K.VIDEO_GAMMA_VALUE]: 0.5 } });
+    f.hover();
+    const slider = f.chip().children[0].children[1];
+    slider.listeners.pointerdown({});
+    f.document.fullscreenElement = makeElement("div");
+    f.docListeners.fullscreenchange();
+    assert.deepEqual([f.document.fullscreenElement.children.length, f.previews], [0, [0.5]]);
+    f.hover();
+    assert.equal(f.document.fullscreenElement.children.length, 1);
+    assert.notEqual(f.document.fullscreenElement.children[0].shadow.children[0].children[0].children[1], slider);
   });
 
   it("スクロールで消えるが、スライダーを動かしている間は消えない", async () => {

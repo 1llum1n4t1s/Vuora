@@ -15,10 +15,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const SRC_ROOT = path.join(__dirname, "..", "src");
-// 極端な減少（glob の設定ミスで 0 件など）を検知する下限。
 const MIN_FILES = 20;
 
-// ブラウザが読む HTML の宣言から種別を決め、ファイル名で module を固定しない。
 const moduleFiles = new Set();
 for (const entry of fs.readdirSync(SRC_ROOT, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
@@ -32,11 +30,9 @@ for (const entry of fs.readdirSync(SRC_ROOT, { recursive: true, withFileTypes: t
 
 const checkSyntax = (code, filename, isModule = false) => {
   if (!isModule) return new vm.Script(code, { filename });
-  // link/evaluate を呼ばず、未解決 import を許容したまま module 文法だけを検査する。
   return new vm.SourceTextModule(code, { identifier: filename });
 };
 
-// 失敗報告の順序を安定させるため sort する。
 const srcJsFiles = fs.readdirSync(SRC_ROOT, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
   .map((entry) => path.join(entry.parentPath || entry.path, entry.name))

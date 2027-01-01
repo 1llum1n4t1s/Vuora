@@ -1,9 +1,9 @@
 "use strict";
-// popup.js の音量ブースター送信（pushVolumeNow）・エラー文言（formatVolumeError）・ミュートボタン表示を確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
 const { loadPopupFunctions } = require("./_popup-source");
+const { runPopup } = require("./_popup-ui-env");
 const K = G.StorageKeys;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
@@ -330,5 +330,49 @@ describe("pushVolumeNow", () => {
     await context.pushVolumeNow(150);
 
     assert.deepEqual(log.hints, []);
+  });
+});
+
+describe("the booster controls in the whole popup", () => {
+  const flush = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
+  const open = async (stored) => {
+    const popup = await runPopup({
+      stored: { [K.VOLUME_BOOSTER_ENABLED]: true, ...stored },
+      tabs: [{ id: 7, url: "https://example.com/" }],
+    });
+    await flush();
+    const $ = (id) => popup.document.getElementById(id);
+    const sent = () => popup.log.messages.filter((m) => m.action === G.Actions.VOLUME_BOOSTER_SET_GAIN).map((m) => m.data.gain);
+    return { $, sent };
+  };
+  const limit = (button) => [button.disabled === true, button.getAttribute("aria-disabled")];
+
+  it("an odd percent above 100 survives a sub toggle and the minus button", async () => {
+    const env = await open({ [K.VOLUME_BOOSTER_LAST_GAIN]: 95 });
+
+    env.$("volumeUpBtn").click();
+    await flush();
+    env.$("volumeNightModeToggle").checked = true;
+    env.$("volumeNightModeToggle").dispatch("change");
+    await flush();
+    env.$("volumeDownBtn").click();
+    await flush();
+
+    assert.deepEqual(env.sent(), [105, 105, 95]);
+  });
+
+  it("the button at the limit stays focusable, only marked aria-disabled, and sends nothing", async () => {
+    const env = await open({ [K.VOLUME_BOOSTER_LAST_GAIN]: G.VolumeBooster.MAX });
+
+    env.$("volumeUpBtn").click();
+    await flush();
+
+    assert.deepEqual([limit(env.$("volumeUpBtn")), limit(env.$("volumeDownBtn")), env.sent()], [[false, "true"], [false, null], []]);
+  });
+
+  it("the buttons are really disabled while the booster is off", async () => {
+    const env = await open({ [K.VOLUME_BOOSTER_ENABLED]: false, [K.VOLUME_BOOSTER_LAST_GAIN]: G.VolumeBooster.MAX });
+
+    assert.deepEqual([limit(env.$("volumeUpBtn")), limit(env.$("volumeDownBtn"))], [[true, null], [true, null]]);
   });
 });

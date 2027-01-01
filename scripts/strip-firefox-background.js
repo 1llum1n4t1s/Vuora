@@ -1,6 +1,5 @@
 "use strict";
 
-// Windows・Unix・CI で同じ Firefox 向け除外処理を使う。
 const fs = require("node:fs");
 const path = require("node:path");
 

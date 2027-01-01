@@ -288,7 +288,6 @@ describe("frameHtml", () => {
 });
 
 describe("slideBody", () => {
-  // icons/icon-*.png は生成物（.gitignore 済み）で CI のチェックアウトに無いため、一時フォルダーに作った小さな PNG を使う。
   const cfg = { brand: "A&B", iconFile: "" };
   let iconDir;
   let ICON;
@@ -303,7 +302,6 @@ describe("slideBody", () => {
     fs.rmSync(iconDir, { recursive: true, force: true });
   });
 
-  // テンプレートの改行コードは checkout 設定で変わりうるので LF にそろえて比べる。
   const lf = (text) => text.replace(/\r\n/g, "\n");
   const body = (slide, extra = {}) => lf(slideBody({ slide, locale: "en", cfg, messages: {}, capture: undefined, smoke: true, notes: [], ...extra }));
 

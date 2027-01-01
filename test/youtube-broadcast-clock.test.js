@@ -1,9 +1,4 @@
 "use strict";
-// 配信時刻オーバーレイ（youtube-broadcast-clock.js）を、スクリプト全体を fake の document / window / fetch の上で動かして確かめる。
-// 本番ソースの IIFE は何も公開しないため、rescan・activate・deactivate・配信情報の取得は
-// 設定通知（CleanerCore.subscribeStored の onStored）・MutationObserver・yt-navigate-finish・video の
-// イベントを通して駆動する。描画の間引きと追従描画もここで確かめる。
-// 押し下げ判定: 全テスト「残す」（IIFE 内の関数で直接呼べる純粋関数が無く、押し下げ先が無い）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -30,7 +25,6 @@ class FakeVideo {
 }
 
 const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = archiveHtml(), sessionStore = {}, withVideo = true, top = true, orphanAtLoad = false, times = 1 } = {}) => {
-  // テストの配信（2025-03-14）より後、公開待ちの予定（2027 年）より前を現在時刻にする。
   const clock = { now: Date.UTC(2026, 0, 1), perf: 1000 };
   const frames = [];
   const timers = [];
@@ -62,7 +56,6 @@ const createHarness = ({ pathname = "/watch", search = `?v=${VIDEO_A}`, html = a
   const document = {
     documentElement: {},
     createElement,
-    // 視聴ページのプレーヤーの動画。h.otherVideos は、その外にある動画（文書順）。
     querySelector: (selector) => (selector.startsWith("#movie_player") ? h.video : null),
     querySelectorAll: () => h.otherVideos,
     addEventListener: (type, fn, capture) => { docListeners.push({ type, fn, capture }); },

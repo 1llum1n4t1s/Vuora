@@ -195,7 +195,6 @@ describe("自動再生の次の動画", () => {
     const clicks = [];
     const button = (name) => Object.assign(new Node(), { click: () => clicks.push(name), getClientRects: () => [1] });
     const overlay = element({ [h.AUTONAV.title[0][0]]: "apex" });
-    // 別のプレーヤーの部品は document 全体の検索では先に見つかる
     h.document.keyed.set(h.AUTONAV.overlay, [overlay]);
     h.document.keyed.set(h.AUTONAV.cancel, [button("other")]);
     h.apply(["apex"]);
@@ -309,7 +308,7 @@ describe("Shorts の再生画面", () => {
     h.apply(["apex"]);
     h.show("b", 2, "料理");
     h.show("a", 1, "apex");
-    h.apply(["apex"]); // 同じ語の再通知では送り直さない
+    h.apply(["apex"]);
     assert.deepEqual(h.clicks, ["up"]);
     h.now += 2000;
     h.navigate();

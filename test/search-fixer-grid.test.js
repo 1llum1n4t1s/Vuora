@@ -1,5 +1,4 @@
 "use strict";
-// search-fixer.js のグリッド表示（ホームの列数・検索結果のグリッド・CSS の組み立て）と、登録チャンネル一覧のカードへ当てる inline style。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, fakeNode, fakeDocument } = require("./_search-fixer-harness");
@@ -530,7 +529,6 @@ describe("applyGridCardInlineStyle", () => {
       const link = child(built.avatarSection, "link", Container, "a");
       link.append(built.avatar);
       const after = child(link, "after");
-      // FakeElement は兄弟の参照を持たない。
       Object.defineProperty(built.avatar, "nextElementSibling", { get: () => after, configurable: true });
       return { ...built, link, after };
     };

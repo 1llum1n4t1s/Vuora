@@ -7,7 +7,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($PSCmdlet.ParameterSetName -eq 'File') {
-    # Bunのfrozen指定はlock欠落時に新規解決するため、CIでは先に欠落を拒否する。
     $manifestPath = (Get-Item -LiteralPath $VersionFile).FullName
     $lock = Get-Item -LiteralPath (Join-Path (Split-Path $manifestPath -Parent) 'bun.lock') -Force
     if ($lock.PSIsContainer -or ($lock.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'bun.lock must be a regular file.' }
@@ -62,7 +61,6 @@ try {
     $archivePath = Join-Path $target $archiveName
     Get-OfficialFile $archiveName $archivePath
     if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ine $checksumMatches[0].Groups[1].Value) { throw 'Bun archive SHA-256 mismatch.' }
-    # 実行ファイルだけを取り出し、アーカイブ内のパスを展開先に利用しない。
     $executableName = if ($IsWindows) { 'bun.exe' } else { 'bun' }
     $executable = Join-Path $target $executableName
     $zip = [IO.Compression.ZipFile]::OpenRead($archivePath)

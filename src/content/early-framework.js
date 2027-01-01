@@ -51,7 +51,6 @@
       onEvaluate,
     } = config;
 
-    // (1) <style> 同期 prepend
     if (cssText && styleId && !document.getElementById(styleId)) {
       const style = document.createElement("style");
       style.id = styleId;
@@ -59,17 +58,6 @@
       document.documentElement.appendChild(style);
     }
 
-    // ---- context 失効（拡張機能の無効化・更新）後の撤去 ----
-    // 失効後の content script には chrome.* のイベント（storage.onChanged 等）が届かないため、
-    // 下の evaluate の失効分岐は設定通知では到達しない。MutationObserver を持たない early script
-    // （TikTok / X）は、pre クラスが付いたままページに残り、非表示が解除されなくなる。
-    // そこで pre クラスが実際に付いている間だけ、chrome に依存しない DOM 側のイベント
-    // （タブ復帰・フォーカス・bfcache 復帰）で失効を確認する。
-    //   - OFF のユーザーはクラスを付けないので、監視は張らず常時コストはゼロ。
-    //   - 常時 subtree の MutationObserver は張らない（Instagram の C-#3 と同じ理由）。
-    //   - 撤去後はクラスが無くなるので監視を自ら外す。
-    // <style> はクラス条件付きのため、クラスが無ければ効果を持たず、他サイトと同様に残す
-    // （失効後に再注入された新しい script と共有しうる要素を、失効側が消さないため）。
     const RESUME_EVENTS = [
       [document, "visibilitychange"],
       [window, "focus"],
@@ -80,14 +68,10 @@
       try { return !chrome.runtime?.id; } catch { return true; }
     };
     const onResume = (event) => {
-      // 失効していれば evaluate が撤去し、監視も外す。
       if (isOrphaned()) {
         evaluate({});
         return;
       }
-      // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されない。凍結中に OFF にされた
-      // pre クラスが残らないよう、「通知済み」の印を消して読み直す（本体の content script は pre クラスを外さない）。
-      // pre クラスが無い間は残るものが無く、ON への変更は本体の content script が読み直して適用する。
       if (event?.type !== "pageshow" || !event.persisted) return;
       notifiedKeys.clear();
       readSettings(true);
@@ -102,7 +86,6 @@
       }
     };
 
-    // 非表示は各 onEvaluate が明示的な ON を確認してから適用する。
     const evaluate = (stored) => {
       if (isOrphaned()) {
         for (const cls of preClasses) document.documentElement.classList.remove(cls);
@@ -122,19 +105,16 @@
       try {
         const result = await chrome.storage.local.get(storageKeys);
         if (generation !== readGeneration) return;
-        // 通知値（削除も含む）は取得結果より優先し、未通知キーを補完する。
         for (const key of storageKeys) {
           if (!notifiedKeys.has(key)) stored[key] = result[key];
         }
         if (!restoring || JSON.stringify(stored) !== before) evaluate({ ...stored });
       } catch {
         if (generation !== readGeneration) return;
-        // 復帰時の読み取りに失敗したら今の状態を保つ（失効していれば撤去する）。
         if (!restoring || isOrphaned()) evaluate({ ...stored });
       }
     };
 
-    // (4) storage.onChanged 監視
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== "local") return;
       if (!chrome.runtime?.id) {
@@ -144,9 +124,7 @@
       }
       const touched = storageKeys.some((k) => k in changes);
       if (!touched) return;
-      // 進行中の成功・失敗の両方を無効化し、今回の操作を即時評価する。
       readGeneration++;
-      // 以前の通知値は通知されなかった変更で古くなりうるので、この後の追い読みでは最新の保存値を使う。
       notifiedKeys.clear();
       for (const key of storageKeys) {
         if (!(key in changes)) continue;
@@ -154,14 +132,11 @@
         stored[key] = changes[key].newValue;
       }
       evaluate({ ...stored });
-      // 全キーが newValue を持っているなら直読みで IPC 1 回節約
       const allChanged = storageKeys.every((k) => changes[k] !== undefined);
       if (allChanged) return;
-      // 片方のみ変化なら再 get で補完
       readSettings();
     });
 
-    // 購読開始後に取得し、取得中の変更通知を取りこぼさない。
     readSettings();
   }
 

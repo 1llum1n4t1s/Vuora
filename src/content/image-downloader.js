@@ -71,8 +71,8 @@
   /** 受信した動画をこの大きさごとに Blob へまとめ、長い動画がページのメモリに溜まり続けないようにする。 */
   const VIDEO_FLUSH_BYTES = 16 * 1024 * 1024;
 
-  /** 同一画像への click 多重押下防止用の WeakSet（busy class とは独立） */
-  const inFlightDownloads = new WeakSet();
+  /** 取得中の画像の URL。サイトが要素やボタンを作り直しても、同じ画像を二重に保存しない（busy class とは独立）。 */
+  const inFlightDownloads = new Set();
   /** 取得中の動画の URL。X は再生中に要素やボタンを作り直すので、要素ではなく動画ごとに管理する。 */
   const inFlightVideos = new Set();
 
@@ -83,7 +83,6 @@
   let abortController = null;
   /** 拡張機能リロード後の orphan content script 検出フラグ。一度 true になったら以後の処理は全て早期 return。 */
   let contextInvalidated = false;
-  // DOM が変わらないページでは失効に気づけないため、有効な間はページへ戻った時にも確かめる。
   const syncInvalidationWatch = globalThis.CleanerCore?.watchInvalidation(() => checkContextInvalidated()) ?? (() => {});
 
   /**
@@ -122,8 +121,6 @@
     return contextInvalidated;
   }
 
-  // === Site adapters: コンテンツ画像判定 + 最大解像度 URL 候補列挙 ===
-
   /** X の画像ビューアー（拡大表示）。role=dialog は swipe-to-dismiss の外側にも付く。 */
   const X_SLIDE_SELECTOR = '[data-testid="swipe-to-dismiss"]';
   const X_VIEWER_SELECTOR = `${X_SLIDE_SELECTOR}, [role="dialog"]`;
@@ -157,8 +154,6 @@
     while (parent && ["A", "SPAN", "PICTURE"].includes(parent.tagName)) parent = parent.parentElement;
     return parent ? safeHost(parent) : null;
   }
-
-  // === X の動画（投稿者がダウンロードを許可したものだけ） ===
 
   const X_PLAYER_SELECTOR = '[data-testid="videoPlayer"]';
   const X_PAGE_CHANNEL = "__cpa_x_media_grid_v1";
@@ -200,7 +195,6 @@
     if (data?.channel !== X_PAGE_CHANNEL || data.type !== "videos" || data.id !== xVideoRequestId) return;
     xVideoRequestId = "";
     for (const [poster, url] of Object.entries(data.videos ?? {})) {
-      // ページから届いた値なので、X の動画の配信元だけを受け付けて URL を組み直す。
       if (xVideoAsks.has(poster)) xVideoUrls.set(poster, ImageDownloader.xVideoUrl(url) ?? "");
     }
     scheduleScan();
@@ -209,22 +203,11 @@
   const adapters = {
     instagram: {
       isContentImage(img) {
-        // header / プロフィール画像 / アバター除外
         if (img.closest('header, [role="banner"]')) return false;
-        // ストーリーアバターは Instagram の DOM で同じ親要素内に <canvas>（リング）+ <img>（プロフィール
-        // 画像）として並ぶ。前兄弟が canvas の場合をストーリーアバター扱いで除外する。
         if (img.previousElementSibling?.tagName === "CANVAS") return false;
-        // role=button 配下のストーリーボタン（aria-label 内のロケール非依存判定）
         if (img.closest('[role="button"][aria-label*="story" i], [data-testid*="story" i]')) return false;
-        // ナビ・ボタン系除外
         if (img.closest("nav, button")) return false;
 
-        // 投稿配下のみ通す:
-        //   - <article> 配下: フィード / 単独投稿ページ (/p/{shortcode}/)
-        //   - a[href*="/p/"] / a[href*="/reel/"] 配下: プロフィール grid のサムネリンク
-        //   - [role="dialog"] 配下: プロフィール grid からサムネクリックで開く投稿モーダル
-        //     (Instagram は SPA で URL を /p/{shortcode}/ に書き換えるが DOM 上は dialog で
-        //      <article> や <a> でラップされていないため、明示的に dialog 配下を通す必要あり)
         const inArticle = img.closest("article");
         const inPostLink = img.closest('a[href*="/p/"], a[href*="/reel/"]');
         const inDialog = img.closest('[role="dialog"]');
@@ -237,21 +220,9 @@
 
     tiktok: {
       isContentImage(img) {
-        // avatar / プロフィール画像除外
         if (img.closest('[data-e2e*="avatar" i], [class*="DivAvatar"], [class*="Avatar"]')) return false;
-        // ボタン / アイコン除外
         if (img.closest("button, [class*='IconWrapper']")) return false;
 
-        // 対象: (1) modal viewer (Browser Mode で開いた photo / video)、
-        //       (2) ユーザーページ / For You フィードの post item、
-        //       (3) photo / video の直接 URL アクセス時の link wrap、
-        //       (4) photo / video の直接 URL アクセス時のメインコンテナ
-        //           (`<section data-e2e="feed-video">` 内、swiper カルーセルの ImgPhotoSlide)。
-        // ⚠️ 重要: `<a href="/photo/">` / `<a href="/video/">` は CSS Grid + aspect-ratio
-        // レイアウトを担う wrapper のため、ここに `__cpa-img-dl-host` を当てると width:0 で潰れる
-        // （実機検証で確定）。これを回避するため findHostEl の TikTok 経路で <a> と
-        // <picture>/<span> wrapper を skip し、外側の block container を host にする。
-        // <a> には一切触らないので Grid sizing は無傷。
         const inModal = img.closest(
           '[class*="DivBrowserModeContainer"], [class*="DivVideoContainer"], [class*="DivPhotoVideoContainer"]'
         );
@@ -268,7 +239,6 @@
 
   adapters.x = {
     isContentImage(img) {
-      // 動画の表紙に画像用のボタンを出すと、動画の保存と紛らわしい。
       if (img.closest(X_PLAYER_SELECTOR)) return false;
       if (!ImageDownloader.xOriginalUrl(img.currentSrc || img.src)) return false;
       return Boolean(findXPhotoHost(img));
@@ -285,8 +255,6 @@
     },
   };
   const adapter = adapters[host];
-
-  // === 共通ヘルパ ===
 
   /** 表示サイズ or 自然サイズが閾値を超えるか（width / height のいずれかで判定） */
   function passesSizeThreshold(img) {
@@ -305,7 +273,6 @@
     if (!srcset) return fallback ? [fallback] : [];
 
     const parsed = [];
-    // URL 自体にカンマを含む CDN があるため、区切りは記述子（100w / 2x）の直後か、前か後ろに空白のあるカンマだけにする。
     for (const part of srcset.split(/(?<=\s\d+(?:\.\d+)?[wx])\s*,|,(?=\s)|(?<=\s),/)) {
       const m = part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/);
       if (!m) continue;
@@ -325,9 +292,6 @@
    */
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
-    // /rere C1-002 修正: 旧実装は L212/L213 で同 elem に getComputedStyle を 2 回呼んでおり、
-    // SPA で画像が頻繁に差し替わる Instagram フィードでは無視できない CPU を消費していた。
-    // 1 回呼んだ結果を使い回す。
     const cs = getComputedStyle(el);
     if (el.offsetParent === null && cs.position !== "fixed") return false;
     if (cs.display === "none" || cs.visibility === "hidden") return false;
@@ -338,12 +302,9 @@
   /** X は表示用の背景画像に透明な img を重ねる。背景も同一写真で可視の場合だけ対象にする。 */
   function hasVisibleXPhotoBackground(img) {
     if (host !== ImageDownloader.HOSTS.X || parseFloat(getComputedStyle(img).opacity) !== 0) return false;
-    // 拡大表示とプロフィールのメディア欄の写真は、構造が同じでも tweetPhoto の印が無い。
-    // その場合は img の直接の親を写真の枠とみなす（対象の場所かどうかは findXPhotoHost が決める）。
     const photo = img.closest('[data-testid="tweetPhoto"]') || img.parentElement;
     const source = ImageDownloader.xOriginalUrl(img.currentSrc || img.src);
     if (!photo || !source) return false;
-    // 非表示の投稿やカルーセルの画像を、背景画像の存在だけで復活させない。
     for (let node = img; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden"
@@ -361,8 +322,8 @@
   /**
    * `<img>` の overlay host となる祖先を返す。
    *
-   * 深さ上限 4 は YouTube の典型構造 `<a#thumbnail> > <yt-image> > <div> > <img>` をカバーする
-   * ために設定している。Instagram / TikTok でも投稿画像は概ね 2-3 階層内に `<a>` / `<figure>`
+   * 深さ上限 4 は `<a> > <div> > <div> > <div> > <img>` のような浅い入れ子をカバーする
+   * ために設定している。Instagram の投稿画像は概ね 2-3 階層内に `<a>` / `<figure>`
    * / コンテナ DOM があり、この上限で十分。深く辿りすぎると親の親まで巻き込んで他 UI への副作用
    * 範囲が広がるため意図的に浅く制限している。
    *
@@ -378,8 +339,6 @@
    */
   function findHostEl(img) {
     const el = findHostElBase(img);
-    // Instagram は <a> の中に <button> を入れない（入れ子の操作要素は支援技術・キー操作で不正）。
-    // <a> 配下に決まった host は <a> の親へ上げ、ボタンは <a> の兄弟として挿入する。
     return host === ImageDownloader.HOSTS.INSTAGRAM ? liftOutOfAnchor(el) : el;
   }
 
@@ -397,21 +356,8 @@
     if (host === ImageDownloader.HOSTS.X) {
       return findXPhotoHost(img);
     }
-    // TikTok 専用: <a href="/photo/"> / <a href="/video/"> はフィードカード全体を wrap して
-    // CSS Grid + aspect-ratio sizing を担うため、host class (`position: relative !important`)
-    // を当てると width:0 で潰れる（実機検証で確定）。
-    //
-    // TikTok の image lazy loader は <picture> > <img> 構造で、その親に
-    // `<span style="position:absolute; inset:0">` がある場合がある。span は inline 要素のため
-    // absolute にしても containing block としての挙動が不安定で button 配置がカード外に飛び出る
-    // 実機問題があった。さらに 1 階層上の <div> (TikTok だと StyledCover ee46mhe0) を host に
-    // すれば確実な block-level container として button の絶対配置基準になる。
-    // modal viewer / feed grid いずれでも同じ <picture>/<span>/<div> 構造で動作する想定。
     if (host === ImageDownloader.HOSTS.TIKTOK) {
       let el = img.parentElement;
-      // レイアウトを担う <a> と、overlay host に不向きな <picture>/<span> を連続して skip する。
-      // DOM が簡略化されて安全な祖先が body/html しかない場合は、広範囲へ position を付けず
-      // この画像へのボタン挿入自体を見送る。
       while (el && (el.tagName === "A" || el.tagName === "PICTURE" || el.tagName === "SPAN")) {
         el = el.parentElement;
       }
@@ -428,8 +374,6 @@
       depth++;
     }
     const direct = img.parentElement;
-    // sibling overlay 検出は Instagram モーダル特化の hack のため、Instagram でのみ実行する。
-    // YouTube / TikTok の DOM 変更で誤判定して host が想定外に祖先に上がるリスクを避ける（rere レビュー D-2）。
     if (host === ImageDownloader.HOSTS.INSTAGRAM && direct && hasOverlayingSibling(direct)) {
       const grandParent = direct.parentElement;
       if (grandParent) return grandParent;
@@ -501,14 +445,12 @@
       return;
     }
     const pos = getComputedStyle(hostEl).position;
-    if (pos === "static" || pos === "" /* IE 互換だが念のため */) {
+    if (pos === "static" || pos === "" ) {
       hostEl.classList.add(ImageDownloader.HOST_CLASS);
     } else {
       hostEl.classList.add(ImageDownloader.HOST_POSITIONED_CLASS);
     }
   }
-
-  // === ボタン UI 構築 ===
 
   /** ボタンの見た目の状態に対応するクラス（失敗 / 完了）。busy は ImageDownloader.BUSY_CLASS。 */
   const FAILED_CLASS = "__cpa-img-dl-failed";
@@ -525,13 +467,9 @@
 
   /** アイコン名 → path 定義。すべて単色（currentColor）。 */
   const ICONS = {
-    // 下向き矢印 + 下線
     download: { d: "M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 0 1 1.4-1.42L11 13.59V4a1 1 0 0 1 1-1Zm-7 16a1 1 0 1 1 0 2h14a1 1 0 1 1 0-2H5Z" },
-    // 処理中: 欠けた輪（回転は CSS。reduced-motion では静止した輪のまま）
     busy: { d: "M12 3a9 9 0 1 0 9 9h-2.4A6.6 6.6 0 1 1 12 5.4V3Z" },
-    // 失敗: 警告の三角形（内側の ! は evenodd で抜く）
     failed: { d: "M12 3 22 20.5H2L12 3Zm-1 6.5v5h2v-5h-2Zm0 6.5v2h2v-2h-2Z", evenodd: true },
-    // 完了: チェック
     done: { d: "M9.2 16.6 5.4 12.8a1 1 0 0 0-1.4 1.4l4.5 4.5a1 1 0 0 0 1.4 0L20 7.2a1 1 0 1 0-1.4-1.4L9.2 16.6Z" },
   };
 
@@ -633,8 +571,6 @@
 
     const padding = host === ImageDownloader.HOSTS.TIKTOK ? 24 : 16;
     let topPadding = padding;
-    // 画像が拡大表示の左上まで届くと X の「閉じる」と重なるため、その下へずらす。
-    // カルーセルの移動中も値が変わらないよう、画面ではなくスライドを基準に測る。
     const slide = host === ImageDownloader.HOSTS.X ? img.closest(X_SLIDE_SELECTOR) : null;
     if (slide) {
       const slideRect = slide.getBoundingClientRect();
@@ -659,9 +595,7 @@
     btn.setAttribute("aria-label", isVideo ? dlLabel : buildLabel(img));
     btn.title = dlLabel;
     btn.appendChild(buildDownloadIcon());
-    // 失敗通知用の領域は、最初の通知より前に DOM へ置いておく（後から追加した領域は読み上げられないため）
     ensureLiveRegion();
-    // capture phase で stop して、下層要素の click（YouTube サムネクリック → 動画再生等）に伝播させない
     btn.addEventListener(
       "click",
       (e) => {
@@ -671,7 +605,6 @@
       },
       true
     );
-    // mousedown も capture して、サイト側のドラッグ・click 処理が先に走らないようにする
     btn.addEventListener(
       "mousedown",
       (e) => {
@@ -683,8 +616,6 @@
     return btn;
   }
 
-  // === ダウンロード処理 ===
-
   function setBusy(btn, busy) {
     if (busy) btn.classList.add(ImageDownloader.BUSY_CLASS);
     else btn.classList.remove(ImageDownloader.BUSY_CLASS);
@@ -695,23 +626,36 @@
     if (busy) setButtonIcon(btn, "busy");
   }
 
-  const buttonsOfVideo = (videoUrl) => [...decoratedImages].map((el) => overlayByImage.get(el))
-    .filter((overlay) => overlay?.videoUrl === videoUrl).map((overlay) => overlay.button);
+  const buttonsWhere = (matches) => [...decoratedImages].map((el) => overlayByImage.get(el))
+    .filter((overlay) => overlay && matches(overlay)).map((overlay) => overlay.button);
+  const buttonsOfVideo = (videoUrl) => buttonsWhere((overlay) => overlay.videoUrl === videoUrl);
+  const buttonsOfImage = (url) => buttonsWhere((overlay) => !overlay.videoUrl && overlay.src === url);
 
-  async function onVideoDownloadClick(player, { videoUrl }) {
-    if (!active || inFlightVideos.has(videoUrl)) return;
-    // 動画が替わった直後は、ボタンがまだ前の動画を指している。
-    if (xVideoUrls.get(xPosterPath(player)) !== videoUrl) {
-      scheduleScan();
-      return;
-    }
-    inFlightVideos.add(videoUrl);
-    for (const button of buttonsOfVideo(videoUrl)) {
+  function startBusy(buttons) {
+    for (const button of buttons) {
       clearTimeout(resetTimers.get(button));
       resetTimers.delete(button);
       button.classList.remove(FAILED_CLASS, DONE_CLASS);
       setBusy(button, true);
     }
+  }
+
+  function finishBusy(buttons, outcome) {
+    for (const button of buttons) {
+      setBusy(button, false);
+      if (outcome && active) showResult(button, outcome);
+      else setButtonIcon(button, "download");
+    }
+  }
+
+  async function onVideoDownloadClick(player, { videoUrl }) {
+    if (!active || inFlightVideos.has(videoUrl)) return;
+    if (xVideoUrls.get(xPosterPath(player)) !== videoUrl) {
+      scheduleScan();
+      return;
+    }
+    inFlightVideos.add(videoUrl);
+    startBusy(buttonsOfVideo(videoUrl));
     const signal = abortController?.signal;
     let outcome = null;
     try {
@@ -725,11 +669,7 @@
       outcome = "failed";
     } finally {
       inFlightVideos.delete(videoUrl);
-      for (const button of buttonsOfVideo(videoUrl)) {
-        setBusy(button, false);
-        if (outcome && active) showResult(button, outcome);
-        else setButtonIcon(button, "download");
-      }
+      finishBusy(buttonsOfVideo(videoUrl), outcome);
       if (outcome === "failed" && active) {
         announceFailure(chrome.i18n.getMessage("videoDownloadFailed") || "Couldn't save the video");
       }
@@ -739,18 +679,14 @@
   async function onDownloadClick(btn, img) {
     const overlay = overlayByImage.get(img);
     if (overlay?.videoUrl) return onVideoDownloadClick(img, overlay);
-    if (inFlightDownloads.has(img)) return;
-    if (!active) return;
-    inFlightDownloads.add(img);
-    // disabled にするとフォーカス中のボタンからフォーカスが外れるため、aria-disabled で表す。
-    // 多重押下は inFlightDownloads が防ぐ。
-    const previousTimer = resetTimers.get(btn);
-    if (previousTimer !== undefined) { clearTimeout(previousTimer); resetTimers.delete(btn); }
-    btn.classList.remove(FAILED_CLASS, DONE_CLASS);
-    btn.classList.add(ImageDownloader.BUSY_CLASS);
-    btn.setAttribute("aria-disabled", "true");
-    btn.setAttribute("aria-busy", "true");
-    setButtonIcon(btn, "busy");
+    const url = img.currentSrc || img.src;
+    if (!active || inFlightDownloads.has(url)) return;
+    inFlightDownloads.add(url);
+    const targets = () => {
+      const buttons = buttonsOfImage(url);
+      return buttons.length ? buttons : [btn];
+    };
+    startBusy(targets());
     let outcome = null;
     const signal = abortController ? abortController.signal : null;
     try {
@@ -758,7 +694,6 @@
       if (!candidates.length) throw new Error("no source URL");
       let result = null;
       if (host === ImageDownloader.HOSTS.X) {
-        // プレビューと原本の形式が違う場合だけ、別形式の orig を順に試す。
         for (const candidate of candidates) {
           result = await fetchFirstAvailable([candidate], signal);
           if (result || !active || signal?.aborted) break;
@@ -766,10 +701,8 @@
       } else result = await fetchFirstAvailable(candidates, signal);
       if (!result) throw new Error("all candidates failed");
       if (host === ImageDownloader.HOSTS.X && !/^image\/(jpeg|png|webp)$/i.test(result.blob.type)) throw new Error("not an X image");
-      // エラーページなどを .jpg として保存しない。型が空や octet-stream の画像は CDN が返し得るので通す。
       const { type } = result.blob;
       if (type && type !== "application/octet-stream" && !/^image\//i.test(type)) throw new Error("not an image");
-      // OFF 切替後の進行中 fetch は戻ってきても downloadトリガしない
       if (!active || (signal && signal.aborted)) return;
       const filename = ImageDownloader.buildFilename(host, result.blob.type);
       triggerBlobDownload(result.blob, filename);
@@ -779,15 +712,11 @@
       console.warn("[Vuora] image download failed:", err);
       outcome = "failed";
     } finally {
-      btn.classList.remove(ImageDownloader.BUSY_CLASS);
-      btn.removeAttribute("aria-disabled");
-      btn.removeAttribute("aria-busy");
-      inFlightDownloads.delete(img);
+      inFlightDownloads.delete(url);
+      finishBusy(targets(), outcome);
       if (outcome === "failed" && active) {
         announceFailure(chrome.i18n.getMessage("imageDownloadFailed") || "Couldn't save the image");
       }
-      if (outcome && active) showResult(btn, outcome);
-      else setButtonIcon(btn, "download");
     }
   }
 
@@ -795,7 +724,7 @@
    * 候補 URL を順に fetch し、最初に 200 OK を返したもので決定する。
    *
    * セキュリティ要件:
-   *   - `credentials: "omit"` でクロスオリジン Cookie 送信を回避（YouTube/Instagram/TikTok の
+   *   - `credentials: "omit"` でクロスオリジン Cookie 送信を回避（Instagram / TikTok / X の
    *     公開 CDN は認証不要、ブラウザが既に `<img>` をロードできているなら同条件で fetch 可能）
    *   - `redirect: "manual"` で 302 経由の第三者ドメインへの認証情報送信経路を遮断。
    *     opaqueredirect レスポンスは ok が常に false 扱い → 次候補へスキップ
@@ -847,12 +776,10 @@
           return;
         }
 
-        // 先頭から見て最初の成功候補より後ろは、以後どの結果でも勝者にならない。
         const firstFulfilled = states.findIndex((state) => state.status === "fulfilled");
         if (firstFulfilled !== -1) {
           for (let i = firstFulfilled + 1; i < controllers.length; i++) controllers[i].abort();
         }
-        // 先行候補が全て失敗済みなら最大解像度の勝者が確定。
         if (states[firstPossible].status === "fulfilled") {
           finish(states[firstPossible].value);
         }
@@ -931,7 +858,6 @@
       return blob;
     } finally {
       clearTimeout(timer);
-      // 断った応答の本文を読まずに残すと、接続が開いたままになる。
       stall.abort();
     }
   }
@@ -944,15 +870,11 @@
     a.style.display = "none";
     document.body.appendChild(a);
     a.click();
-    // Chrome がダウンロードを内部キューへ載せる猶予を持たせて Blob を解放する。
-    // 0ms だと低スペック環境で revoke が click より先に効いて DL 失敗する race がある。
     setTimeout(() => {
       a.remove();
       URL.revokeObjectURL(blobUrl);
     }, BLOB_CLEANUP_DELAY_MS);
   }
-
-  // === DOM スキャン ===
 
   /**
    * decorateImage の冒頭で行う共通ガード。
@@ -963,9 +885,6 @@
     if (!img || !img.isConnected) return null;
     const src = img.currentSrc || img.src;
     if (!src || src.startsWith("data:")) return null;
-    // 安価なサイズ判定 (naturalWidth/clientWidth は既存 layout 値の読み出しのみで
-    // リフロー誘発なし) を `isVisible` (getComputedStyle) より先に置く。Instagram
-    // フィードで <img> 50〜100 枚に対するスタイル計算コストを削減する (/rere C 3-F)。
     if (!passesSizeThreshold(img)) return null;
     if (!isVisible(img) && !hasVisibleXPhotoBackground(img)) return null;
     return src;
@@ -974,23 +893,18 @@
   function decorateImage(img) {
     const currentSrc = readImageSrcOrNull(img);
     if (!currentSrc) {
-      // carousel の非表示 slide や DOM 切断後も、共有 host に古い button を残さない。
       detachOverlayForImage(img);
       return;
     }
 
-    // 同じ src・host でも、サイト側の DOM 再利用で非対象になる場合は装飾を外す。
     if (!adapter.isContentImage(img)) {
       detachOverlayForImage(img);
       return;
     }
 
     const overlay = overlayByImage.get(img);
-    // サイトの再描画で dataset が消えても、所有情報を失ってボタンを重複追加しない。
     const lastSrc = overlay?.src ?? img.dataset[ImageDownloader.SCANNED_SRC_DATASET_KEY];
 
-    // 対象画像の src が変わっていなければ button 位置だけ再 sync する。
-    // host や img のサイズが SPA navigation / lazy load / window resize で変わっているケースに対応。
     if (lastSrc === currentSrc) {
       const hostElCached = resolveHostEl(img);
       if (
@@ -1003,10 +917,8 @@
         syncButtonPosition(overlay.button, img);
         return;
       }
-      // サイト側の再描画で button または host が差し替わった場合は、古い所有物だけ外して再構築する。
     }
 
-    // src が変わったケース → 古い装飾を撤去して再評価
     if (overlay || lastSrc) {
       detachOverlayForImage(img);
     }
@@ -1016,7 +928,7 @@
 
     applyHostPositionClass(hostEl);
     const button = buildButton(img);
-    // Instagram で <a> 配下の画像は、ボタンを <a> の兄弟として <a> の直後へ置く（入れ子の操作要素を避ける）。
+    if (inFlightDownloads.has(currentSrc)) setBusy(button, true);
     const anchor = host === ImageDownloader.HOSTS.INSTAGRAM ? img.closest("a") : null;
     if (anchor && anchor.parentElement === hostEl) {
       button.classList.add(SIBLING_CLASS);
@@ -1027,8 +939,6 @@
     const nextOverlay = { hostEl, button, src: currentSrc, loadHandler: null };
     overlayByImage.set(img, nextOverlay);
     decoratedImages.add(img);
-    // host サイズが img より大きいケース対策: JS で button 位置を img の rect に同期。
-    // 初回 sync + img の load (lazy load 等で後からサイズ確定する場合) で再同期。
     syncButtonPosition(button, img);
     if (!img.complete) {
       nextOverlay.loadHandler = () => {
@@ -1073,8 +983,6 @@
    * host class は同じ host に別の所有 button が無いことを確認してから外す。
    */
   function detachOverlayForImage(img) {
-    // resolveHostEl の現在値ではなく、挿入時に記録した所有先を使う。DOM 再構築後も別画像の
-    // button を誤って消さず、この img に閉じた button だけを撤去できる。
     const overlay = overlayByImage.get(img);
     decoratedImages.delete(img);
     if (img.dataset[ImageDownloader.SCANNED_SRC_DATASET_KEY] !== undefined) {
@@ -1088,7 +996,6 @@
     }
     overlay.button.remove();
     const hostEl = overlay.hostEl;
-    // 同じ host の別画像が所有する button が残っている間は配置クラスを維持する。
     const hasAnotherButton = hostEl.querySelector(`:scope > .${ImageDownloader.BUTTON_CLASS}`);
     if (!hasAnotherButton) {
       hostEl.classList.remove(ImageDownloader.HOST_CLASS);
@@ -1100,7 +1007,6 @@
     if (!active) return;
     if (checkContextInvalidated()) return;
     const observer = mutationObserver;
-    // 自身のボタン追加・撤去で次の全画像走査を予約しない。
     observer?.disconnect();
     try {
       for (const img of decoratedImages) {
@@ -1133,7 +1039,6 @@
   }
 
   function removeAllOverlays() {
-    // DOM から切断済みの画像も含め、装飾が所有する遅延 load 購読を先に解除する。
     for (const img of decoratedImages) {
       const overlay = overlayByImage.get(img);
       if (overlay?.loadHandler) {
@@ -1141,8 +1046,6 @@
         overlay.loadHandler = null;
       }
     }
-    // /opop PF-4: 4 連 document.querySelectorAll を `:is()` 統合で 1 回スキャンに圧縮。
-    // 関心事 (button.remove / host class / scanned dataset) は要素ごとに分岐する。
     const sel =
       `.${ImageDownloader.BUTTON_CLASS},.${ImageDownloader.HOST_CLASS},` +
       `.${ImageDownloader.HOST_POSITIONED_CLASS},${ImageDownloader.SCANNED_SRC_ATTR_SELECTOR},.${LIVE_CLASS}`;
@@ -1163,13 +1066,10 @@
   function startObserver() {
     if (mutationObserver) return;
     abortController = new AbortController();
-    // サイズ未確定で初回走査を通過しなかった画像も、読み込み完了後に評価する。
-    // load は bubble しないため capture し、装飾済み画像の位置同期は既存 listener に任せる。
     document.addEventListener("load", (event) => {
       const img = event.target;
       if (img?.tagName === "IMG" && !overlayByImage.has(img)) scheduleScan();
     }, { capture: true, signal: abortController.signal });
-    // 窓の拡大で大きさの条件を満たす画像は、DOM が変わらず load も来ない。
     window.addEventListener("resize", () => scheduleScan(), { signal: abortController.signal });
     if (host === ImageDownloader.HOSTS.X) window.addEventListener("message", onXVideoMessage, { signal: abortController.signal });
     mutationObserver = new MutationObserver(() => scheduleScan());
@@ -1203,7 +1103,6 @@
     if (checkContextInvalidated()) return;
     const next = computeActive(stored);
     if (next === active) {
-      // 同 ON のときは DOM 更新だけトリガ（features の他キー変更で呼ばれた場合の保険）
       if (active) scheduleScan();
       return;
     }
@@ -1212,8 +1111,6 @@
     else stopObserver();
     syncInvalidationWatch(active);
   }
-
-  // === 初期化 + storage / message 同期 ===
 
   let settingsGeneration = 0;
   let currentSettings = {};
@@ -1224,13 +1121,13 @@
     chrome.storage.local.get([cfg.master, cfg.features], (stored) => {
       const error = chrome.runtime.lastError;
       if (generation !== settingsGeneration || checkContextInvalidated() || error) return;
-      // 部分通知に含まれない初期値も取得し、通知の明示値（削除を含む）を優先する。
       currentSettings = { ...stored, ...patch };
       applyState(currentSettings);
     });
   }
 
-  // 選んだ表示言語の読み込みを待ってから初期設定を適用し、最初のボタンから同じ言語で表示する。
+  removeAllOverlays();
+
   Promise.resolve(globalThis.Localizer?.ready).catch(() => {}).then(() => readSettings());
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -1252,24 +1149,16 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, _sendResponse) => {
     if (!SenderCheck.isFromBackground(sender)) return false;
-    // background.js の notifyContentScripts は `{ action, data }` 形式で送信するため、
-    // 他の content script (search-fixer.js / instagram-cleaner.js / tiktok-cleaner.js) と
-    // 揃えて msg.action を読む（旧コードの msg.type は dead code バグだった）。
     const action = msg && msg.action;
     if (action !== cfg.applyMsg) return false;
     readSettings();
     return false;
   });
 
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す
-  // （読み取りに失敗したときは今の状態を保ち、同じ設定なら再走査だけで済む）。
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) readSettings();
   });
 
-  // ページ破棄時の後始末（bfcache 凍結 persisted=true は温存）。orphan guard は
-  // MutationObserver 発火依存のため、DOM 静止ページで破棄されるケースの保険として
-  // pagehide でも stopObserver（disconnect + abort + removeAllOverlays）する。/rere C2-3 PATTERN SYNC。
   window.addEventListener("pagehide", (e) => {
     if (e.persisted) return;
     stopObserver();

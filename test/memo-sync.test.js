@@ -1,9 +1,4 @@
 "use strict";
-// MemoSync（src/background/memo-sync.js）。外へ出る依存（chrome.storage.local/sync・時計・タイマー）だけ偽物で、同期・暗号・保存の流れは本物。
-// 押し下げ判定: 全テストが複数端末のサービス結合で、reconcile 65・synchronize 11・repair 13・readRemote 10 が cccc 非 low のため「残す（cccc基準で押し下げ不可）」。
-// 省いた low 関数: chunkKey 0・ident 0・sameVault 2・validIdent 1・validVault 1・setStatus 0・schedule 1・setEnabled 3（直接のテストは書かず、上の結合テストが通る）。
-// 書込み系 uploadVault（max 3, low）は「依存の失敗（quota・通信失敗）」と「繰り返し（変更なしなら再送しない）」を 1 つずつ確保している。
-// 件数×準備: 各テスト 2 端末で約 5〜10 ms（実時間の待ちはなし）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { K, createWorld, createHost, copy } = require("./_memo-host");
@@ -17,7 +12,6 @@ const chunkKeys = (n, from = 0) => Array.from({ length: n }, (_, i) => `${PREFIX
 
 const edit = async (host, text) => {
   const conn = host.connect();
-  // popup と同じく、今の版を読んでから（baseId つきで）編集を送る。
   const { baseId } = await conn.request({ type: "status" });
   conn.send({ type: "edit", text, baseId });
   await conn.close();
@@ -37,7 +31,6 @@ const conflictText = async (host) => {
   return crypto.decrypt(await crypto.importKey(c.raw), c.keyId, c.rev, c);
 };
 const append = (host) => host.connect().request({ type: "resolveConflict", action: "append" });
-// 端末 A が本文を送信済みの状態。
 const uploaded = async (body) => {
   const world = createWorld();
   const host = createHost(world);
@@ -45,7 +38,6 @@ const uploaded = async (body) => {
   await enable(host);
   return { world, host };
 };
-// A が本文 body を送信済みで、B はまだ同期を ON にしていない。
 const aThenB = async (body) => {
   const world = createWorld();
   const a = createHost(world, { device: "A" });
@@ -54,7 +46,6 @@ const aThenB = async (body) => {
   await enable(a);
   return { world, a, b };
 };
-// 2台が同じ本文 "base" を同期済みの状態にする。
 const pair = async () => {
   const world = createWorld();
   const a = createHost(world, { device: "A" });
@@ -64,7 +55,6 @@ const pair = async () => {
   await enable(b);
   return { world, a, b };
 };
-// 双方が同じ base から編集し、a→b の順に新しい版を作って同期する（受信側 b が先に編集）。
 const bothEdited = async ({ first, second }) => {
   const ctx = await pair();
   ctx.world.now += 10000;
@@ -77,7 +67,6 @@ const bothEdited = async ({ first, second }) => {
 };
 const breakChunk = (world, n, id) => { world.sync[`${PREFIX}c${n}`] = { ...world.sync[`${PREFIX}c${n}`], id }; };
 
-// reconcile の判断部分（src から取り出した純粋関数）。保管庫は stamp [時刻, 連番, 端末] と keyId / rev だけが判断材料。
 describe("MemoSync.decideReconcile / nextSyncState", () => {
   const { MemoSync } = createHost(createWorld()).sandbox;
   const v = (time, over = {}) => ({ keyId: "k", rev: time, stamp: [time, 0, "d"], ...over });
@@ -189,7 +178,6 @@ describe("MemoSync.decideReconcile / nextSyncState", () => {
   });
 
   describe("nextSyncState", () => {
-    // vm の別 realm で作られたオブジェクトなので、JSON を通して同じ realm に揃えてから比べる。
     const next = (st, vault, rv, adopt, upload, lastLoser) => JSON.parse(JSON.stringify(MemoSync.nextSyncState(st, vault, rv, adopt, upload, lastLoser)));
 
     it("採用すると base は受信の版になり、p があれば baseParent に入る", () => {
@@ -255,7 +243,6 @@ describe("MemoSync", () => {
       const { storage } = host.sandbox.chrome;
       storage.sync.set = async () => {
         await storage.local.set({ [K.SETTINGS_SYNC_ENABLED]: false });
-        // OFF の変更通知が届いてから失敗させる。
         await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
         throw new Error("offline");
       };
@@ -402,6 +389,15 @@ describe("MemoSync", () => {
         await host.runTimers();
         assert.deepEqual([status(host), HEAD in world.sync], ["ready", true]);
       });
+
+      it("自動の再試行を使い切った後も、「同期を再試行」で送り直す", async () => {
+        const { world, host } = await offline();
+        for (let i = 0; i < 20 && host.pendingTimers(); i++) await host.runTimers();
+        host.fail.syncSet = null;
+        await host.setLocal({ [K.SETTINGS_SYNC_RETRY]: 1 });
+        await host.runTimers();
+        assert.deepEqual([status(host), HEAD in world.sync], ["ready", true]);
+      });
     });
   });
 
@@ -431,18 +427,11 @@ describe("MemoSync", () => {
       assert.equal(conn.events("state").at(-1).text, "from A");
     });
 
-    it("全チャンクの rev が head と一致するまで組み立てず、status を error にする", async () => {
+    it("全チャンクの id が head の iv と一致しなければ、保管庫を採用せず status を error にする", async () => {
       const { world, b } = await aThenB("x".repeat(20000));
       breakChunk(world, 1, "別の暗号化のチャンク");
       await enable(b);
-      assert.equal(status(b), "error");
-    });
-
-    it("全チャンクの rev が head と一致しなければ、保管庫を採用しない", async () => {
-      const { world, b } = await aThenB("x".repeat(20000));
-      breakChunk(world, 1, "別の暗号化のチャンク");
-      await enable(b);
-      assert.equal(K.MEMO_VAULT in b.data.local, false);
+      assert.deepEqual([status(b), K.MEMO_VAULT in b.data.local], ["error", false]);
     });
 
     it("鍵の keyId が head と違うときは組み立てず、status を error にする", async () => {

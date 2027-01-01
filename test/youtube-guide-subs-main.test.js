@@ -1,12 +1,4 @@
 "use strict";
-// 押し下げ判定: IIFE が何も公開せず、全テストが postMessage 経由のため「残す（IIFE 非公開で押し下げ不可）」。fake document だけで速い。
-// Cases 対応表（欠落 0）: onMessage=describe「onMessage（要求の検証）」（形式・channel・type・id・source・origin・512/513 境界）、
-// read=「read」（null・先頭 CHANNEL_・非文字列 sort・例外・新 guide の折りたたみ欄）、collect=「collect」（折りたたみ・FEchannels・UC・重複・500/501・深さ 10/11・走査 20000 境界）、
-// toEntry=「toEntry」（全項目・live/fresh・runs・title・url 代替）、avatarOf=「avatarOf」（最大幅・同幅・幅なし・空 url・空配列・非配列）。
-// 省いた low 関数: str(1)、textOf(4)、toEntry(4) は read 経由で全分岐を通している。
-// 登録チャンネル一覧リーダー（MAIN world）を、guide データを模した fake の document で検証する。
-// リーダーは IIFE で何も公開しないため、判断ロジック（avatarOf / toEntry / collect / read）も
-// postMessage の要求と応答を通して確かめる（公開面を広げて直接呼ばない）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -32,7 +24,6 @@ const section = (items, sort = "CHANNEL_ACTIVITY") => ({ data: { sort, items } }
 /** 新しい guide の折りたたみ欄（ytd-guide-collapsible-section-entry-renderer）。header は見出しの guideEntryRenderer。 */
 const collapsible = (sectionItems, header = { entryData: { guideEntryData: { guideEntryId: "subscriptions-channels-header" } } }) =>
   ({ data: { headerEntry: { guideEntryRenderer: header }, sectionItems } });
-// 見た目に出る項目（id と名前だけで足りる最小の guideEntryRenderer）
 const bare = (id, extra = {}) => ({ guideEntryRenderer: { navigationEndpoint: { browseEndpoint: { browseId: id } }, ...extra } });
 
 const load = ({ sections = [], collapsibles = [], top = true, queryThrows = false, collapsibleThrows = false, times = 1 } = {}) => {

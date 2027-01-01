@@ -1,6 +1,4 @@
 "use strict";
-// Google フォトの整理の純粋ロジック。誤削除に直結する判断（組み分け・最初の選択・送信対象の決定）と、
-// 応答の形が変わったときに「0 件」と取り違えないことを固定する。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -142,7 +140,6 @@ describe("createMatcher", () => {
     const photos = [];
     const prints = [];
     for (let i = 0; i < 400; i++) {
-      // 20 種類の元から、周波数を 0〜15 ビット、ほかを少し変え、向きも変えたものを作る。
       const base = Int32Array.from({ length: size }, (_, word) => Math.imul((i % 20) * 24 + word + 1, 0x9e3779b1));
       const turn = random(4);
       const print = Int32Array.from({ length: size }, (_, word) => base[(word + turn * 6) % size]);
@@ -167,7 +164,6 @@ describe("isNearlySame", () => {
   it("accepts a copy whose file size differs, because Google Photos already merges identical files", () => {
     const named = (a, b) => Core.isNearlySame(item("a", { fileName: a }), item("b", { fileName: b, size: 9 }), scenePrint, scenePrint);
     for (const [a, b] of [["IMG_1.jpg", "IMG_1.JPG"], ["IMG_1.jpg", "IMG_1 (1).jpg"], ["trip (1).jpg", "trip (1) (2026-10-31T22_09_39.186).jpg"], ["trip (1).jpg", "trip (1) - Copy.jpg"], ["IMG_1 (2026-10-31T22_09_39.186).HEIC", "IMG_1.HEIC"], ["Game_20240117_224106(1).png", "Game_20240117_224106.png"], ["IMG_1.heic", "IMG_1.jpg"], ["IMG_1.jpg", "IMG_1 - コピー.jpg"], ["IMG_1.jpg", "received_abc.jpeg"]]) assert.equal(named(a, b), true, a + " / " + b);
-    // 連写・編集版・RAW と JPEG の組・名前不明
     for (const [a, b] of [["IMG_1.jpg", "IMG_2.jpg"], ["IMG_1.jpg", "IMG_1-edited.jpg"], ["IMG_1~2.jpg", "IMG_1.jpg"], ["IMG_1.dng", "IMG_1.jpg"], ["IMG_1.jpg", ""],
       ["trip (1).jpg", "trip (2).jpg"], ["20200101_120000.jpg", "20200101_120000(0).jpg"], ["PXL_20200101_120000.jpg", "PXL_20200101_120000(0).jpg"], ["trip (1).jpg", "trip (2) (2026-10-31T22_09_39.186).jpg"], ["trip (2).jpg", "trip (1) - Copy.jpg"],
       ["20200101_120000.jpg", "20200101_120000(0) (2026-10-31T22_09_39.186).jpg"], ["IMG_1 (2026-10-31T22_09_39.186).jpg", "IMG_1 (2026-10-31T22_09_39.686).jpg"], ["IMG_E1234.JPG", "IMG_1234.JPG"],
@@ -180,7 +176,6 @@ describe("isNearlySame", () => {
     const tint = (data, at) => { data[at] = Math.max(0, data[at] - 18); };
     assert.equal(same((data, at, i) => { data[at] += i % 2 ? 4 : -4; }), true);
     assert.equal(same(tint), false);
-    // 容量がほぼ同じ同名のファイルは、色の情報だけが違う複製
     assert.deepEqual([same(tint, { size: 1997000 }), same(tint, { size: 1996000 }), same(tint, { size: 1997000, fileName: "z.jpg" })], [true, false, false]);
     assert.equal(same((data, at) => { data[at] = 255; data[at + 2] = 0; }, { size: 1997000 }), false);
   });
@@ -195,14 +190,14 @@ describe("isNearlySame", () => {
     const check = (keep, copy, print = scenePrint) => Core.isNearlySame(item("a", { ...big, ...keep }), item("b", { ...small, ...copy }), scenePrint, print);
     assert.deepEqual([check(), check({}, {}, shifted(3)), check({}, { fileName: "R0000394 (1).JPG" })], [true, true, true]);
     assert.deepEqual([
-      check({}, {}, shifted(7)), // 弱い編集
+      check({}, {}, shifted(7)),
       check({}, { fileName: "R0000394-編集済み.JPG" }),
-      check({}, { size: 12065000 }), // 容量が元のままの編集版
-      check({}, { width: 3000, height: 2000 }), // ほかの縮小版
-      check({}, { width: 4618, height: 3464 }), // 切り抜き
-      check(small, big), // 小さい方を残して元を消さない
-      check({ width: 9792, height: 6528 }, { width: 4896, height: 3264 }), // 拡大版とカメラの原本
-      check({ size: 0 }), check({}, { size: 0 }), check({}, { size: 14000000 }), // 容量が不明・小さい方が重い
+      check({}, { size: 12065000 }),
+      check({}, { width: 3000, height: 2000 }),
+      check({}, { width: 4618, height: 3464 }),
+      check(small, big),
+      check({ width: 9792, height: 6528 }, { width: 4896, height: 3264 }),
+      check({ size: 0 }), check({}, { size: 0 }), check({}, { size: 14000000 }),
     ], Array(10).fill(false));
     for (const [w, h, x, y] of [[6880, 2880, 6182, 2588], [8064, 6048, 4618, 3464], [3537, 4665, 3482, 4593], [7647, 4317, 5323, 3005]]) {
       assert.equal(check({ width: w, height: h }, { width: x, height: y }), true, w + "x" + h);
@@ -227,7 +222,7 @@ describe("videos", () => {
   it("are compared only with videos of about the same length", () => {
     assert.deepEqual([
       alike(movie("a"), movie("b", { duration: 60900 })),
-      alike(movie("a"), movie("b", { duration: 61100 })), // 切り出し・始まりが同じ別の動画
+      alike(movie("a"), movie("b", { duration: 61100 })),
       alike(movie("a"), movie("b", { duration: 0 })),
       alike(movie("a"), item("b", { width: 3440, height: 1440 })),
     ], [true, false, false, false]);
@@ -235,14 +230,14 @@ describe("videos", () => {
   it("are selected only when the file is the same or was clearly compressed", () => {
     const check = (copy, keep, print = scenePrint) => Core.isNearlySame(movie("a", keep), movie("b", copy), scenePrint, print);
     assert.deepEqual([
-      check({ size: 8000000, duration: 60050 }), // Google の圧縮版
-      check({ size: 8000000, fileName: "a (1).MP4" }), check({ size: 70000000, duration: 60200 }), // 容量が少しだけ違う圧縮版・境界
-      check({ size: 72000152, width: 1920, height: 804 }), // 中身が同じで、寸法だけ縮小後の値
+      check({ size: 8000000, duration: 60050 }),
+      check({ size: 8000000, fileName: "a (1).MP4" }), check({ size: 70000000, duration: 60200 }),
+      check({ size: 72000152, width: 1920, height: 804 }),
     ], [true, true, true, true]);
     assert.deepEqual([
-      check({ size: 8000000, fileName: "a.mov" }), check({ size: 8000000, fileName: "export.mp4" }), // 変換・書き出しの元かもしれない
-      check({ size: 8000000, duration: 60201 }), // 境界
-      check({ size: 72000000 }, { size: 8000000, favorite: true }), // 圧縮版を残して元を消さない
+      check({ size: 8000000, fileName: "a.mov" }), check({ size: 8000000, fileName: "export.mp4" }),
+      check({ size: 8000000, duration: 60201 }),
+      check({ size: 72000000 }, { size: 8000000, favorite: true }),
       check({ size: 8000000, width: 1920, height: 804 }),
       check({ size: 8000000, duration: 60300 }),
       check({ size: 8000000, takenAt: 6000 }),
@@ -257,17 +252,17 @@ describe("videos", () => {
     const otherPrint = Core.fingerprint(image(other));
     const check = (copy, a = scenePrint, b = scenePrint) => Core.isNearlySame(movie("a"), movie("b", copy), a, b);
     assert.deepEqual([
-      check({ size: 72000512, duration: 60900 }, scenePrint, otherPrint), // 付加情報だけの差
+      check({ size: 72000512, duration: 60900 }, scenePrint, otherPrint),
       check({ size: 72000152 }, null, null), check({ size: 8000000 }, null, null),
       check({ size: 8000000 }, scenePrint, tinted(16)),
     ], Array(4).fill(true));
     assert.deepEqual([
       check({ size: 72000513, duration: 60900 }, scenePrint, otherPrint),
       check({ size: 72000152, fileName: "c.mp4" }, null, null), check({ size: 72000152, takenAt: 6000 }, null, null),
-      check({ size: 8000000 }, null, scenePrint), Core.isNearlySame(movie("a"), movie("b", { size: 8000000 })), // 絵を読めなかった
+      check({ size: 8000000 }, null, scenePrint), Core.isNearlySame(movie("a"), movie("b", { size: 8000000 })),
       check({ size: 8000000 }, scenePrint, tinted(17)),
-      check({ size: 8000000 }, scenePrint, tinted(12, true)), // 色調を変えた版
-      Core.isVideoPair(item("a"), item("b"), scenePrint, scenePrint), // 写真
+      check({ size: 8000000 }, scenePrint, tinted(12, true)),
+      Core.isVideoPair(item("a"), item("b"), scenePrint, scenePrint),
     ], Array(8).fill(false));
     const later = { takenAt: movie("a").takenAt + 1000 };
     const list = [movie("a"), movie("late", later), item("photo"), movie("small", { width: 1920 }), movie("b")];
@@ -385,7 +380,6 @@ describe("archived photos", () => {
     assert.deepEqual(check("", "ab"), [0, "b", "b", "b", "11"]);
     assert.deepEqual(check("", "b"), [0, "b", "b", "b", "01"]);
     assert.deepEqual(check("a", "a"), [0, "b", "b", "b", "10"]);
-    // 選んだアーカイブの写真が後から表示へ戻された場合も、残るのがアーカイブだけにならないようにする。
     assert.deepEqual(check("ab", "a"), [1, "", "", "", "10"]);
   });
 });

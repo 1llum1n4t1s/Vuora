@@ -32,7 +32,6 @@ $previousProxy=[Net.Http.HttpClient]::DefaultProxy
 $networkGuard=[CwsFixtureNetworkGuard]::new()
 [Net.Http.HttpClient]::DefaultProxy=$networkGuard
 try {
-# HttpHandler注入の欠落時にも、既定HttpClientがプロセス外へ通信しないことを先に確認する。
 $probe=[Net.Http.HttpClient]::new()
 try {
  $probe.Timeout=[TimeSpan]::FromSeconds(1)
@@ -98,7 +97,6 @@ foreach($case in 'success','async-stopped','wrong-version','failed-upload','wron
  Write-Output "PASS $case"
 }
 
-# 本番入口の機密保護・要求回数・再読込を、外部HTTPなしで追加確認する。
 function Invoke-BoundaryCase {
  param([string]$Name,[string[]]$Bodies,[int]$Requests,[bool]$ShouldFail=$true,[string]$CaseArchive=$archive,
        [switch]$Preflight,[string]$Policy='Fail',[string]$EntryPoint="$PSScriptRoot/Publish-Cws.ps1")
@@ -118,7 +116,6 @@ function Invoke-BoundaryCase {
 $oauth='{"access_token":"fixture-token"}'
 $upload=(@{name=$name;itemId=$env:EXTENSION_ID;uploadState='SUCCEEDED';crxVersion='1.2.3'}|ConvertTo-Json -Compress)
 $published=(@{name=$name;itemId=$env:EXTENSION_ID;state='PENDING_REVIEW'}|ConvertTo-Json -Compress)
-# SHA-256確認後に同長の別ZIPへ差し替わっても、元のsnapshotだけを送信する。
 function New-SnapshotZipBytes([string]$ManifestVersion,[string]$Marker) {
  $memory=[IO.MemoryStream]::new()
  try {
@@ -185,7 +182,6 @@ foreach($case in 'missing-manifest','duplicate-manifest','missing-version'){
  }finally{$z.Dispose();$invalidStream.Dispose()}
  Invoke-BoundaryCase -Name $case -Bodies @() -Requests 0 -CaseArchive $invalidArchive | Out-Null
 }
-# Stage分離: Upload段は申請せず、Publish段はZIPをuploadしない。段の取り違えが通信前・申請前に止まることも確認する。
 function New-StageStatus {
  param([string]$Property='publishedItemRevisionStatus',[string]$State='PUBLISHED',[string]$CrxVersion='0.1.0',[string]$Async,[string]$Identity=$name,[switch]$NoRevision)
  $status=@{name=$Identity;itemId=$env:EXTENSION_ID}
@@ -217,7 +213,6 @@ function Invoke-StageCase {
 $bad=(@{name=$name;itemId=$env:EXTENSION_ID;uploadState='SUCCEEDED';crxVersion='9.9.9'}|ConvertTo-Json -Compress)
 $asyncUpload=(@{name=$name;itemId=$env:EXTENSION_ID;uploadState='IN_PROGRESS'}|ConvertTo-Json -Compress)
 $rejected=(@{name=$name;itemId=$env:EXTENSION_ID;state='REJECTED'}|ConvertTo-Json -Compress)
-# Upload段: uploadまでで終わり、:publishを送らない。
 Invoke-StageCase -Name 'upload-stage-no-publish' -Stage Upload -CaseArchive $archive -Bodies @($oauth,$upload) -Requests 2 -ShouldFail $false -Forbid ':publish' -Require ':upload' -Message 'NOT submitted'
 Invoke-StageCase -Name 'upload-stage-preflight-no-publish' -Stage Upload -CaseArchive $archive -Preflight -Bodies @($oauth,(New-StageStatus),$upload) -Requests 3 -ShouldFail $false -Forbid ':publish'
 Invoke-StageCase -Name 'upload-stage-async-stops' -Stage Upload -CaseArchive $archive -Bodies @($oauth,$asyncUpload) -Requests 2 -ShouldFail $true -Forbid ':publish'
@@ -225,7 +220,6 @@ Invoke-StageCase -Name 'upload-stage-wrong-version-stops' -Stage Upload -CaseArc
 Invoke-StageCase -Name 'upload-stage-existing-version-stops' -Stage Upload -CaseArchive $archive -Preflight -Bodies @($oauth,(New-StageStatus -CrxVersion '1.2.3')) -Requests 2 -ShouldFail $true -Forbid ':upload'
 Invoke-StageCase -Name 'upload-stage-rejects-version-param' -Stage Upload -CaseArchive $archive -Version '1.2.3' -Bodies @() -Requests 0 -ShouldFail $true
 Invoke-StageCase -Name 'upload-stage-requires-archive' -Stage Upload -Bodies @() -Requests 0 -ShouldFail $true
-# Publish段: ZIPを送らず、fetchStatusで確認できる範囲を満たす場合だけ:publishを送る。
 Invoke-StageCase -Name 'publish-stage-submits-without-upload' -Stage Publish -Version '1.2.3' -Bodies @($oauth,(New-StageStatus),$published) -Requests 3 -ShouldFail $false -Forbid ':upload' -Require ':publish' -Message 'accepted version 1.2.3'
 Invoke-StageCase -Name 'publish-stage-numeric-version-order' -Stage Publish -Version '1.10.0' -Bodies @($oauth,(New-StageStatus -CrxVersion '1.9.0'),$published) -Requests 3 -ShouldFail $false -Forbid ':upload' -Require ':publish'
 Invoke-StageCase -Name 'publish-stage-rejects-archive' -Stage Publish -Version '1.2.3' -CaseArchive $archive -Bodies @() -Requests 0 -ShouldFail $true
@@ -245,7 +239,6 @@ Invoke-StageCase -Name 'publish-stage-unknown-status-stops' -Stage Publish -Vers
 Invoke-StageCase -Name 'publish-stage-first-time-item-allowed' -Stage Publish -Version '1.2.3' -AllowUnpublished -Bodies @($oauth,(New-StageStatus -NoRevision),$published) -Requests 3 -ShouldFail $false -Forbid ':upload' -Require ':publish'
 Invoke-StageCase -Name 'publish-stage-status-http-error-stops' -Stage Publish -Version '1.2.3' -Bodies @($oauth,'HTTP401') -Requests 2 -ShouldFail $true -Forbid ':publish'
 Invoke-StageCase -Name 'publish-stage-unconfirmed-response-stops' -Stage Publish -Version '1.2.3' -Bodies @($oauth,(New-StageStatus),$rejected) -Requests 3 -ShouldFail $true -Forbid ':upload'
-# 同じpwshで同版を何度も呼べることに加え、別版は別型として動作することを確認する。
 $variantRoot=Join-Path $fixtureRoot 'variant'
 [IO.Directory]::CreateDirectory($variantRoot)|Out-Null
 [IO.File]::Copy("$PSScriptRoot/Publish-Cws.ps1",(Join-Path $variantRoot 'Publish-Cws.ps1'),$true)
@@ -260,7 +253,6 @@ $null=New-PSDrive -Name $driveName -PSProvider FileSystem -Root $fixtureRoot
 try{
  Invoke-BoundaryCase -Name 'filesystem-psdrive-archive' -Bodies @($oauth,$upload,$published) -Requests 3 -ShouldFail $false -CaseArchive "${driveName}:/fixture.zip" | Out-Null
 }finally{Remove-PSDrive -Name $driveName}
-# 子プロセスにも同じ遮断を設定するdriverを用い、-Fileの終了コードを検証する。
 $guardPath=Join-Path $fixtureRoot 'CwsFixtureNetworkGuard.cs'
 [IO.File]::WriteAllText($guardPath,$guardSource)
 $driverPath=Join-Path $fixtureRoot 'native-failure-driver.ps1'

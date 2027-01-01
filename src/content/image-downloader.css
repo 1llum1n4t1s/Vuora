@@ -1,37 +1,9 @@
-/*
- * 画像ダウンロード機能のスタイル（Instagram / TikTok / X 共通）。
- *
- *   - .__cpa-img-dl-host             : 画像の overlay host（content script が動的付与）。
- *                                      host 要素が `position: static` のときだけ付与され、
- *                                      relative にしてボタンの絶対配置基準にする。
- *   - .__cpa-img-dl-host-positioned  : host が既に positioned (relative/absolute/fixed/sticky)
- *                                      のときに付与する代替クラス。position は触らず、子の
- *                                      overlay button の絶対配置のみが機能する。
- *                                      TikTok modal viewer の position:absolute 配下など、
- *                                      既存レイアウトを壊さない経路として使う。
- *   - .__cpa-img-dl-button           : 画像左上に注入されるダウンロードボタン。
- *                                      hover / focus-within 時にだけ表示する（タッチ端末は常時表示）。
- *   - .__cpa-img-dl-button-sibling   : <a> の兄弟として挿入したボタン（入れ子の操作要素を避ける）。
- *                                      直前の <a> の hover / focus で表示する。
- *   - .__cpa-img-dl-busy             : ダウンロード fetch 中の状態（アイコン回転 + cursor: wait）。
- *   - .__cpa-img-dl-failed / -done   : 失敗 / 完了を数秒だけ示す状態（アイコンと背景色が変わる）。
- *   - .__cpa-img-dl-live             : 失敗を読み上げるための、視覚的に隠した role=status 領域。
- *
- * `!important` は z-index と position（host が static のときのみ）に最小限で使用。
- */
-
 .__cpa-img-dl-host {
-  /* host が static のときだけ付与される。relative を強制してボタンの absolute 配置基準にする。 */
   position: relative !important;
 }
 
-/* HOST_POSITIONED_CLASS は position を触らない（既存 relative/absolute/fixed/sticky を尊重） */
-
 .__cpa-img-dl-button {
   position: absolute !important;
-  /* 全 site で左上配置に統一（Instagram / TikTok の右上は公式 UI overlay が使う領域。
-     YouTube は右上空いているが UX 統一感を優先して左上に揃える）。
-     画像枠の余白は 16px（被写体に被らない + 画像枠ピッタリにならない適度な余白）。 */
   top: 16px;
   left: 16px;
   width: 36px;
@@ -55,11 +27,8 @@
   transition: opacity 120ms ease, transform 120ms ease, background-color 120ms ease;
 
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  /* サイトの overlay や fixed バナーよりも上に出すため最大に近い z-index を当てる。
-     2147483647 は int32 max でブラウザ依存のクランプを避けるため -1 にする。 */
   z-index: 2147483646 !important;
 
-  /* 親フォント・装飾の継承を断つ */
   font: inherit;
   line-height: 1;
   text-decoration: none;
@@ -67,7 +36,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 見た目は 36px のまま、押せる範囲だけを 44px 相当へ広げる */
 .__cpa-img-dl-button::before {
   content: "";
   position: absolute;
@@ -75,20 +43,16 @@
   border-radius: 50%;
 }
 
-/* 通常ボタン（host 配下の子）は host の hover / focus-within で表示する。
-   <a> の兄弟として置いたボタンは host 全体ではなく直前の <a> に結び付けるため除外する。 */
 .__cpa-img-dl-host:hover > .__cpa-img-dl-button:not(.__cpa-img-dl-button-sibling),
 .__cpa-img-dl-host:focus-within > .__cpa-img-dl-button:not(.__cpa-img-dl-button-sibling),
 .__cpa-img-dl-host-positioned:hover > .__cpa-img-dl-button:not(.__cpa-img-dl-button-sibling),
 .__cpa-img-dl-host-positioned:focus-within > .__cpa-img-dl-button:not(.__cpa-img-dl-button-sibling),
-/* <a> の兄弟ボタン: 直前の <a> の hover / focus、またはボタン自身の hover / focus で表示 */
 a:hover + .__cpa-img-dl-button-sibling,
 a:focus-visible + .__cpa-img-dl-button-sibling,
 a:hover + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
 a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
 .__cpa-img-dl-button-sibling:hover,
 .__cpa-img-dl-button-sibling:focus,
-/* 処理中・失敗・完了は、マウスが離れても結果が見えるよう表示を保つ */
 .__cpa-img-dl-button.__cpa-img-dl-busy,
 .__cpa-img-dl-button.__cpa-img-dl-failed,
 .__cpa-img-dl-button.__cpa-img-dl-done {
@@ -101,7 +65,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   background-color: rgba(0, 0, 0, 0.78);
 }
 
-/* フォーカス輪郭は白の outline + 暗色の内側リングの二重にし、白・黒・灰のどの背景でも 3:1 以上にする */
 .__cpa-img-dl-button:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
@@ -112,7 +75,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   cursor: wait;
 }
 
-/* 失敗・完了は不透明な単色背景（白アイコンとのコントラストを背景画像に依存させない） */
 .__cpa-img-dl-button.__cpa-img-dl-failed,
 .__cpa-img-dl-button.__cpa-img-dl-failed:hover {
   background-color: #8f1d1d;
@@ -130,7 +92,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   pointer-events: none;
 }
 
-/* 処理中はアイコンを回転して、ホバーの有無に関わらず分かるようにする */
 .__cpa-img-dl-button.__cpa-img-dl-busy > svg {
   animation: __cpa-img-dl-spin 900ms linear infinite;
 }
@@ -139,7 +100,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   to { transform: rotate(360deg); }
 }
 
-/* 失敗を読み上げるための通知領域。画面には出さない。 */
 .__cpa-img-dl-live {
   position: fixed !important;
   width: 1px;
@@ -153,7 +113,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   pointer-events: none;
 }
 
-/* タッチ端末にはホバーが無いので、常に控えめに表示する（当たり判定は 44px 相当を保つ） */
 @media (hover: none) {
   .__cpa-img-dl-button {
     opacity: 0.8;
@@ -162,7 +121,6 @@ a:focus-visible + .__cpa-img-dl-button-sibling + .__cpa-img-dl-button-sibling,
   }
 }
 
-/* 動きを減らす設定では、移動・フェード・回転をやめる（処理中は静止した輪のアイコンと cursor: wait で示す） */
 @media (prefers-reduced-motion: reduce) {
   .__cpa-img-dl-button {
     transition: none;

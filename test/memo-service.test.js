@@ -1,7 +1,4 @@
 "use strict";
-// MemoService（src/background/memo-service.js）。外へ出る依存（chrome.storage・時計・タイマー）だけ偽物で、暗号と保存の流れは本物。
-// 押し下げ判定: 全テストが背景の port 経由のサービス結合で、各公開関数が cccc 非 low（onMessage 15・persistLocked 15・resolveConflict 12・buildConflict 15・buildState 19）のため「残す（cccc基準で押し下げ不可）」。
-// 件数×準備: 各テスト約 5 ms（偽 chrome の host 1 台）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { K, createWorld, createHost } = require("./_memo-host");
@@ -19,7 +16,6 @@ const conflictText = (host) => {
 };
 const withoutCipher = (vault) => ({ v: vault.v, keyId: vault.keyId, rev: vault.rev, stamp: vault.stamp });
 const reasons = (conn) => conn.events("saveError").map((e) => e.reason);
-// 本文 text を保存済みにして、接続と host を返す。
 const stored = async (text) => {
   const host = fresh();
   const conn = host.connect();
@@ -33,7 +29,6 @@ const plant = async (host, text, origin) => {
   const enc = await crypto.encrypt(await crypto.importKey(key.raw), key.keyId, 1, text);
   host.data.local[K.MEMO_CONFLICT] = { keyId: key.keyId, raw: key.raw, rev: 1, ...enc, ...(origin ? { origin } : {}) };
 };
-// 別の端末が書いた版を、同じ鍵で local の保管庫へ直接置く（同期の採用と同じ状態）。
 const adoptExternal = async (host, text) => {
   const crypto = host.sandbox.MemoCrypto;
   const prev = host.data.local[K.MEMO_VAULT];
@@ -168,7 +163,6 @@ describe("MemoService", () => {
       conn.send({ type: "edit", text: "秘密のメモ その2" });
       await host.runTimers();
       assert.equal(await savedText(host), "秘密のメモ その2");
-      // 2 回の編集でも saved の通知は 1 回にまとまる
       assert.equal(conn.events("saved").length, 1);
     });
 
@@ -204,7 +198,6 @@ describe("MemoService", () => {
       const conn = host.connect();
       conn.send({ type: "edit", text: "残す" });
       conn.send({ type: "edit", text: "a".repeat(LIMIT + 1) });
-      // 未保存の編集があっても tooLarge はタイマーを待たずすぐに通知する
       assert.deepEqual(reasons(conn), ["tooLarge"]);
       assert.equal(host.pendingTimers(), 1);
       await host.runTimers();
@@ -330,7 +323,6 @@ describe("MemoService", () => {
       assert.deepEqual([await savedText(host), host.data.local[K.MEMO_VAULT].rev, K.MEMO_CONFLICT in host.data.local], ["abcdef", 2, false]);
     });
 
-    // 版 a を元に p2 が aY、p1 が aX を書き、aY の保存後に書込みが失敗し始めて aX が残った状態。
     const stuckBehind = async () => {
       const { host, conn: p2 } = await stored("a");
       const p1 = host.connect();
@@ -466,7 +458,6 @@ describe("MemoService", () => {
       await host.runTimers();
       const saved = conn.events("saved").at(-1);
       assert.equal(saved.seq, 7);
-      // 保存後の baseId を通知する（次の編集の元版として popup が使う）
       assert.equal(typeof saved.baseId, "string");
     });
 
@@ -489,7 +480,6 @@ describe("MemoService", () => {
       assert.deepEqual([K.MEMO_CONFLICT in host.data.local, await savedText(host)], [false, "他PCの版を見て編集"]);
     });
 
-    // popup が元にした版を更新できないまま（上限超過の入力中など）追記した場合も、追記した本文を失わない。
     for (const [name, oversized] of [["上限超過の入力を挟んだ", true], ["入力を挟まない", false]]) {
       it(`${name}追記の後に古い版を元に編集したら、追記済みの本文を退避する`, async () => {
         const { host, conn } = await stored("本文");
@@ -581,14 +571,14 @@ describe("MemoService", () => {
     it("保存済みの本文があるのに baseId が無い編集は、保存済みの版を退避してから書く", async () => {
       const world = createWorld();
       const { host } = await save(world, "保存済み");
-      const next = createHost(world, { local: host.data.local }); // service worker の再起動
+      const next = createHost(world, { local: host.data.local });
       const conn = next.connect();
       conn.send({ type: "edit", text: "新しい入力", seq: 1 });
       await next.runTimers();
       const res = await conn.request({ type: "status" });
       assert.deepEqual([res.text, res.conflict], ["新しい入力", true]);
       const merged = await conn.request({ type: "resolveConflict", action: "append" });
-      assert.equal(merged.text, "新しい入力\n\n===\n\n保存済み"); // この PC が書いた版なので local の区切り
+      assert.equal(merged.text, "新しい入力\n\n===\n\n保存済み");
     });
 
     it("初回で保存済みの本文が無ければ、baseId が無くても競合を出さない", async () => {
@@ -640,7 +630,6 @@ describe("MemoService", () => {
       assert.deepEqual([res.ok, res.conflict, res.text], [true, false, "現在\n\n---\n\n負けた側"]);
     });
 
-    // 表示中の退避（status が返した識別子）を破棄する。
     const discard = async (conn, conflictId) => conn.request({
       type: "resolveConflict", action: "discard", conflictId: conflictId ?? (await conn.request({ type: "status" })).conflictId });
 
@@ -700,15 +689,6 @@ describe("MemoService", () => {
       assert.deepEqual({ vault: host.data.local[K.MEMO_VAULT], conflict: host.data.local[K.MEMO_CONFLICT] }, before);
     });
 
-    it("復号できないまま append を 2 回呼んでも、2 回とも io で同じ状態（繰り返し）", async () => {
-      const { host, conn } = await stored("守る");
-      await plant(host, "退避");
-      tamperRev(host);
-      const first = await conn.request({ type: "resolveConflict", action: "append" });
-      const second = await conn.request({ type: "resolveConflict", action: "append" });
-      assert.deepEqual([first.reason, second.reason], ["io", "io"]);
-    });
-
     it("鍵 ID が違うときの append は io で失敗する", async () => {
       const { host, conn } = await stored("守る");
       await plant(host, "退避");
@@ -717,7 +697,6 @@ describe("MemoService", () => {
       const res = await conn.request({ type: "resolveConflict", action: "append" });
       const res2 = await conn.request({ type: "resolveConflict", action: "append" });
       assert.deepEqual([res.ok, res.reason, res2.ok, res2.reason], [false, "io", false, "io"]);
-      // 失敗しても保管庫と退避は変わらない（2 回呼んでも同じ）
       assert.deepEqual({ vault: host.data.local[K.MEMO_VAULT], conflict: host.data.local[K.MEMO_CONFLICT] }, before);
     });
 

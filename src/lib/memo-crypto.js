@@ -1,6 +1,5 @@
 "use strict";
 
-// メモ帳の暗号化（AES-256-GCM）。鍵・平文はログやエラーメッセージに出さない。
 (() => {
   if (globalThis.MemoCrypto) return;
 

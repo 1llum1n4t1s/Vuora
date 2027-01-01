@@ -1,6 +1,3 @@
-// YouTube のプレーヤー操作オーバーレイに「動画ガンマ補正」「動画の回転」を出す。
-// 補正と回転そのものは video-gamma.js / video-rotate.js（全サイト共通）が行い、ここは操作の入口だけを持つ。
-// ポップアップの設定（videoGammaEnabled / videoRotateEnabled）が ON の項目だけを出し、他の項目の表示には左右されない。
 (() => {
   "use strict";
   if (window.__cpaYouTubeVideoAdjust) return;
@@ -18,7 +15,6 @@
     label.className = "__cpa-ypc-label";
     label.textContent = labelText;
     el.append(label, ...controls);
-    // チップ上の操作が動画の再生切り替えやショートカットへ届かないようにする。
     for (const type of ["dblclick", "keydown", "keyup", "pointerdown"]) el.addEventListener(type, (event) => event.stopPropagation());
     return el;
   }
@@ -30,8 +26,14 @@
     return buildSection("gamma", Adjust.i18n("videoGammaSubLabel", "Gamma value"), [gamma.slider, gamma.reset]);
   }
 
+  /** 操作欄が出ている自分のプレーヤーの動画。埋め込みの新 UI では操作欄がプレーヤーの兄弟になる。 */
+  function ownVideo() {
+    const player = rotateSection.closest(".html5-video-player") || document.getElementById("movie_player") || document.querySelector(".html5-video-player");
+    return player?.querySelector("video.html5-main-video") || player?.querySelector("video") || null;
+  }
+
   function buildRotate() {
-    const buttons = Adjust.createRotateButtons();
+    const buttons = Adjust.createRotateButtons(ownVideo);
     for (const button of buttons) button.className = "__cpa-adjust-button";
     return buildSection("rotate", Adjust.i18n("videoRotateName", "Rotate video"), buttons);
   }

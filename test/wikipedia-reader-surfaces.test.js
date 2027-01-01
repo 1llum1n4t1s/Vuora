@@ -1,6 +1,5 @@
 "use strict";
 
-// テーマと食い違う面の置換・省略要素のボタン・サイトの明暗指定・脚注カードの組み直し。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadWikipediaReader, el, FakeText } = require("./_wikipedia-harness");
@@ -62,7 +61,6 @@ describe("wikipedia-reader.js syncSurfaces", () => {
       [false, "", `none, ${url}`]);
   });
 
-  // 実 DOM と同じく、style の書き換えが属性の文字列を組み直す要素。
   const styled = (add, before) => {
     const band = add("div", { backgroundImage: "linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))" });
     if (before !== null) band.setAttribute("style", before);
@@ -120,7 +118,6 @@ describe("wikipedia-reader.js syncSurfaces", () => {
 });
 
 describe("wikipedia-reader.js syncSurfaces の大きな記事", () => {
-  // 画面内の箱1つと、画面外の 1600 要素＋箱1つ。
   const large = () => {
     const env = setup();
     const white = { backgroundColor: "rgb(255, 255, 255)" };
@@ -215,7 +212,6 @@ describe("wikipedia-reader.js keepBackgroundImages", () => {
     styles.set(frame, { get backgroundImage() { return frame.classList.contains("notheme") ? url : "none"; } });
     const kept = add("div", { backgroundImage: url }, { classes: ["kept"] });
     const printed = add("div", { backgroundImage: "none" }, { classes: ["printed"] });
-    // 夜間指定の inherit で、親に戻った画像が写る子。
     const child = add("div", {}, { parent: frame });
     styles.set(child, { get backgroundImage() { return !child.classList.contains("notheme") && frame.classList.contains("notheme") ? url : "none"; } });
     const own = add("div", { backgroundImage: "none" }, { classes: ["notheme"] });

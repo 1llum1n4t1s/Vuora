@@ -1,4 +1,3 @@
-// YouTube のプレイヤー操作を、設定を読む isolated world と権限を持たない MAIN に分離する。
 (() => {
   "use strict";
   const CHANNEL = "__cpa_youtube_player_controls_v1";
@@ -9,7 +8,6 @@
   let stopped = false;
   let heartbeat = null;
   let settingsPanel = null;
-  // 設定ポップオーバーの外側クリック監視を、セッション撤去時に解除する。
   let panelCleanup = null;
   let bindings = [];
   let playerSlot = null;
@@ -44,14 +42,11 @@
       const panel = document.createElement("details");
       panel.className = "__cpa-ypc-settings";
       const summary = document.createElement("summary");
-      // 文字は span に入れ、狭い表示では CSS で視覚的にだけ隠して歯車アイコンのみにする。
       const summaryText = document.createElement("span");
       summaryText.textContent = chrome.i18n.getMessage("ypcWatchSettings");
-      // 歯車だけの表示でもマウスで用途が分かるように、同じ文言をツールチップに出す。
       summary.title = summaryText.textContent;
       summary.append(summaryText);
       panel.append(summary);
-      // 設定はツールバーの上に開くポップオーバーへまとめる（保存エラー表示も同じ枠の先頭に置く）。
       const popover = document.createElement("div");
       popover.className = "__cpa-ypc-popover";
       const status = document.createElement("div");
@@ -92,7 +87,6 @@
             const request = makeRequest(value);
             const response = await chrome.runtime.sendMessage({ ...request, syncGeneration });
             if (!response?.ok) throw new Error("save-failed");
-            // onStored の再取得で state が更新済みなら、その確定値を旧応答で上書きしない。
             if (session === activeSession && state === requestState) {
               if (request.data) state.settings = spec.getPlaybackSettings(spec.mergeSettings(state.settings, request.data));
               else state.watchFeatures[request.key] = value;
@@ -135,13 +129,10 @@
         }
         list.append(item);
       }
-      // 詳細の多い遅延設定を末尾へまとめ、操作順も表示順に揃える。
       if (latencyItem) list.append(latencyItem);
       popover.append(status, list);
       panel.append(popover);
       for (const type of ["click", "dblclick", "keydown", "keyup", "pointerdown"]) panel.addEventListener(type, (event) => event.stopPropagation());
-      // 開いている間だけ document を監視し、オーバーレイ外（動画面など）の操作と、
-      // オーバーレイ内（ツールバーの選択欄を含む）での Escape で閉じる。選択欄の操作では閉じない。
       let outside = null;
       const insideOverlay = (target) => target instanceof Node && Boolean(panel.closest(".__cpa-ypc-overlay")?.contains(target));
       panel.addEventListener("toggle", () => {
@@ -151,13 +142,10 @@
         outside = new AbortController();
         const { signal } = outside;
         document.addEventListener("pointerdown", (event) => {
-          // 表示先から一時的に外れている間は閉じておく（開いたまま監視だけ外れる状態を作らない）。
           if (!panel.isConnected || !insideOverlay(event.target)) panel.open = false;
         }, { capture: true, signal });
         document.addEventListener("keydown", (event) => {
           if (event.key !== "Escape" || !insideOverlay(event.target)) return;
-          // YouTube 側のキーボードショートカットへは渡さず、歯車へフォーカスを戻す
-          // （ブラウザ自身の Escape による全画面解除は止められない）。
           event.stopPropagation();
           panel.open = false;
           summary.focus();
@@ -194,9 +182,7 @@
         playerSlot.dataset.cpaPlayerSession = session;
         window.__cpaYouTubeOverlay.mount("player", playerSlot);
       }
-      // プレイヤー生成前は slot が未接続なので、document から検索せず登録した参照を使う。
       updateSettingsPanel(playerSlot);
-      // MAIN は manifest から直接読み込む。順序差・プレイヤー生成待ちは再通知で吸収する。
       post("start");
       sendSettings();
     } catch {
@@ -224,7 +210,7 @@
       if (data.session !== session) return;
       if (data.type === "ready") sendSettings();
       if (data.type === "expired") { stopSession(); refresh(); }
-    } catch { /* ページから来る JSON 以外の通知は無視する。 */ }
+    } catch { }
   }
 
   function onNavigateStart() { stopSession(); }

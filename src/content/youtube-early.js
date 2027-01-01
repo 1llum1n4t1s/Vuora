@@ -45,7 +45,6 @@
   if (window !== window.top) return;
   if (window.__cpaYtEarlyRunning) return;
   window.__cpaYtEarlyRunning = true;
-  // /watch 直アクセス + /live URL 直アクセスのみ対象（search-fixer.js isWatchPage と揃える）。
   const path = location.pathname;
   if (!path.startsWith("/watch") && !path.startsWith("/live/") && !path.endsWith("/live")) return;
 
@@ -53,9 +52,6 @@
   const FORCE_HIDE_ATTR = "data-cpa-force-hide";
   const originalStyles = new Map();
 
-  // frame に inline で display:none + visibility:hidden を当てる最強ガード。
-  // visibility も併せることで、YouTube が inline display を上書きした 1 フレームでも
-  // 子孫 (iframe = コメント本体) を visibility 継承で隠せる。
   const forceHide = (frame) => {
     if (!frame || frame.getAttribute(FORCE_HIDE_ATTR) === "1") return;
     originalStyles.set(frame, ["display", "visibility"].map((name) => ({
@@ -85,8 +81,6 @@
     document.querySelectorAll("ytd-live-chat-frame").forEach(forceHide);
   };
 
-  // observer 制御: instagram-early.js と同型（/rere B1-A2）。ON/OFF で observe/disconnect を
-  // 切り替え、OFF 中は callback を完全停止して OFF ユーザーの CPU 浪費を避ける。
   let observerActive = false;
   const ensureObserverActive = () => {
     if (observerActive) return;
@@ -100,8 +94,6 @@
   };
 
   const frameObserver = new MutationObserver((mutations) => {
-    // orphan guard (PATTERN SYNC / rere F-1): 拡張 reload で orphan 化した observer の
-    // 永久発火を停止する。
     if (!chrome.runtime?.id) {
       offRevert();
       return;
@@ -140,7 +132,6 @@
     forceHideAll();
   };
 
-  // ON 確定までは非表示にしない。同じ ON の再評価で手動再表示を妨げない。
   let lastEnabled = false;
   __cpaEarlyFramework.setup({
     styleId: "__cpa-sfx-early-hide-live-chat",

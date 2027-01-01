@@ -1,7 +1,3 @@
-/*
- * YouTube の「動画ガンマ補正」「動画の回転」チップ（youtube-video-adjust.js が付けるクラスだけを対象にする）
- * 外観は __cpa-ypc-group を共有し、オーバーレイと同じ暗い面に白文字で、テーマに関係なく動画の上で読める。
- */
 .__cpa-adjust-section { gap: 4px; padding: 0 4px 0 12px; }
 
 .__cpa-adjust-button {

@@ -1,6 +1,4 @@
 "use strict";
-// overlay-chip.js（動画・画像の上に出す操作チップの共有部品）を vm で動かし、4 つの機能が頼る約束を確かめる。
-// 判定: 残す。操作の遮断と全画面での置き場所は、各機能のテストでは一部のイベントしか通らない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -29,8 +27,20 @@ const fire = (element, type) => {
 };
 const noop = { onEnter() {}, onLeave() {} };
 
+describe("入れ直し前の host", () => {
+  it("作る host に識別属性を付け、読み込み時に旧 host を文書全体から外す", () => {
+    const { document, Chip } = load();
+    const { host } = Chip.createChip({}, noop);
+    assert.equal(host.hasAttribute("data-cpa-overlay-chip"), true);
+    const parent = new FakeElement("div");
+    document.body.append(parent);
+    parent.append(host);
+    vm.runInContext(source, vm.createContext({ document }));
+    assert.deepEqual(parent.children, []);
+  });
+});
+
 describe("ダイアログの背後の動画の判定", () => {
-  // 実際の Node.contains は自分自身にも true を返す。
   const video = { contains: (node) => node === video };
   const box = { left: 100, top: 100, width: 640, height: 360 };
   /** nodes を子孫に持つ要素。rect は矩形、hit は elementFromPoint の結果にする場合の最寄りのダイアログ。 */
@@ -75,7 +85,6 @@ describe("ダイアログの背後の動画の判定", () => {
 });
 
 describe("ポインターの下の見えている動画", () => {
-  // 左上 (0, 0)・幅 400 の枠の中で、動画が右へ 300 ずれて置かれている（見えるのは x 300〜400）。
   const videoBox = () => ({ left: 300, top: 0, width: 400, height: 300 });
   const setup = ({ frame = {}, middle = {}, video: videoStyle = {}, visible = true, fullscreen = false } = {}) => {
     const { document, context, Chip } = load();

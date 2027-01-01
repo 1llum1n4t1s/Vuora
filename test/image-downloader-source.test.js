@@ -1,9 +1,5 @@
 "use strict";
 
-// image-downloader.js の「対象にできる画像か」の判定
-// （passesSizeThreshold / collectSrcsetCandidates / isVisible / hasVisibleXPhotoBackground / readImageSrcOrNull）。
-// computed style・矩形・属性はテストが指定する。実ブラウザの srcset 解決・描画は未検証。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { createEnv } = require("./_image-downloader-env.js");

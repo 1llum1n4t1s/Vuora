@@ -1,6 +1,4 @@
 "use strict";
-// メモ帳の背景処理（memo-service.js / memo-sync.js / memo-crypto.js）を、偽の chrome（storage・runtime・時計・タイマー）で動かす共通部品。
-// 複数の端末（host）が同じクラウド（world.sync）を共有できる。
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -8,7 +6,6 @@ const nodeCrypto = require("node:crypto");
 const G = require("./_load-actions");
 
 const K = G.StorageKeys;
-// SenderCheck は globalThis.chrome を参照するため、テスト用の拡張 ID と URL を用意する。
 globalThis.chrome = { runtime: { id: "ext", getURL: (p) => `chrome-extension://ext/${p}` } };
 const copy = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
@@ -98,7 +95,6 @@ const createHost = (world, { device = "A", local = {}, sources = SOURCES } = {})
     setTimeout: (fn, delay) => { log.delays.push(delay); timers.set(++timerId, fn); return timerId; },
     clearTimeout: (id) => timers.delete(id),
   };
-  // 端末ごとに別の device ID を返す。
   let uuid = 0;
   sandbox.crypto = {
     getRandomValues: (array) => nodeCrypto.webcrypto.getRandomValues(array),
@@ -112,17 +108,14 @@ const createHost = (world, { device = "A", local = {}, sources = SOURCES } = {})
   const context = vm.createContext(sandbox);
   for (const file of sources) vm.runInContext(read(file), context);
 
-  // 実時間は待たず、未完了の WebCrypto と storage 変更通知がなくなるまで待つ。
   const tick = () => new Promise((resolve) => setImmediate(resolve));
   const settle = async () => {
-    // tick の間にマイクロタスクが出尽くすので、その後に未完了が無ければ静止している。
     for (await tick(); pending.size; await tick()) await Promise.all([...pending]);
   };
   const host = {
     data, log, fail, settle, sandbox,
     emitSync: (changes) => emit(changes, "sync"),
     setLocal: async (values) => { await localArea.set(values); await settle(); },
-    // 待機中のタイマーを全部実行する。
     async runTimers() {
       const fns = [...timers.values()];
       timers.clear();

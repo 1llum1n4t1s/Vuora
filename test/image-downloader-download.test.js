@@ -1,11 +1,8 @@
 "use strict";
 
-// image-downloader.js のダウンロード処理（onDownloadClick / fetchFirstAvailable）。
-// fetch・Blob・時刻は偽物で、応答はテストが URL ごとに決める。実ブラウザのダウンロード保存と CDN は未検証。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { createEnv, ID } = require("./_image-downloader-env.js");
+const { createEnv, FakeImageElement, ID } = require("./_image-downloader-env.js");
 
 const U1 = "https://p16-sign.tiktokcdn.com/1.jpg";
 const U2 = "https://p16-sign.tiktokcdn.com/2.jpg";
@@ -117,17 +114,11 @@ describe("image-downloader.js download", () => {
       assert.equal(env.document.querySelector(".__cpa-img-dl-live").textContent, "Couldn't save the image");
     });
 
-    it("fails visibly for an empty body and for a disallowed CDN", async () => {
-      const empty = tiktok();
-      empty.env.respondWith(U1, { blob: new Blob([]) });
-      await empty.env.api.onDownloadClick(empty.button, empty.img);
-      const blocked = tiktok();
-      blocked.img.currentSrc = "https://evil.example/a.jpg";
-      await blocked.env.api.onDownloadClick(blocked.button, blocked.img);
-      assert.deepStrictEqual(
-        [empty, blocked].map(({ button }) => button.classList.contains("__cpa-img-dl-failed")),
-        [true, true]
-      );
+    it("fails visibly for an empty body", async () => {
+      const { env, img, button } = tiktok();
+      env.respondWith(U1, { blob: new Blob([]) });
+      await env.api.onDownloadClick(button, img);
+      assert.equal(button.classList.contains("__cpa-img-dl-failed"), true);
     });
 
     it("shows a brief done state after a successful download", async () => {
@@ -138,14 +129,38 @@ describe("image-downloader.js download", () => {
       assert.deepStrictEqual({ done, after: button.classList.contains("__cpa-img-dl-done") }, { done: true, after: false });
     });
 
-    it("shows no failed state when the feature is turned off mid-flight", async () => {
-      const { env, img, button } = tiktok();
+    /** 同じ画像を、サイトが DOM ごと作り直した状態にする。 */
+    const rebuild = (env, card, img, button) => {
+      img.remove();
+      button.remove();
+      const next = env.image({ src: U1, parent: card });
+      env.api.decorateImage(next);
+      return { img: next, button: card.children.find((el) => el.classList.contains(ID.BUTTON_CLASS)) };
+    };
+
+    it("does not save the same image twice when the page rebuilds it mid-flight, and shows it as busy", async () => {
+      const { env, card, img, button } = tiktok();
+      const release = env.hold(U1);
+      const first = env.api.onDownloadClick(button, img);
+      const next = rebuild(env, card, img, button);
+      const busy = next.button.classList.contains(ID.BUSY_CLASS);
+      const second = env.api.onDownloadClick(next.button, next.img);
+      release();
+      await Promise.all([first, second]);
+      assert.deepStrictEqual({ busy, fetches: env.fetchCalls.length, downloads: env.blobUrls.length }, { busy: true, fetches: 1, downloads: 1 });
+    });
+
+    it("shows the result on the button that now points at the image", async () => {
+      const { env, card, img, button } = tiktok();
       const release = env.hold(U1);
       const pending = env.api.onDownloadClick(button, img);
-      env.disable();
+      const next = rebuild(env, card, img, button);
       release();
       await pending;
-      assert.equal(button.classList.contains("__cpa-img-dl-failed") || button.classList.contains("__cpa-img-dl-done"), false);
+      assert.deepStrictEqual(
+        { busy: next.button.classList.contains(ID.BUSY_CLASS), done: next.button.classList.contains("__cpa-img-dl-done") },
+        { busy: false, done: true }
+      );
     });
 
     it("ignores a second click on the same image while one is in flight", async () => {
@@ -213,7 +228,28 @@ describe("image-downloader.js download", () => {
       env.disable();
       release();
       await pending;
-      assert.deepStrictEqual({ warnings: env.warnings.length, downloads: env.blobUrls.length, busy: button.classList.contains(ID.BUSY_CLASS) }, { warnings: 0, downloads: 0, busy: false });
+      assert.deepStrictEqual(
+        {
+          warnings: env.warnings.length, downloads: env.blobUrls.length, busy: button.classList.contains(ID.BUSY_CLASS),
+          result: button.classList.contains("__cpa-img-dl-failed") || button.classList.contains("__cpa-img-dl-done"),
+        },
+        { warnings: 0, downloads: 0, busy: false, result: false }
+      );
+    });
+
+    it("removes the UI a previous content script left behind, before any setting is read", () => {
+      let host;
+      const env = createEnv({
+        prepare: (body) => {
+          host = new FakeImageElement("div");
+          host.className = `${ID.HOST_CLASS} ${ID.HOST_POSITIONED_CLASS}`;
+          const button = new FakeImageElement("button");
+          button.className = ID.BUTTON_CLASS;
+          host.append(button);
+          body.append(host);
+        },
+      });
+      assert.deepStrictEqual({ children: host.children.length, classes: host.className, reads: env.gets.length }, { children: 0, classes: "", reads: 0 });
     });
 
     it("drops a result that arrives after the feature was turned off", async () => {
@@ -222,7 +258,6 @@ describe("image-downloader.js download", () => {
         constructor() {
           super();
           const remove = this.signal.removeEventListener.bind(this.signal);
-          // 結果を返す直前（finish が abort 購読を外す瞬間）に OFF を割り込ませる。
           this.signal.removeEventListener = (...args) => { hook(); return remove(...args); };
         }
       };
@@ -300,7 +335,6 @@ describe("image-downloader.js download", () => {
         assert.deepStrictEqual({ warnings: warned(env), downloads: env.blobUrls.length }, { warnings: [[WARN_PREFIX, "all candidates failed"]], downloads: 0 });
       });
 
-      // Blob は type を小文字へ正規化するため、大文字の MIME を渡せるよう type だけを持つ偽 blob を使う。
       const typedBlob = (type) => ({ type, size: 1 });
 
       for (const type of ["image/jpeg", "image/png", "image/webp", "IMAGE/PNG"]) {

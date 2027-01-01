@@ -20,7 +20,6 @@
   const BLOCKED_CLASS = "__cpa-yt-unsub-blocked";
   const BUTTON_CLASS = "__cpa-yt-unsub-more";
   const SCAN_DEBOUNCE_MS = 150;
-  // 続けてこの回数、追加分が全部隠れたら自動読み込みを止める
   const HIDDEN_BATCH_LIMIT = 2;
 
   const CONTENTS = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents';
@@ -29,6 +28,10 @@
   const CHANNEL_LINKS = ".ytLockupMetadataViewModelMetadata a[href], ytd-channel-name a[href]";
   const AD = "ytd-ad-slot-renderer";
   const SUBSCRIBE_CONTROLS = "ytd-subscribe-button-renderer, yt-subscribe-button-view-model";
+
+  document.querySelectorAll("." + BUTTON_CLASS).forEach((node) => node.remove());
+  document.querySelectorAll("." + HIDDEN_CLASS).forEach((node) => node.classList.remove(HIDDEN_CLASS));
+  document.documentElement.classList.remove(BLOCKED_CLASS);
 
   let active = false;
   /** @type {MutationObserver|null} */
@@ -43,20 +46,16 @@
   let pending = null;
   let failedAt = null;
 
-  // 読込後に URL が変わるか登録状態を操作したら、document の ytInitialData は古いものとして使わない
   const loadedPage = location.pathname + location.search;
   let documentStale = false;
   let harvested = false;
 
-  // 読み込み停止の状態
   let counted = new WeakSet();
   let lastContinuation = null;
   let hiddenBatches = 0;
   let released = false;
   /** @type {HTMLButtonElement|null} */
   let button = null;
-
-  // ---------- 登録一覧 ----------
 
   const scriptsText = () => Array.from(document.scripts, (script) => script.textContent).join("\n");
 
@@ -80,7 +79,6 @@
     try {
       sessionStorage.setItem(SearchFixer.SUBS_KEYS_CACHE_KEY, JSON.stringify({ account: owner, ts, keys }));
     } catch {
-      // 保存できなくてもこのページの間はメモリの一覧を使う
     }
   }
 
@@ -111,12 +109,10 @@
   }
 
   function loadList(owner) {
-    // 失敗の直後は取り直さない（取得を連発しない）
     if (pending || (failedAt !== null && Date.now() - failedAt < SearchFixer.SUBS_KEYS_TTL_MS)) return;
     const controller = new AbortController();
     pending = controller;
     fetchKeys(owner, controller.signal).catch(() => null).then((keys) => {
-      // OFF や登録操作で中止した要求の結果は使わない
       if (pending !== controller) return;
       pending = null;
       if (keys) {
@@ -157,9 +153,7 @@
     if (harvested || documentStale || performance.now() >= SearchFixer.SUBS_KEYS_TTL_MS) return;
     const owner = readAccount();
     if (!owner) return;
-    // 解析は重いので、成否にかかわらず 1 つの document につき 1 回だけ
     harvested = true;
-    // document の内容は読込時点のもの
     const loadedAt = Date.now() - performance.now();
     const script = Array.from(document.scripts).find((node) => node.textContent.includes("var ytInitialData"));
     const parsed = SearchFixer.parseSubscribedChannelKeys(script ? parseInitialData(script.textContent) : null);
@@ -169,7 +163,6 @@
   function onSubscribeClick(event) {
     if (!event.target?.closest?.(SUBSCRIBE_CONTROLS)) return;
     documentStale = true;
-    // 直前の一覧は取り直し中の判定に残し、期限切れ扱いにする
     if (list) list.ts = -Infinity;
     failedAt = null;
     abortLoad();
@@ -177,8 +170,6 @@
       sessionStorage.removeItem(SearchFixer.SUBS_KEYS_CACHE_KEY);
     } catch {}
   }
-
-  // ---------- 読み込みの停止 ----------
 
   function onLoadMore() {
     released = true;
@@ -228,8 +219,6 @@
     showStopper(continuation && hiddenBatches >= HIDDEN_BATCH_LIMIT && !released ? contents : null);
   }
 
-  // ---------- 走査 ----------
-
   /** チャンネルのリンクが 1 つも無いカード（ミックス等）は残し、1 つでも登録済みなら表示する。 */
   function isUnsubscribed(card, keys) {
     if (card.querySelector(AD)) return false;
@@ -259,13 +248,11 @@
       return;
     }
     const cards = Array.from(document.querySelectorAll(CARDS));
-    // 要素は使い回されるので、毎回リンクから判定し直す
     for (const card of cards) card.classList.toggle(HIDDEN_CLASS, isUnsubscribed(card, current.keys));
     updateStopper(contents, cards);
   }
 
   function onMutations(mutations) {
-    // grid への追加は次の読み込みが始まる前に判定する。他の変化はまとめて見直す
     if (mutations.some((mutation) => mutation.target.parentElement?.tagName === "YTD-RICH-GRID-RENDERER")) {
       scan();
     } else if (!debounceTimer) {
@@ -278,8 +265,6 @@
     resetStopper();
     scan();
   }
-
-  // ---------- activate / deactivate ----------
 
   function activate() {
     if (active) return;
@@ -320,7 +305,6 @@
     },
   });
 
-  // bfcache 凍結は状態を残し、実際の破棄だけ解放する（youtube-playlist-reverse.js と同じ）。
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) deactivate();
   });

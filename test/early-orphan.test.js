@@ -1,9 +1,4 @@
 "use strict";
-// document_start の early script が付けた pre クラスは、拡張機能の無効化・更新で context が失効した後も
-// ページに残る。失効後は chrome.* のイベントが届かないため、early-framework は chrome に依存しない
-// DOM 側の契機（visibilitychange / focus / pageshow）で失効を検知して撤去する必要がある。
-// 判定: 残す。DOM の復帰イベントでの撤去は early-framework.test.js（chrome イベント側）と別の経路で、
-// 実スクリプトを vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -47,7 +42,6 @@ const load = async (file, stored) => {
     addEventListener: listen(documentListeners),
     removeEventListener: unlisten(documentListeners),
   };
-  // ブラウザと同様に window をグローバルそのものにする（__cpaEarlyFramework を裸の識別子で参照するため）。
   const window = {
     document, console,
     addEventListener: listen(windowListeners),
@@ -69,7 +63,6 @@ const load = async (file, stored) => {
   await settle();
   return {
     root, chrome, documentListeners, windowListeners,
-    // chrome.* のイベントは一切発火させず、DOM のイベントだけを起こす。
     fire(kind, type) { (kind === "document" ? documentListeners : windowListeners).get(type)?.({}); },
     orphan() { chrome.runtime.id = undefined; },
     applied: () => [...root.classList.values].sort(),

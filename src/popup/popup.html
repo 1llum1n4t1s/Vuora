@@ -4,18 +4,12 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
   <meta name="color-scheme" content="light dark" />
-  <!-- woff2 を CSS パース完了より前に並列 fetch して FOUT 短縮 (Agent C2 #14 観測性改善) -->
   <link rel="preload" href="fonts/IBMPlexSansJP-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/IBMPlexSansJP-SemiBold.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="popup.css" />
   <script src="../shared/ui-localizer.js"></script>
 </head>
 <body>
-  <!-- ===== Icon sprite =====
-       絵文字は OS ごとに絵柄・彩度・太さが変わり、金と葡萄酒の配色に対して質感が揃わないため
-       使わない。すべて 24x24 グリッドの単色線画に統一し、色は currentColor で文字色に追従させる。
-       参照側は <svg class="ic"><use href="#ic-*"></use></svg>。JS 生成側は popup.js の
-       createIcon() が同じ形を組む（単一情報源はこのスプライト）。 -->
   <svg class="icon-sprite" aria-hidden="true" focusable="false" width="0" height="0">
     <symbol id="ic-chevron" viewBox="0 0 24 24">
       <path d="M6 9l6 6 6-6" />
@@ -166,21 +160,15 @@
   </svg>
 
   <div class="popup-shell">
-    <!-- ===== Header ===== -->
     <header class="hdr">
-      <!-- 頭文字のモノグラム。絵文字は OS ごとに絵柄が変わり質感も揃わないため使わない。 -->
       <div class="hdr-mark" aria-hidden="true">V</div>
       <div class="hdr-text">
         <h1 class="hdr-title" data-i18n="headerTitle">Vuora</h1>
         <p class="hdr-tag" data-i18n="headerTagline">増幅 / 整理 / 維持 を 1 つのパネルから</p>
       </div>
-      <!-- 表示言語の切り替え（選択肢は popup.js が Localizer.mountLanguageSelect で作る） -->
       <select id="uiLanguage" class="hdr-lang" data-i18n-attr="aria-label:languageSelectLabel;title:languageSelectTitle" aria-label="Language"></select>
     </header>
 
-    <!-- ===== Category rail ===== -->
-    <!-- 左端のアイコンレール: 11 カテゴリを 1 クリックで切り替える縦のバー（本文をスクロールしても残る）。
-         名前と稼働状況は読み上げ用の隠し文字に入れ、画面にはツールチップ（title）と稼働中の点で示す。 -->
     <nav id="categoryRail" class="category-rail" data-i18n-attr="aria-label:tabbarAriaLabel" aria-label="表示するカテゴリ">
       <button type="button" id="tabYoutube" class="category-rail-btn" aria-controls="panelYoutube" aria-keyshortcuts="1" tabindex="-1">
         <svg class="ic" aria-hidden="true"><use href="#ic-clapper"></use></svg>
@@ -239,15 +227,10 @@
       </button>
     </nav>
 
-    <!-- ===== Panel: Tune (オーディオ / 映像) ===== -->
     <div class="panel panel--tune is-active" id="panelTune"
          role="region" aria-labelledby="tabTune">
 
-    <!-- ===== Audio Group ===== -->
-    <!-- id="audioGroupSection": Chrome は tabCapture 経路 / Firefox は MES 経路 (volume-booster-mes.js) で両対応。
-         Firefox では popup.js が #volumeMesNote (DRM サイト非対応の注記) の hidden を外す -->
     <section class="grp" id="audioGroupSection" data-i18n-attr="aria-label:groupAudio" aria-label="オーディオ">
-      <!-- 見出しはサブタブ（オーディオ / 映像）と同じ語になるので、目では見せず、読み上げ用にだけ残す -->
       <h2 class="grp-title visually-hidden">
         <span class="grp-title-text" data-i18n="groupAudio">オーディオ</span>
       </h2>
@@ -264,7 +247,6 @@
         </span>
       </label>
 
-      <!-- ブースターが OFF のとき、下の詳細設定（音量・補正・EQ）を畳んでこの 1 行だけを見せる -->
       <p class="tr-desc volume-off-note" id="volumeOffNote" data-i18n="volumeOffNote" hidden>オンにすると、音量・音割れ防止・ナイトモード・低音カット・イコライザーを設定できます</p>
 
       <div class="sub-block" id="volumeRow">
@@ -272,11 +254,9 @@
           <span class="sub-label">
             <svg class="ic ic--inline" aria-hidden="true" focusable="false"><use href="#ic-volume"></use></svg>&nbsp;<span id="volumeSliderLabel" data-i18n="volumeSubLabel">音量ブースター</span>
           </span>
-          <!-- 現在値の隣に、上限（VolumeBooster.MAX）を "/ 300%" の形で添える。popup.js が数値を入れる -->
           <span class="sub-value-group"><span class="sub-value" id="volumeValue">100%</span><span class="sub-value-max" id="volumeMaxValue"></span></span>
         </div>
         <div class="tr-desc" data-i18n="volumeSubDesc">動画プレイヤー側の音量は 100% にして、このスライダーで調整するのがおすすめです</div>
-        <!-- Firefox (MES 経路) 専用の注記。Chrome では hidden のまま (popup.js が VIA_MES 判定で外す) -->
         <div class="tr-desc" id="volumeMesNote" data-i18n="volumeMesFirefoxNote" hidden>Firefox 版はページ内音声処理 (MediaElementSource) で動作します。DRM 保護動画 (Netflix / Prime Video 等) では利用できません</div>
         <div class="volume-slider-row">
           <button type="button" id="volumeMuteBtn" class="volume-mute-btn"
@@ -286,8 +266,6 @@
                   title="ミュート（音量は保持）">
             <svg class="volume-mute-icon ic" aria-hidden="true" focusable="false"><use href="#ic-volume"></use></svg>
           </button>
-          <!-- ± ボタンはスライダーの左右に置く（行を増やさず、つまみ操作の延長で押せる位置）。
-               増減幅は VolumeBooster.NUDGE_STEP（10%）。 -->
           <button type="button" id="volumeDownBtn" class="volume-step-btn"
                   data-i18n-attr="aria-label:volumeStepDownAria;title:volumeStepDownTitle"
                   aria-label="音量を 10% 下げる"
@@ -310,7 +288,6 @@
           <span class="volume-hint" id="volumeHint" role="status"></span>
         </div>
 
-        <!-- 自動歪み防止 / ナイトモード / 壁ドン対策モード（オプトイン・デフォルト OFF） -->
         <label class="toggle-row toggle-row--sub" id="volumeAntiClipToggleRow">
           <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-shield"></use></svg>
           <span class="tr-text">
@@ -347,7 +324,6 @@
           </span>
         </label>
 
-        <!-- イコライザ（10 バンドグラフィック EQ・オプトイン・デフォルト OFF） -->
         <div class="eq-block" id="volumeEqBlock">
           <label class="toggle-row toggle-row--sub" id="volumeEqToggleRow">
             <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-sliders"></use></svg>
@@ -365,7 +341,6 @@
               <label class="eq-preset-label" for="volumeEqPreset" data-i18n="volumeEqPresetLabel">プリセット</label>
               <select id="volumeEqPreset" class="eq-preset-select"></select>
             </div>
-            <!-- プリアンプ + 10 バンドのスライダー列は popup.js が VolumeBooster.EQ_BANDS から動的生成 -->
             <div class="eq-sliders" id="volumeEqSliders" role="group"
                  data-i18n-attr="aria-label:volumeEqLabel"></div>
           </div>
@@ -373,7 +348,6 @@
       </div>
     </section>
 
-    <!-- ===== Video Group ===== -->
     <section class="grp" id="videoGroupSection" data-i18n-attr="aria-label:groupVideo" aria-label="映像">
       <h2 class="grp-title visually-hidden">
         <span class="grp-title-text" data-i18n="groupVideo">映像</span>
@@ -391,7 +365,6 @@
         </span>
       </label>
 
-      <!-- 動画黒帯除去（ワイド表示）マスタートグル -->
       <label class="toggle-row" id="videoFillToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-monitor"></use></svg>
         <span class="tr-text">
@@ -404,7 +377,6 @@
         </span>
       </label>
 
-      <!-- マスタートグル ON 時のみ表示する表示モード + 拡大率 -->
       <div class="sub-block hidden" id="videoFillRow">
         <div class="sub-head">
           <span class="sub-label">
@@ -424,12 +396,10 @@
           </span>
         </div>
         <div class="tr-desc" data-i18n="videoFillTargetDesc">画面の縦横比または解像度を選ぶと、動画ごとの形を自動判別して黒帯を除去します</div>
-        <!-- options は popup.js が VideoFill.PRESETS から optgroup 付きで生成する -->
         <select id="videoFillTargetSelect" class="select select--block"
                 data-i18n-attr="aria-label:videoFillTargetLabel" aria-label="お使いのモニター"></select>
       </div>
 
-      <!-- YouTube 以外の動画のゲーム画面拡大マスタートグル（YouTube は YouTube 機能拡張の設定で行う） -->
       <label class="toggle-row" id="videoCropToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-frame"></use></svg>
         <span class="tr-text">
@@ -442,7 +412,6 @@
         </span>
       </label>
 
-      <!-- YouTube 以外の動画の再生速度・PiP チップのマスタートグル（YouTube は YouTube 自身の操作を使う） -->
       <label class="toggle-row" id="videoToolsToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-window"></use></svg>
         <span class="tr-text">
@@ -455,7 +424,6 @@
         </span>
       </label>
 
-      <!-- 動画の回転ボタンのマスタートグル（角度は保存せず、操作は動画上のオーバーレイで行う） -->
       <label class="toggle-row" id="videoRotateToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-rotate-cw"></use></svg>
         <span class="tr-text">
@@ -468,7 +436,6 @@
         </span>
       </label>
 
-      <!-- 画像ガンマ補正のマスタートグル（値の操作は画像上のチップで行う） -->
       <label class="toggle-row" id="imageGammaToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-photos"></use></svg>
         <span class="tr-text">
@@ -481,7 +448,6 @@
         </span>
       </label>
 
-      <!-- 画像の回転ボタンのマスタートグル（角度は保存せず、操作は画像上のチップで行う） -->
       <label class="toggle-row" id="imageRotateToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-rotate-cw"></use></svg>
         <span class="tr-text">
@@ -494,7 +460,6 @@
         </span>
       </label>
 
-      <!-- ルーペ機能マスタートグル -->
       <label class="toggle-row" id="loupeToggleRow">
         <svg class="tr-icon ic" aria-hidden="true" focusable="false"><use href="#ic-search"></use></svg>
         <span class="tr-text">
@@ -507,7 +472,6 @@
         </span>
       </label>
 
-      <!-- マスタートグル ON 時のみ表示する倍率セグメント + サイズスライダー -->
       <div class="sub-block hidden" id="loupeRow">
         <div class="sub-head">
           <span class="sub-label">
@@ -535,9 +499,8 @@
 
     </section>
 
-    </div><!-- /panel.tune -->
+    </div>
 
-    <!-- ===== Panel: Amazon（独立したカテゴリ） ===== -->
     <div class="panel panel--amazon" id="panelAmazon"
          role="region" aria-labelledby="tabAmazon" hidden>
     <section class="grp" id="amazonGroupSection" data-i18n-attr="aria-label:groupAmazon" aria-label="Amazon">
@@ -583,9 +546,8 @@
       </label>
     </section>
 
-    </div><!-- /panel.amazon -->
+    </div>
 
-    <!-- ===== Panel: Google フォト（独立したカテゴリ） ===== -->
     <div class="panel panel--google-photos" id="panelGooglePhotos"
          role="region" aria-labelledby="tabGooglePhotos" hidden>
     <section class="grp" data-i18n-attr="aria-label:tabGooglePhotos" aria-label="Google フォト">
@@ -607,10 +569,8 @@
       <a class="ghost-btn ghost-btn--link" id="googlePhotosOpenLink" href="https://photos.google.com/" target="_blank" rel="noopener noreferrer" data-i18n="googlePhotosOpen">Google フォトを開く</a>
     </section>
 
-    </div><!-- /panel.google-photos -->
+    </div>
 
-    <!-- ===== Panel: YouTube (機能拡張 + ホーム列数。配信時刻表示は watch_page カテゴリの
-         サブ機能としてアコーディオン内に FEATURES 駆動で自動描画される) ===== -->
     <div class="panel panel--youtube" id="panelYoutube"
          role="region" aria-labelledby="tabYoutube" hidden>
 
@@ -637,15 +597,12 @@
             使う YouTube の機能を選びます。上のスイッチが ON のときだけ動作します。
           </p>
 
-          <!-- カテゴリブロックは popup.js が SearchFixer.FEATURES から生成する。
-               ホーム列数 (gridItemsSelect) はメニュー/UI カテゴリの先頭に動的に挿入される。 -->
           <div id="featureCategories"></div>
         </div>
       </section>
 
-    </div><!-- /panel.youtube -->
+    </div>
 
-    <!-- ===== Panel: X (クリーナー) ===== -->
     <div class="panel panel--x" id="panelX"
          role="region" aria-labelledby="tabX" hidden>
 
@@ -672,14 +629,12 @@
             非表示にする X の要素を選びます。上のスイッチが ON のときだけ動作します。
           </p>
 
-          <!-- カテゴリブロックは popup.js が XCleaner.FEATURES から生成する -->
           <div id="xFeatureCategories"></div>
         </div>
       </section>
 
-    </div><!-- /panel.x -->
+    </div>
 
-    <!-- ===== Panel: Wikipedia ===== -->
     <div class="panel" id="panelWikipedia" role="region" aria-labelledby="tabWikipedia" hidden>
       <section class="grp" data-i18n-attr="aria-label:tabWikipedia">
         <h2 class="grp-title"><span class="grp-title-text" data-i18n="tabWikipedia">Wikipedia</span></h2>
@@ -700,7 +655,6 @@
       </section>
     </div>
 
-    <!-- ===== Panel: Instagram (クリーナー) ===== -->
     <div class="panel panel--instagram" id="panelInstagram"
          role="region" aria-labelledby="tabInstagram" hidden>
 
@@ -727,14 +681,12 @@
             非表示にする Instagram の要素を選びます。上のスイッチが ON のときだけ動作します。
           </p>
 
-          <!-- カテゴリブロックは popup.js が InstagramCleaner.FEATURES から生成する -->
           <div id="igFeatureCategories"></div>
         </div>
       </section>
 
-    </div><!-- /panel.instagram -->
+    </div>
 
-    <!-- ===== Panel: TikTok (クリーナー) ===== -->
     <div class="panel panel--tiktok" id="panelTikTok"
          role="region" aria-labelledby="tabTikTok" hidden>
 
@@ -761,20 +713,15 @@
             非表示にする TikTok の要素を選びます。上のスイッチが ON のときだけ動作します。
           </p>
 
-          <!-- カテゴリブロックは popup.js が TikTokCleaner.FEATURES から生成する -->
           <div id="ttFeatureCategories"></div>
         </div>
       </section>
 
-    </div><!-- /panel.tiktok -->
+    </div>
 
-    <!-- ===== Panel: Picker (色を採る → 調整する → 保存する の 3 段構成) =====
-         UI 文言は比喩（標本 / 標本箱 / 調色台）をやめ、何をする場所かをそのまま書く。
-         アイコンだけのボタンも置かない（「写」1 文字がコピーだと伝わらなかった反省）。 -->
     <div class="panel panel--picker" id="panelPicker"
          role="region" aria-labelledby="tabPicker" hidden>
 
-      <!-- ===== Pick Action (常に最上部の主役 CTA) ===== -->
       <div class="pick-stage">
         <button type="button" id="pickBtn" class="pick-btn">
           <span class="pick-btn-icon" aria-hidden="true">
@@ -788,7 +735,6 @@
         </p>
       </div>
 
-      <!-- ===== 現在の色 ===== -->
       <section class="grp grp--specimen" data-i18n-attr="aria-label:specimenTitle" aria-label="現在の色">
         <h2 class="grp-title">
           <span class="grp-title-text" data-i18n="specimenTitle">現在の色</span>
@@ -860,9 +806,6 @@
         </article>
       </section>
 
-      <!-- ===== 色を調整 =====
-           現在の色を起点に、彩度×明度の 2D エリアと色相スライダーで微調整する。
-           ドラッグ中は storage に書かず、履歴への保存は明示ボタンで行う。 -->
       <section class="grp grp--palette" data-i18n-attr="aria-label:paletteTitle" aria-label="色を調整">
         <h2 class="grp-title">
           <span class="grp-title-text" data-i18n="paletteTitle">色を調整</span>
@@ -909,7 +852,6 @@
         </div>
       </section>
 
-      <!-- ===== 履歴 ===== -->
       <section class="grp grp--history" data-i18n-attr="aria-label:historyTitle" aria-label="履歴">
         <h2 class="grp-title" id="historyHeading" tabindex="-1">
           <span class="grp-title-text" data-i18n="historyTitle">履歴</span>
@@ -931,7 +873,6 @@
         </div>
       </section>
 
-      <!-- ===== コピーの設定（操作ではなく設定なので最下段） ===== -->
       <section class="grp grp--format" data-i18n-attr="aria-label:formatTitle" aria-label="コピーの設定">
         <h2 class="grp-title">
           <span class="grp-title-text" data-i18n="formatTitle">コピーの設定</span>
@@ -972,7 +913,7 @@
         </fieldset>
       </section>
 
-    </div><!-- /panel.picker -->
+    </div>
 
     <div class="panel panel--memo" id="panelMemo" role="region" aria-labelledby="tabMemo" hidden>
     <section class="grp memo">
@@ -991,7 +932,7 @@
       <p class="memo-note" data-i18n="memoSyncKeyNote"></p>
       <p class="memo-note" data-i18n="memoEncryptedNote"></p>
     </section>
-    </div><!-- /panel.memo -->
+    </div>
 
     <div class="panel panel--settings" id="panelSettings" role="region" aria-labelledby="tabSettings" hidden>
     <section class="grp settings-sync" aria-labelledby="settingsSyncTitle">
@@ -1033,7 +974,6 @@
         <button type="button" id="settingsImport" data-i18n="settingsImport">インポート</button>
       </div>
       <input type="file" id="settingsImportFile" accept=".json,application/json" hidden />
-      <!-- ファイルを選んで解析できた後に出す上書きの確認。Import を押すまで何も保存しない。 -->
       <div id="settingsImportConfirm" class="settings-import-confirm" role="group" aria-labelledby="settingsImportConfirmText" hidden>
         <p id="settingsImportConfirmText" class="settings-sync-note"></p>
         <div class="settings-backup-buttons">
@@ -1043,23 +983,19 @@
       </div>
       <p id="settingsBackupStatus" class="settings-sync-note" role="status" aria-live="polite"></p>
     </section>
-    </div><!-- /panel.settings -->
+    </div>
 
-    <!-- 通知の置き場。Undo 帯と通常の通知を 1 つの下端貼り付けの箱に縦に並べ、高さが変わっても重ならないようにする。 -->
     <div class="toast-dock">
-      <!-- ===== 取り消し付きの通知（履歴の全削除）。#statusMsg とは別の領域で、Undo ボタンを含む ===== -->
       <div class="undo-toast" id="undoToast" role="status" aria-live="polite" hidden>
         <span class="undo-toast-text" id="undoToastText"></span>
         <button type="button" class="ghost-btn undo-toast-btn" id="undoToastBtn" aria-describedby="undoToastText" data-i18n="undoBtn">元に戻す</button>
       </div>
 
-      <!-- ===== Status (live region) ===== -->
       <p class="footer-status" id="statusMsg" role="status" aria-live="polite"></p>
+
+      <p id="memoReloadNote" class="reload-note" role="status"></p>
     </div>
 
-    <!-- ===== Version footer ===== -->
-    <!-- popup.js が DOMContentLoaded で chrome.runtime.getManifest().version を流し込む。
-         サポート対応時に「拡張のバージョンを教えて」確認コストを削るための観測性改善 (I-7)。 -->
     <div class="support-footer">
       <kagayoi-support-footer product-id="web-restriction-removal" firefox-data-consent></kagayoi-support-footer>
     </div>

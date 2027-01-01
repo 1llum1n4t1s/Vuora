@@ -1,6 +1,5 @@
 "use strict";
 /* global chrome, document, getComputedStyle, location */
-// 未使用の絶対パス VUORA_BROWSER_TEST_DIR に専用プロファイルと保存画像を作る。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -17,7 +16,6 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
   }
   fs.accessSync(path.dirname(output), fs.constants.W_OK); fs.mkdirSync(output);
   const downloadsDir = path.join(output, "downloads"); fs.mkdirSync(downloadsDir);
-  // Windows アカウントのロック防止（必須）: 新規プロファイルの空パスワード確認（LogonUser 失敗）を避けるため起動前にシードする。理由は chrome-profile-seed.mjs を参照。
   (await import("./chrome-profile-seed.mjs")).seedChromeProfile(path.join(output, "profile"));
   const browser = await puppeteer.launch({ headless: true, enableExtensions: [path.resolve(__dirname, "..")],
     userDataDir: path.join(output, "profile"), args: ["--no-first-run", "--disable-sync"] });
@@ -33,7 +31,7 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
   await browser.setCookie({ name: "test-only-cookie", value: "not-to-send", domain: "pbs.twimg.com", path: "/", secure: true, sameSite: "None" });
   const preview = await sharp({ create: { width: 400, height: 260, channels: 3, background: "#53677f" } }).png().toBuffer();
   const original = await sharp({ create: { width: 2000, height: 1200, channels: 3, background: "#354f74" } }).png().toBuffer();
-  const livePhotoId = "Gfj7jxOWQAAPaPR"; // 公開投稿で観測した画像。外部CDN確認の明示時だけ取得する。
+  const livePhotoId = "Gfj7jxOWQAAPaPR";
   const src = id => `https://pbs.twimg.com/media/${id}?format=webp&name=small`;
   const fixture = `<!doctype html><meta charset="utf-8"><title>X download test</title>
     <style>body{margin:40px;background:#15202b;color:#eee;font:16px system-ui}.photos{display:flex;gap:16px}.photo{width:300px;height:195px;position:relative}.photo img{width:100%;height:100%;object-fit:cover}.cover{position:absolute;inset:0;z-index:10}img.avatar{width:48px;height:48px}button{font:inherit}</style>
@@ -81,7 +79,7 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
   const update = async patch => worker.evaluate(patch => chrome.storage.local.set(patch), patch);
   const click = async selector => { await page.hover(selector); await page.click(selector + " " + button); };
   const waitDone = async () => page.waitForFunction(() => !document.querySelector(".__cpa-img-dl-busy"));
-  const settle = () => new Promise(resolve => setTimeout(resolve, 350)); // 走査の200ms debounce後の非出現も確認する。
+  const settle = () => new Promise(resolve => setTimeout(resolve, 350));
   const download = async selector => {
     const count = completed.length; await click(selector);
     const deadline = Date.now() + 10000;
@@ -157,7 +155,6 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     await page.evaluate(url => {
       const dialog = document.createElement("div"); dialog.id = "viewer";
       dialog.setAttribute("role", "dialog"); dialog.dataset.testid = "swipe-to-dismiss";
-      // 実際の拡大表示と同じく、tweetPhoto の印が無い枠に背景写真と透明な img を重ね、左上に「閉じる」を置く。
       dialog.style.cssText = "position:fixed;inset:0;z-index:20;background:#000";
       dialog.innerHTML = '<div class="photo" style="overflow:hidden;width:600px;height:390px"><div style="position:absolute;inset:0;background:center/cover"></div><img alt="Full size photo" style="position:absolute;inset:0;opacity:0"></div><button id="viewer-close" style="position:absolute;left:12px;top:12px;width:36px;height:36px;z-index:1">x</button>';
       dialog.querySelector(".photo > div").style.backgroundImage = `url("${url}")`;
@@ -236,7 +233,7 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     mode = "hold"; const count = completed.length; await click("#modern");
     await page.waitForSelector(".__cpa-img-dl-busy");
     await update({ xCleanerFeatures: { imageDownload: false } }); await page.waitForSelector(button, { hidden: true });
-    for (const request of held) { try { await request.respond({ status: 200, contentType: "image/png", body: original }); } catch { /* 中止済み */ } }
+    for (const request of held) { try { await request.respond({ status: 200, contentType: "image/png", body: original }); } catch { } }
     await settle(); assert.equal(completed.length, count);
     mode = "ok"; await update({ xCleanerFeatures: { imageDownload: true } }); await page.waitForSelector(button);
     await update({ xCleanerEnabled: false }); await page.waitForSelector(button, { hidden: true });
@@ -272,7 +269,6 @@ test("X: popup設定・画像別ボタン・orig取得・OFF復元", { timeout: 
     const image = await sharp(fs.readFileSync(path.join(downloadsDir, completed.at(-1)))).metadata();
     assert.ok(image.width >= 1000 || image.height >= 1000);
     console.log(`実Xの原寸保存: ${image.width}×${image.height} / ${image.format}`);
-    // 拡大表示: 画像の上にホバーするとボタンが現れ、最前面で押せる。
     await live.goto("https://x.com/Wikipedia/status/1871522274555404722/photo/1", { waitUntil: "domcontentloaded", timeout: 30000 });
     const viewerButton = '[data-testid="swipe-to-dismiss"] ' + button;
     await live.waitForSelector(viewerButton, { timeout: 20000 });

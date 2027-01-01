@@ -15,10 +15,8 @@
  * 保存: しない。範囲は動画要素ごとにメモリに持ち、ページを読み込み直すまで保持する（同じ要素で別の動画へ
  *   切り替わっても残る。任意のサイトへ保存先を作らないため。YouTube はチャンネルごとに保存する）。
  *
- * 表示: video 要素の個別プロパティ translate / scale / clip-path と transform-origin だけを書き、
- *   元の inline 値は退避して OFF・撤去時に復元する。拡大中と指定中は video に HOLD_ATTR を付けて
- *   HOLD_EVENT を送り、黒帯除去（video-fill.js の transform）と回転（video-rotate.js の rotate / scale）を
- *   一時的に外す（同じ動画で重ねると囲んだ範囲とずれるため）。
+ * 表示: 範囲を video-place.js へ渡し、回転・サイトの配置と合わせて当てる。拡大中は黒帯除去を、指定中は
+ *   回転と黒帯除去を一時的に外す（同じ動画で重ねると囲んだ範囲とずれるため）。
  *
  * チップと範囲エディタはシャドウ DOM の中に置く（サイトの CSS・スクリプトの影響を受けず、こちらもサイトへ
  * 影響しない）。全画面表示中は全画面の要素の中へ移して、全画面でも使えるようにする。
@@ -35,23 +33,15 @@
   window.__cpaVideoCropRunning = true;
   const Core = globalThis.__cpaCrop;
   const Chip = globalThis.__cpaOverlayChip;
-  if (!Core || !chrome?.runtime?.id) return;
-  // YouTube 本体は専用の content script が担当する。
+  const Place = globalThis.__cpaVideoPlace;
+  if (!Core || !Place || !chrome?.runtime?.id) return;
   if (window === window.top && /(^|\.)youtube\.com$/.test(location.hostname)) return;
 
-  const PROPS = ["translate", "scale", "clip-path", "transform-origin"];
-  // video-fill.js / video-rotate.js / youtube-game-crop.js と共有する目印と通知（PATTERN SYNC）。
-  const HOLD_ATTR = "data-cpa-game-crop";
-  const HOLD_EVENT = "__cpa-game-crop-hold";
   const STORAGE_KEY = StorageKeys.VIDEO_CROP_ENABLED;
 
   let enabled = false;
   /** video → { x, y, w, h, on }（メモリだけ） */
   const regions = new WeakMap();
-  /** video → 退避した元の inline 値 */
-  const originals = new WeakMap();
-  /** video → 直近に当てた値の識別子（同じ値を書き直さない） */
-  const signatures = new WeakMap();
   /** 拡大を当てている video（無効化・撤去時に戻す）。detach したものは間引く。 */
   const cropped = new Set();
   /** 監視用の listener を取り付け済みの video */
@@ -76,11 +66,9 @@
     try {
       const message = chrome?.i18n?.getMessage?.(key);
       if (message) return message;
-    } catch { /* context 失効時は既定文言 */ }
+    } catch { }
     return fallback;
   }
-
-  // ---------- 映像への適用 ----------
 
   /** 要素内の映像部分（object-fit: contain 相当。fill は要素全体）。映像サイズが未確定なら要素全体。 */
   function contentRect(box, video) {
@@ -89,59 +77,54 @@
     if (!(vw > 0) || !(vh > 0) || getComputedStyle(video).objectFit === "fill") {
       return { left: box.left, top: box.top, width: box.width, height: box.height };
     }
-    const scale = Math.min(box.width / vw, box.height / vh);
+    const fit = getComputedStyle(video).objectFit === "cover" ? Math.max : Math.min;
+    const scale = fit(box.width / vw, box.height / vh);
     const width = vw * scale;
     const height = vh * scale;
     return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height };
   }
 
-  /** 黒帯除去・回転を外す（on）／戻す。通知は同期で届くので、直後の寸法・inline 値は切り替え後のもの。 */
-  function holdVideo(video, on) {
-    if (video.hasAttribute(HOLD_ATTR) === on) return;
-    if (on) video.setAttribute(HOLD_ATTR, "");
-    else video.removeAttribute(HOLD_ATTR);
-    video.dispatchEvent(new Event(HOLD_EVENT));
+  /** 映像部分のうち要素の中に見えている矩形（cover では映像が要素からはみ出す）。 */
+  function visibleRect(box, video) {
+    const content = contentRect(box, video);
+    const left = Math.max(content.left, box.left);
+    const top = Math.max(content.top, box.top);
+    return {
+      left, top,
+      width: Math.min(content.left + content.width, box.left + box.width) - left,
+      height: Math.min(content.top + content.height, box.top + box.height) - top,
+    };
   }
 
   function restoreVideo(video) {
-    const saved = originals.get(video);
-    if (saved) {
-      for (const prop of PROPS) {
-        if (saved[prop].value) video.style.setProperty(prop, saved[prop].value, saved[prop].priority);
-        else video.style.removeProperty(prop);
-      }
-      originals.delete(video);
-      signatures.delete(video);
-    }
+    Place.set(video, "crop", null);
+    Place.suspend(video, editing?.video === video);
     cropped.delete(video);
-    // 自分の値を戻した後に外す（黒帯除去・回転が書き直す値を上書きしない）。範囲の指定中は保つ。
-    holdVideo(video, editing?.video === video);
+  }
+
+  function regionView(video, region, { width, height, flipX, flipY }) {
+    const box = { left: 0, top: 0, width, height };
+    const content = contentRect(box, video);
+    const local = { ...region, x: flipX ? 1 - region.x - region.w : region.x, y: flipY ? 1 - region.y - region.h : region.y };
+    const view = Core.computeView(local, content, { width, height }, box);
+    return view && {
+      scale: view.scale, clip: view.clip,
+      width: local.w * content.width, height: local.h * content.height,
+      focusX: content.left + (local.x + local.w / 2) * content.width - width / 2,
+      focusY: content.top + (local.y + local.h / 2) * content.height - height / 2,
+    };
   }
 
   /** 動画の枠いっぱいに範囲を拡大する。描画できない寸法なら元に戻す。 */
   function applyToVideo(video, region) {
-    const box = { left: 0, top: 0, width: video.offsetWidth, height: video.offsetHeight };
-    const view = Core.computeView(region, contentRect(box, video), { width: box.width, height: box.height }, box);
-    if (!view) {
+    if (!(video.offsetWidth > 0) || !(video.offsetHeight > 0)) {
       restoreVideo(video);
       return;
     }
-    // 元の inline 値を退避する前に外し、黒帯除去・回転の値を退避しない。
-    holdVideo(video, true);
-    const signature = `${view.scale}|${view.translateX}|${view.translateY}|${view.clip}`;
-    if (originals.has(video) && signature === signatures.get(video)) return;
-    if (!originals.has(video)) {
-      const saved = {};
-      for (const prop of PROPS) saved[prop] = { value: video.style.getPropertyValue(prop), priority: video.style.getPropertyPriority(prop) };
-      originals.set(video, saved);
-    }
-    signatures.set(video, signature);
     cropped.add(video);
     watch(video);
-    video.style.setProperty("transform-origin", "0 0", "important");
-    video.style.setProperty("scale", String(view.scale), "important");
-    video.style.setProperty("translate", `${view.translateX}px ${view.translateY}px`, "important");
-    video.style.setProperty("clip-path", view.clip, "important");
+    Place.suspend(video, false);
+    Place.set(video, "crop", (box) => regionView(video, region, box));
   }
 
   /** 保存している範囲に合わせて、映像へ当てる／戻す。 */
@@ -164,7 +147,6 @@
       video.addEventListener("loadedmetadata", again);
       video.addEventListener("resize", again);
     }
-    // 無効化で ResizeObserver を捨てるため、再有効化後も監視し直せるよう毎回 observe する（同じ対象への重複は無害）。
     if (typeof ResizeObserver === "function") {
       resizeObserver ??= new ResizeObserver((entries) => { for (const entry of entries) if (enabled) refresh(entry.target); });
     }
@@ -176,8 +158,6 @@
       if (!video.isConnected) restoreVideo(video);
     }
   }
-
-  // ---------- 範囲の指定 ----------
 
   function stopEditing() {
     if (!editing) return;
@@ -198,9 +178,8 @@
     stopEditing();
     hideChip();
     mountHost();
-    // 全体を見ながら囲めるよう、拡大・黒帯除去・回転を一時的に外す。
     restoreVideo(video);
-    holdVideo(video, true);
+    Place.suspend(video, true);
     const frame = document.createElement("div");
     frame.style.setProperty("position", "fixed");
     frame.style.setProperty("pointer-events", "auto");
@@ -216,6 +195,7 @@
     const editor = Core.createEditor({
       container: frame,
       getContentBox: () => contentRect(video.getBoundingClientRect(), video),
+      getVisibleBox: () => visibleRect(video.getBoundingClientRect(), video),
       initial: regions.get(video) ?? null,
       labels: {
         hint: i18n("gcHint", "Drag to select the game screen (Esc to cancel)"),
@@ -230,7 +210,6 @@
       onCancel: () => finishEditing(video),
     });
     editing = { video, editor, frame, raf: 0 };
-    // スクロール・リサイズ・全画面切替で動画の位置が動くので、毎フレーム追従する。
     let last = "";
     const follow = () => {
       if (!editing || editing.video !== video) return;
@@ -250,8 +229,6 @@
     };
     editing.raf = requestAnimationFrame(follow);
   }
-
-  // ---------- チップ ----------
 
   function ensureHost() {
     if (host) return;
@@ -340,8 +317,6 @@
     chipVideo = null;
   }
 
-  // ---------- ポインターの追従 ----------
-
   function check() {
     checkScheduled = false;
     if (!enabled || editing || hovering) return;
@@ -366,14 +341,11 @@
     const parent = host.parentNode;
     mountHost();
     placeChip();
-    // 付け替えた要素には pointerleave が届かないことがあるので、「チップの上」の状態を残さず、消すタイマーを張り直す。
     if (host.parentNode === parent || !chipVideo) return;
     hovering = false;
     clearTimeout(hideTimer);
     hideTimer = setTimeout(hideChip, Chip.HIDE_DELAY_MS);
   }
-
-  // ---------- 有効化 / 無効化 ----------
 
   function enable() {
     if (enabled) return;
@@ -382,7 +354,6 @@
     document.addEventListener("fullscreenchange", onFullscreenChange, true);
     window.addEventListener("scroll", hideChip, { capture: true, passive: true });
     pruneTimer = setInterval(pruneDetached, 30000);
-    // OFF の間も保持している範囲を、ON に戻したときに当て直す（監視も張り直す）。
     for (const video of document.getElementsByTagName("video")) {
       if (!regions.has(video)) continue;
       watch(video);
@@ -423,14 +394,13 @@
       const stored = await chrome.storage.local.get(STORAGE_KEY);
       if (stored[STORAGE_KEY] === true) enable();
       else disable();
-    } catch { /* 拡張の context 失効など。次の変更通知で再評価する */ }
+    } catch { }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(STORAGE_KEY in changes)) return;
     void load();
   });
-  // background からの即時通知（操作したタブへ storage の変更通知より先に届く）。
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;
     if (req?.action !== Actions.APPLY_VIDEO_CROP_CS || typeof req.data?.enabled !== "boolean") return;
@@ -439,11 +409,9 @@
   });
   void load();
 
-  // 実際にドキュメントが破棄される遷移だけ後始末する（bfcache 凍結は復帰後もそのまま使えるので温存）。
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) disable();
   });
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) void load();
   });

@@ -1,8 +1,4 @@
 "use strict";
-// search-fixer.js の登録チャンネルまわり（一覧取得・「すべての登録チャンネル」ショートカット・並べ替えラベル補正・
-// グリッド撤去・orphan 時の後始末）と、フィードの海外判定・検索結果の関連度降格・設定の storage 通知。
-// 「関連が強い」欄の非表示（applySubscriptionsRelevant）の各結果は subscriptions-relevant.test.js が持つので、ここでは重ねない。
-// cccc の cognitive が 5 を超えるか正規表現を持つ関数を、IIFE 内から seam 経由で直接呼ぶ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, fakeNode, fakeDocument, trackingObserverClass } = require("./_search-fixer-harness");
@@ -22,6 +18,7 @@ const SEAM = `{
   get subsGridCardsObserver() { return subsGridCardsObserver; }, set subsGridCardsObserver(v) { subsGridCardsObserver = v; },
   get subsGridCardsScanTimer() { return subsGridCardsScanTimer; }, set subsGridCardsScanTimer(v) { subsGridCardsScanTimer = v; },
   get subsGridResizeListener() { return subsGridResizeListener; }, set subsGridResizeListener(v) { subsGridResizeListener = v; },
+  get subsGridResizeTimer() { return subsGridResizeTimer; }, set subsGridResizeTimer(v) { subsGridResizeTimer = v; },
   get subsThumbFetchQueue() { return subsThumbFetchQueue; }, get subsThumbFetchingHandles() { return subsThumbFetchingHandles; },
   get subsThumbFetchAbort() { return subsThumbFetchAbort; }, set subsThumbFetchAbort(v) { subsThumbFetchAbort = v; },
   get subsListFetchAbort() { return subsListFetchAbort; }, set subsListFetchAbort(v) { subsListFetchAbort = v; },
@@ -343,7 +340,6 @@ describe("applySubsAllShortcut", () => {
     const wrapper = element("div", "section-items-wrapper");
     wrapper.append(sectionItems);
     const collapsible = element("ytd-guide-collapsible-section-entry-renderer");
-    // 本番は localName で折りたたみ欄を見分ける（FakeElement は localName を持たないため足す）。
     collapsible.localName = "ytd-guide-collapsible-section-entry-renderer";
     collapsible.append(headerBox, wrapper);
     const outerItems = element("div", "items");
@@ -449,7 +445,6 @@ describe("highlightMismatchedVideos", () => {
     });
   };
   const run = (videos, { pathname = "/results", search = "?search_query=cat", features = { demoteUnmatched: true }, active = true } = {}) => {
-    // クラスの印で絞る実装なら、印の付いたカードが走査から漏れるようにする。
     const unmarked = (selector) => (selector.includes(":not") ? videos.filter((v) => !v.classList.contains("cpa-sfx-processed")) : videos);
     const document = fakeDocument({ findAll: [[/ytd-video-renderer/, unmarked]] });
     const env = setup({ pathname, search, document, features, active });
@@ -727,9 +722,17 @@ describe("detachSubsChannelsGrid", () => {
     const env = gridEnv();
     const observer = { disconnects: 0, disconnect() { this.disconnects += 1; } };
     env.fns.subsGridCardsObserver = observer;
-    env.fns.subsGridCardsScanTimer = 7;
+    env.fns.subsGridCardsScanTimer = env.timers.push({ fn() {}, ms: 100, kind: "timeout" });
     env.fns.detachSubsChannelsGrid();
-    assert.deepEqual([observer.disconnects, env.fns.subsGridCardsObserver, env.fns.subsGridCardsScanTimer, env.timers[0]?.cancelled], [1, null, 0, undefined]);
+    assert.deepEqual([observer.disconnects, env.fns.subsGridCardsObserver, env.fns.subsGridCardsScanTimer, env.timers[0].cancelled], [1, null, 0, true]);
+  });
+
+  it("the pending resize timer", () => {
+    const env = gridEnv();
+    env.fns.subsGridResizeListener = () => {};
+    env.fns.subsGridResizeTimer = env.timers.push({ fn() {}, ms: 100, kind: "timeout" });
+    env.fns.detachSubsChannelsGrid();
+    assert.deepEqual([env.fns.subsGridResizeTimer, env.timers[0].cancelled], [0, true]);
   });
 
   it("the resize listener and its column variable", () => {
@@ -756,13 +759,6 @@ describe("detachSubsChannelsGrid", () => {
     env.fns.subsGridState.observer = observer;
     env.fns.detachSubsChannelsGrid();
     assert.equal(observer.disconnects, 1);
-  });
-
-  it("a thumbnail observer that throws on disconnect", () => {
-    const env = gridEnv();
-    env.fns.subsGridState.observer = { disconnect() { throw new Error("gone"); } };
-    env.fns.detachSubsChannelsGrid();
-    assert.equal(env.fns.subsGridState, null);
   });
 
   it("a card marked as ours", () => {

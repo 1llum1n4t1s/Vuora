@@ -1,11 +1,4 @@
 "use strict";
-// search-fixer.js の登録チャンネル一覧の取り込み（ytInitialData / DOM / sessionStorage キャッシュ / アカウント識別）。
-// cccc の cognitive が 5 を超えるか正規表現を持つ関数だけを、IIFE 内から seam 経由で直接呼ぶ。
-//
-// 押し下げ判定（全 describe 共通）: 残す。対象は search-fixer.js の IIFE 内関数。extractVarAssignmentJson・extractCleanText・
-// parseSubsListFromYtInitialData は DOM 無しで動く純粋関数に近く、src の別ファイルへ取り出せば純粋関数のテストへ下ろせる
-// （取り出し候補として報告）。今は seam 経由の直接呼び出しが最速の層。
-// Cases 対応表: 各 describe の先頭コメントに分岐と it 名の対応を書く。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, scriptsDocument } = require("./_search-fixer-harness");
@@ -34,7 +27,6 @@ const scriptOf = (data) => `var ytInitialData = ${JSON.stringify(data)};`;
 const parseData = (data, forDisplayedPage) => load().fns.parseSubsListFromYtInitialData(scriptsDocument(scriptOf(data)), forDisplayedPage);
 
 describe("extractVarAssignmentJson", () => {
-  // Cases: 変数なし / = なし / 値が [ / 閉じていない / 空白・改行を挟む / 文字列中の波括弧とエスケープ引用符
   const extract = (text, name = "ytInitialData") => load().fns.extractVarAssignmentJson(text, name);
 
   it("変数が無ければ null", () => {
@@ -63,9 +55,6 @@ describe("extractVarAssignmentJson", () => {
 });
 
 describe("parseSubsListFromYtInitialData", () => {
-  // Cases: 直接パスの項目 / 重複 handle / 名前（simpleText・runs・なし）/ handle なし・null・空 / アバター（最大幅・幅なし先頭・不正）/
-  //        channelId（直接・browseId・短い・数値）/ URL（commandMetadata・canonicalBaseUrl）/ 棚番号（3 形式）/
-  //        walk（深さ 0・12・13、直接パスがあれば足さない）/ 壊れた script・読める script なし / 表示中ページ用の FEchannels 判定
   describe("直接パス", () => {
     it("handle・名前・href・棚番号を取る", () => {
       assert.deepEqual(parseData(feedData([channelRenderer("@alice")])), [
@@ -169,7 +158,6 @@ describe("parseSubsListFromYtInitialData", () => {
   });
 
   describe("直接パスで 0 件のときの再帰 walk", () => {
-    // channelRenderer を持つオブジェクトが、根から `depth` 段目に来る入れ子。
     const nest = (depth, leaf) => (depth === 0 ? leaf : { k: nest(depth - 1, leaf) });
     const foundAt = (depth) => parseData(nest(depth, channelRenderer(`@d${depth}`))).map((c) => [c.handle, c.shelf]);
 
@@ -230,7 +218,6 @@ describe("parseSubsListFromYtInitialData", () => {
 });
 
 describe("parseSubsListFromDom", () => {
-  // Cases: 取り出す項目（handle・名前の最初の非空行・href・アバター・棚番号）/ 棚の外 / handle なし・href なし・名前が空・空のカード / 重複 / channelId の有無・短い
   const channelEl = (doc, { href, text, src, parent }) => {
     const card = new FakeElement("ytd-channel-renderer");
     const link = new FakeElement("a");
@@ -332,7 +319,6 @@ describe("parseSubsListFromDom", () => {
 });
 
 describe("extractCleanText", () => {
-  // Cases: 要素なし / 空 / 空白だけ / 複数行（最初の非空行を trim）/ textContent なし
   const clean = (el) => load().fns.extractCleanText(el);
 
   it("要素が無ければ空文字", () => {
@@ -361,7 +347,6 @@ const ytcfg = (values = {}) => `ytcfg.set(${JSON.stringify({ LOGGED_IN: true, SE
 const ME = G.SearchFixer.extractYouTubeAccountKey(ytcfg());
 
 describe("getCurrentYouTubeAccountId", () => {
-  // Cases: 設定が別々の script に分かれる / SESSION_INDEX が同じ別アカウント / ログインしていない / メモ化（null も）/ querySelectorAll の例外
   const idOf = (...texts) => load({ document: scriptsDocument(...texts) }).fns.getCurrentYouTubeAccountId();
 
   it("別々の script に分かれた設定からも、同じアカウントの値を作る", () => {
@@ -405,8 +390,6 @@ describe("getCurrentYouTubeAccountId", () => {
 });
 
 describe("readSubsListCache", () => {
-  // Cases: 有効 / なし / 壊れた JSON / list が配列でない / JSON null / sort が空 / sort 不一致 / 24 時間の内側すれすれ・ちょうど・外側すれすれ / ts なし /
-  //        アカウント不一致・現在の ID が取れない・キャッシュに ID なし / sessionStorage の例外
   const withCache = (data, document = scriptsDocument(ytcfg())) => {
     const env = load({ document });
     env.store.set(CACHE_KEY, typeof data === "string" ? data : JSON.stringify(data));

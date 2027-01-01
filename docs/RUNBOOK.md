@@ -30,8 +30,7 @@
    - `chrome://inspect/#other` から `chrome-extension://<id>/src/offscreen/offscreen.html` を開き、offscreen のログも取得（`[Vuora]` prefix）
 2. 切り分けフロー:
    - `AudioContext.resume() failed` のログあり → autoplay policy / user gesture 経路喪失
-   - `createAudioState failed` のログあり → getUserMedia / chromeMediaSourceId 失効
-   - `getUserMedia mandatory failed` のログのみ → flat 形式 fallback 動作中（実害ゼロ）
+   - `createAudioState failed` のログあり → getUserMedia / chromeMediaSourceId 失効。tabCapture の取得は `chromeMediaSource: "tab"` の mandatory 形式だけで行い、失敗はそのまま返る（別形式への切り替えはない）
    - ログ無し → storage の volumeBoosterEnabled が false に戻っている可能性 → §2-D
 3. 即時対応案: 「popup を開く → スライダーを別の値に変えてから 100% に戻す」で AudioContext 再構築を促す
 4. 既知の依存: Memory Saver でタブが freeze されると tabCapture stream が止まる
@@ -52,7 +51,7 @@
 ### 2-C. リリース失敗（publish.yml）
 
 - Chrome publish が fail だが Firefox publish が success → Chrome 側のみ問題（両 publish job は `package` だけに依存し、互いの結果に依存しない）
-- Chrome で upload 成功後に Publish API が fail → CWS Dashboard でアップロード済み版と審査状態、失敗ログを確認する。同 version の自動再 upload・再申請は行わない
+- publish.yml は Chrome には下書きのアップロードまでを行い、審査への申請は手動の `cws-submit.yml` で行う。`cws-submit.yml` の申請が fail → CWS Dashboard でアップロード済み版と審査状態、失敗ログを確認する。同 version の自動再 upload・再申請は行わない
 - Chrome の pre-flight は同 version、version 不明、upload 状態不明を検出すると停止する。`ITEM_NOT_UPDATABLE` 等のエラーは Dashboard とログの `crxVersion` / `uploadState` を照合する
 - Firefox は認証付きで listed version の全ページを確認し、既存 version があれば提出せず非ゼロ終了する。`Version * already exists` の場合も AMO の登録版と審査状態、失敗ログを確認する
 - workflow の再実行（`github.run_attempt > 1`）では package job が実行されない。未確認の提出状態を再実行やガードの無効化で迂回しない。自動の同 version 再提出・復旧経路は用意されていない
@@ -135,7 +134,7 @@ API 経由で送る `<ul>` 等の HTML は `&lt;ul&gt;` としてエスケープ
 4. `references/architecture.md` / `references/patterns.md` / `docs/agents/key-files.md` の記述
 5. `README.md` / `README.en.md` の機能列挙
 6. `docs/privacy-policy.{md,en.md}` の storage 説明
-7. `webstore/store-listing.{,en,firefox.ja,firefox.en}.txt` の機能リスト
+7. `webstore/store-listing.{,en,firefox.ja,firefox.en}.txt` と `webstore/store-listing.description.*.txt`（8 言語）の機能リスト
 8. `webstore/store-assets.json` の件数表記（15 機能・YouTube 42 サブ機能・カラー履歴 20 件。スクリーンショット生成で焼き込まれる。`test/actions.test.js` が正本と照合する）
 
 `bun --bun run test` で件数 drift を CI 検知できる。

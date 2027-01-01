@@ -1,6 +1,5 @@
 "use strict";
 
-// 定義を globalThis で共有し、同じフレームでの再評価時も参照を維持する。
 (() => {
   if (globalThis.__cpaActionsVideoLoaded === true) return;
   globalThis.__cpaActionsVideoLoaded = true;
@@ -41,7 +40,6 @@ const VideoGamma = Object.freeze({
     if (!Number.isFinite(n)) return VideoGamma.DEFAULT;
     if (n < VideoGamma.MIN) return VideoGamma.MIN;
     if (n > VideoGamma.MAX) return VideoGamma.MAX;
-    // 0.01 単位に丸めて round-trip 誤差を抑える。
     return Math.round(n * 100) / 100;
   },
   /**
@@ -86,14 +84,14 @@ const VideoGamma = Object.freeze({
  * @readonly 動画黒帯除去（ワイド表示）の定数。
  *
  * ウルトラワイド画面（21:9 / 32:9 等）で動画の上下/左右に出るレターボックス黒帯を、
- * `<video>` 要素への CSS `transform` で除去する独自実装。考え方は "UltraWide Video" 系
+ * `<video>` 要素への CSS `scale` で除去する独自実装。考え方は "UltraWide Video" 系
  * 拡張機能を参考にしているが、コードは流用せず、動画メタの外部送信等は一切行わない
  * （本プロジェクトの「外部送信ゼロ」方針を堅持）。
  *
  * **方式: 「モニターの縦横比だけユーザーが選び、動画側の縦横比は自動検出」**
  *   - ユーザーは popup のドロップダウンで「お使いのモニターの縦横比 / 解像度」(= targetAspect) を選ぶ。
  *   - content script は各 `<video>` の intrinsic 縦横比 (videoWidth/videoHeight) を読み、
- *     targetAspect いっぱいに収まる拡大率を **動画ごとに** 計算して transform を当てる。
+ *     targetAspect いっぱいに収まる拡大率を **動画ごとに** 計算して当てる。
  *   - これにより 16:9 動画でも 21:9 シネマ動画でも 4:3 動画でも、それぞれ正しく黒帯を除去できる
  *     （「動画は 16:9 固定」と決め打ちしないので、動画がワイドなケースでも破綻しない）。
  *
@@ -101,9 +99,9 @@ const VideoGamma = Object.freeze({
  *   - zoom    : `scale(s)` でアスペクト比を保ったまま拡大（はみ出した辺はクロップ）
  *   - stretch : `scaleX(s)` / `scaleY(s)` で不足軸のみ引き伸ばし（比率は変わるがクロップなし）
  *
- * content script は per-video で `el.style.transform` を `!important` で当て/外しする
+ * content script は per-video で `scale` を video-place.js 経由で当て/外しする
  * （MutationObserver で新規 video を追従、loadedmetadata で intrinsic サイズ確定を待つ）。
- * マスター OFF、または「動画とモニターの縦横比が一致して補正不要」のときは transform を外す。
+ * マスター OFF、または「動画とモニターの縦横比が一致して補正不要」のときは補正を外す。
  */
 const VideoFill = Object.freeze({
   MODE_ZOOM: "zoom",
@@ -153,32 +151,31 @@ const VideoFill = Object.freeze({
   },
   /**
    * 目標縦横比 (targetAspect) と動画の実寸 (videoW × videoH) から、その動画を
-   * モニターいっぱいに収めるための CSS transform 文字列を組み立てる pure function。
+   * モニターいっぱいに収めるための横・縦の倍率を求める pure function。
    *
-   * - zoom    : アスペクト比を保ったまま、収まっている側の辺を埋めるよう一様 `scale(s)`。
+   * - zoom    : アスペクト比を保ったまま、収まっている側の辺を埋めるよう一様に拡大する。
    *             s = (target >= video) ? target/video : video/target （常に 1 以上、はみ出しはクロップ）。
-   * - stretch : 不足している軸だけを引き伸ばす（`scaleX` または `scaleY`）。クロップは発生しない。
+   * - stretch : 不足している軸だけを引き伸ばす。クロップは発生しない。
    *
-   * 補正不要（動画とモニターの縦横比がほぼ一致）なら空文字を返し、呼び出し側は transform を外す。
-   * 値は数値のみを埋め込む（ユーザー入力経路なし）ため XSS リスクゼロ。MAX_SCALE で clamp。
+   * 補正不要（動画とモニターの縦横比がほぼ一致）なら null を返し、呼び出し側は補正を外す。MAX_SCALE で clamp。
    *
-   * @returns {string} "scale(1.33)" / "scaleX(1.33)" / "scaleY(1.2)" / "" のいずれか
+   * @returns {[number, number] | null}
    */
-  computeTransform(targetAspect, videoW, videoH, mode) {
+  computeScale(targetAspect, videoW, videoH, mode) {
     const ta = Number(targetAspect);
     const va = Number(videoW) / Number(videoH);
-    if (!Number.isFinite(ta) || ta <= 0) return "";
-    if (!Number.isFinite(va) || va <= 0) return "";
+    if (!Number.isFinite(ta) || ta <= 0) return null;
+    if (!Number.isFinite(va) || va <= 0) return null;
     const clamp = (s) => Math.round(Math.min(VideoFill.MAX_SCALE, Math.max(1, s)) * 1000) / 1000;
     const EPS = 0.01;
     if (VideoFill.normalizeMode(mode) === VideoFill.MODE_STRETCH) {
-      if (ta > va + EPS) return `scaleX(${clamp(ta / va)})`;
-      if (va > ta + EPS) return `scaleY(${clamp(va / ta)})`;
-      return "";
+      if (ta > va + EPS) return [clamp(ta / va), 1];
+      if (va > ta + EPS) return [1, clamp(va / ta)];
+      return null;
     }
     const s = ta >= va ? ta / va : va / ta;
-    if (s <= 1 + 0.005) return "";
-    return `scale(${clamp(s)})`;
+    if (s <= 1 + 0.005) return null;
+    return [clamp(s), clamp(s)];
   },
 });
 
@@ -244,7 +241,6 @@ const VideoRotate = Object.freeze({
   cropTransform({ boxW, boxH, cropScale, clipPath, frameW, frameH, angle }) {
     const a = VideoRotate.normalizeAngle(angle);
     const s = Number.parseFloat(cropScale);
-    // Chrome は同じ余白を 1〜3 値に省略して返すので、CSS の規則（右=上、下=上、左=右）で補う。
     const m = /^inset\(\s*(-?[\d.]+px(?:\s+-?[\d.]+px){0,3})\s*\)$/.exec(String(clipPath ?? "").trim());
     if (a === 0 || !(s > 0) || !m) return null;
     const [top, right = top, bottom = top, left = right] = m[1].split(/\s+/).map(Number.parseFloat);

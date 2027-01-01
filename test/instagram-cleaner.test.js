@@ -1,13 +1,5 @@
 "use strict";
 
-// instagram-cleaner.js: IIFE 内の関数を seam 経由で直接呼び、設定の購読（CleanerCore）は偽物で捕まえて駆動する。
-// DOM は _instagram-dom.js の最小実装（本番のセレクターだけを解釈する）。
-// cccc 基準（max <= 5・正規表現なし）の関数（applyBodyClasses・syncBlockVideoPlaybackGuard など）は直接テストせず、
-// 呼び出し元の onSettingsChanged / sweepOnce の結果として確かめる。
-// 押し下げ判定: 対象は IIFE 内のクロージャで、DOM の走査・タイマー・購読状態に依存するため純粋関数へ移せない。
-// 全 describe を「残す（src は取り出し不可）」とする。取り出し候補は src/content/instagram-cleaner.js の
-// markCommentElements の判定部（コンテナ条件 :436 付近）・isCounterText（:567）で、取り出せれば純粋関数テストへ移せる。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -22,7 +14,6 @@ const SEAM = `{ checkI18nWatchdog, sweepOnce, getPublicCommentId, isConfirmedCom
 
 const createEnv = ({ pathname = "/", runtimeId = "extension-id", initialSession = {}, messages = {}, leftovers = [] } = {}) => {
   const document = createDocument();
-  // 前の content script が残した要素は、読み込みより前に置く。
   document.body.append(...leftovers);
   const window = {};
   window.top = window;
@@ -87,7 +78,6 @@ const createEnv = ({ pathname = "/", runtimeId = "extension-id", initialSession 
   };
 };
 
-// ---------- DOM 部品 ----------
 const link = (href, children = [], text = "") => tree("a", { href }, children, text);
 const profile = (handle) => link(`/${handle}/`);
 const permalink = (shortcode, id) => link(`/p/${shortcode}/c/${id}/`, [tree("time")]);
@@ -574,7 +564,6 @@ describe("markCommentElements", () => {
 
   describe("view-all link", () => {
     const marks = (text, children = []) => {
-      // 文言だけで判定する経路を確かめるため、コメント一覧ページの href は持たせない。
       const a = link("/p/SC/", children, text);
       run(articleWith(a));
       return a.classList.contains(C.COMMENT_VIEW_CLASS);
@@ -1307,7 +1296,6 @@ describe("instagram-cleaner.css", () => {
   });
 
   describe("Reels・Explore のリンクを隠す範囲", () => {
-    // :has() を使う SVG の保険ルールはテスト用 DOM が解釈しないので対象外。
     const hidden = (feature, href, attributes = {}) => {
       const prefix = `html.__cpa-ig-${feature} `;
       const selectors = css.replace(/\/\*[\s\S]*?\*\//g, "").split(/[{}]/)
@@ -1485,7 +1473,7 @@ describe("redirect notice", () => {
   it("hover or focus keeps it open and leaving restarts the timer", () => {
     const env = landed();
     const notice = noticeOf(env);
-    notice.matches = () => false; // フォーカスなし（偽 DOM は :focus-within を解釈しない）
+    notice.matches = () => false;
     notice.dispatch("mouseenter");
     const paused = env.timeoutDelays().includes(12000);
     notice.dispatch("mouseleave");
@@ -1493,7 +1481,6 @@ describe("redirect notice", () => {
   });
 
   describe("hover and focus overlap", () => {
-    // 偽 DOM は :hover / :focus-within を持たないため、状態を差し替える。
     const open = () => {
       const env = landed();
       const notice = noticeOf(env);
@@ -1513,7 +1500,6 @@ describe("redirect notice", () => {
     it("focus leaving a hovered notice keeps it open", () => {
       const { notice, state, running } = open();
       notice.dispatch("mouseenter");
-      // focusout の時点では、まだ :focus-within が残っている。
       state.add(":hover").add(":focus-within");
       notice.dispatch("focusout", { relatedTarget: null });
       assert.equal(running(), false);
@@ -1764,6 +1750,75 @@ describe("blocked video note", () => {
     env.mount(article);
     env.update(true, { blockVideos: true });
     assert.doesNotThrow(() => noteOf(frame).querySelectorAll("button")[0].dispatch("click"));
+  });
+
+  /** Instagram が <video> だけを差し替えた状態にする。 */
+  const swapVideo = (frame, old) => {
+    const next = post().video;
+    next.paused = true;
+    old.remove();
+    frame.children.unshift(next);
+    next.parentElement = frame;
+    return next;
+  };
+
+  it("the note plays the video that is before it now, not the one it was made for", () => {
+    const env = createEnv();
+    const { video, frame, article } = post();
+    env.mount(article);
+    env.update(true, { blockVideos: true });
+    const next = swapVideo(frame, video);
+    noteOf(frame).querySelectorAll("button")[0].dispatch("click");
+    assert.deepStrictEqual([next.paused, video.paused], [false, true]);
+  });
+
+  it("a note that no longer follows a video is removed on the next sweep", () => {
+    const env = createEnv();
+    const { video, frame, article } = post();
+    env.mount(article);
+    env.update(true, { blockVideos: true });
+    const stale = noteOf(frame);
+    video.remove();
+    env.sweepOnce();
+    assert.equal(stale.parentElement, null);
+  });
+
+  /** 投稿の時刻リンクを持つ記事。href を書き換えると、要素を使い回した別の投稿になる。 */
+  const datedPost = () => {
+    const parts = post();
+    const permalink = link("/p/AAA/", [tree("time")]);
+    parts.article.append(permalink);
+    return { ...parts, permalink };
+  };
+  const allowedPost = () => {
+    const env = createEnv();
+    const parts = datedPost();
+    env.mount(parts.article);
+    env.update(true, { blockVideos: true });
+    noteOf(parts.frame).querySelectorAll("button")[0].dispatch("click");
+    return { env, ...parts };
+  };
+  const allowanceAfter = (change) => {
+    const { env, video, frame, article, permalink } = allowedPost();
+    change(permalink);
+    video.paused = false;
+    env.sweepOnce();
+    return [article.classList.contains(C.ARTICLE_ALLOW_CLASS), video.paused, noteOf(frame) !== undefined];
+  };
+
+  it("drops the allowance when the article element now shows another post", () => {
+    assert.deepStrictEqual(allowanceAfter((a) => a.setAttribute("href", "/p/BBB/")), [false, true, true]);
+  });
+
+  it("keeps the allowance while the post cannot be told", () => {
+    assert.deepStrictEqual(allowanceAfter((a) => a.remove()), [true, false, false]);
+  });
+
+  it("keeps the allowance of the same post across a re-injected content script", () => {
+    const { article, frame } = allowedPost();
+    const env = createEnv({ leftovers: [article] });
+    env.update(true, { blockVideos: true });
+    assert.deepStrictEqual([article.classList.contains(C.ARTICLE_ALLOW_CLASS), noteOf(frame)], [true, undefined]);
   });
 });
 

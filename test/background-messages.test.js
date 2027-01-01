@@ -1,6 +1,4 @@
 "use strict";
-// background.js の onMessage のうち、保存系の経路（popup / YouTube content script からの設定保存）を検証する。
-// 送信元の検証、入力の検証、世代の照合、保存失敗の応答を、アクションごとに確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground, senders } = require("./_background-harness");
@@ -183,7 +181,6 @@ describe("onMessage", () => {
       const result = await h.send(request("add", "@extra"), senders.content());
       assert.deepStrictEqual(result, failed("channel-limit", true));
       assert.deepStrictEqual(h.data[K.SEARCH_FIXER_BLOCKED_CHANNELS], full);
-      // 登録済みのチャンネルなら、上限でも成功のまま。
       assert.deepStrictEqual(await h.send(request("add", "@ch0"), senders.content()), succeeded({ channels: full }));
     });
 

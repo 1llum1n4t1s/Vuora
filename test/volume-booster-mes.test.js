@@ -1,9 +1,4 @@
 "use strict";
-// volume-booster-mes.js（Firefox 専用の MediaElementSource 方式の音量ブースター）。
-// 本番ソースを vm で動かし、AudioContext・メディア要素・storage・タイマー・fetch は手で進められる代役にする。
-// DSP の中身（AudioPipeline）は audio-pipeline.test.js が持つため、ここでは呼び出しの順序と引数だけを見る。
-// 判定: 残す。attach の条件・失敗時の後始末・リース更新・orphan 化は IIFE 内の状態遷移で、AudioContext・タイマー・
-// storage の代役を介して vm 上で動かす層でしか証明できず、速い純粋関数のテストでは覆えない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -119,7 +114,6 @@ const load = ({ data = ON, media = [], hostname = "example.com", extensionUrl = 
       document.body.append(el);
       return el;
     },
-    // 動画を追加し、MutationObserver の通知を直接流す。
     add(options = {}, tag = "video") {
       const el = env.media(tag, options);
       env.observer.callback([{ addedNodes: [el], removedNodes: [] }]);
@@ -129,12 +123,10 @@ const load = ({ data = ON, media = [], hostname = "example.com", extensionUrl = 
       el.remove();
       env.observer.callback([{ addedNodes: [], removedNodes: [el] }]);
     },
-    // 保存データを差し替え、storage.onChanged を流す。
     change(next, keys = GAIN_KEY, area = "local") {
       env.data = next;
       env.onChanged(Object.fromEntries(keys.map((k) => [k, {}])), area);
     },
-    // 予約済みの setTimeout を 1 巡だけ走らせる。
     runTimeouts() { for (const t of timeouts.splice(0)) t.fn(); },
     tickHeartbeat() { for (const t of [...intervals.values()]) t.fn(); },
     dry: (state) => state.dryGainNode.gain.events,
@@ -676,13 +668,17 @@ describe("リースの定期更新", () => {
     assert.deepEqual([env.last.enabled, env.heartbeats, env.dry(env.state).slice(-2)], [false, 0, [["hold", 10], ["target", 1, 10, 0.015]]]);
   });
 
-  it("定期更新の読み取りが失敗したら、リースを延ばさず記録して更新を止める", () => {
+  it("定期更新の読み取りが失敗したら、延長せず記録し、次の成功で wet に戻る", () => {
     const env = load({ media: [{}] });
     env.auto = false;
     env.tickHeartbeat();
     env.chrome.runtime.lastError = new Error("storage unavailable");
     env.gets.at(-1)(undefined);
-    assert.deepEqual([env.warnings, env.heartbeats, env.dry(env.state).length], [["mes-lease-heartbeat-failed"], 0, 4]);
+    assert.deepEqual([env.warnings, env.heartbeats, env.dry(env.state).length], [["mes-lease-heartbeat-failed"], 1, 4]);
+    env.chrome.runtime.lastError = null;
+    env.auto = true;
+    env.tickHeartbeat();
+    assert.deepEqual([env.dry(env.state).length, env.wet(env.state).length, env.warnings.length], [8, 8, 1]);
   });
 
   it("定期更新の読み取りが拡張の失効なら、orphan として中立へ戻す", () => {
@@ -735,11 +731,14 @@ describe("リースの定期更新", () => {
     assert.deepEqual([env.last.enabled, env.heartbeats], [false, 0]);
   });
 
-  it("確認の読み取りが同期的に別の例外なら、記録して更新を止める", () => {
+  it("確認の読み取りが同期的に別の例外なら、延長せず記録し、次の成功で wet に戻る", () => {
     const env = load({ media: [{}] });
     env.getThrows = new Error("boom");
     env.tickHeartbeat();
-    assert.deepEqual([env.warnings, env.heartbeats], [["mes-lease-heartbeat-failed"], 0]);
+    assert.deepEqual([env.warnings, env.heartbeats, env.dry(env.state).length], [["mes-lease-heartbeat-failed"], 1, 4]);
+    env.getThrows = null;
+    env.tickHeartbeat();
+    assert.deepEqual([env.dry(env.state).length, env.wet(env.state).length], [8, 8]);
   });
 });
 

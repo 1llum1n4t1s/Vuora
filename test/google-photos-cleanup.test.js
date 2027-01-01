@@ -1,7 +1,4 @@
 "use strict";
-// Google フォトの整理画面の進行。写真を動かす通信が「確認の後だけ・選んだものだけ」であること、
-// 途中停止・失敗・復元・OFF の扱いを、本物の判定ロジックと偽の通信・偽 DOM で確かめる。
-// 見た目と実際の操作は scripts/verify-google-photos.js（実ブラウザ・偽の応答）が見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadContentScript, FakeNode, createFakeDocument } = require("./_content-harness");
@@ -106,7 +103,6 @@ const scan = async (h) => {
   h.set(true);
   await h.click("Clean up photos");
   await h.click("Find duplicates");
-  // 比べる処理は経過時間で画面へ順番を譲るので、重いときは終わるまで待つ。
   for (let i = 0; i < 200 && /Comparing/.test(h.text()); i++) await settle();
 };
 
@@ -155,6 +151,17 @@ describe("duplicate photos", () => {
     const h = load({ items: [photo("a", { favorite: true }), photo("b")], albums: ["d-b"] });
     await scan(h);
     assert.equal(h.find("Review and move to trash").disabled, true);
+  });
+  it("removes the launcher and dialog a previous content script left behind when it starts", () => {
+    const h = load();
+    const leftovers = ["__cpa-gphotos-launcher", "__cpa-gphotos"].map((name) => {
+      const node = h.document.createElement("div");
+      node.classList.add(name);
+      h.document.body.append(node);
+      return node;
+    });
+    h.set(true);
+    assert.deepEqual([h.document.body.children.length, leftovers.filter((node) => node.parentElement).length], [1, 0]);
   });
   it("does not let every photo of a group be selected", async () => {
     const h = load();
@@ -217,6 +224,16 @@ const range = async (h, from = "2026-01-02") => {
   input.fire("change", { target: { value: from } });
   await h.click("Check matching items");
 };
+
+describe("the viewer", () => {
+  it("shows the zoom level in the extension's UI language", async () => {
+    const h = load();
+    h.chrome.i18n.getUILanguage = () => "de";
+    await scan(h);
+    await h.click("Compare");
+    assert.ok(h.nodes().some((node) => node.textContent === "1,0×"), h.text());
+  });
+});
 
 describe("reading while the list is still loading", () => {
   /** 一覧の 1 ページ目を渡したところで止まる。 */
@@ -315,7 +332,6 @@ describe("reviewing many groups", () => {
     key(h, "ArrowDown");
     key(h, "ArrowDown");
     assert.match(position(h), /^Group 3 \/ 3/);
-    // 左だけを残すと、もともと左を選んでいても残る。
     await h.click("Swap left and right");
     await h.click("Keep only left, next");
     assert.match(h.text(), /Selected: 2/);
@@ -343,7 +359,6 @@ describe("reviewing many groups", () => {
     await scan(h);
     await h.click("Mark as reviewed");
     await h.click("Back to start");
-    // 残す側の a だけを、期間の指定で移す。
     await range(h);
     for (const box of h.nodes().filter((node) => node.className.includes("__month"))) { box.open = true; box.fire("toggle"); }
     h.nodes().filter((node) => node.className === "__cpa-gphotos__tile").filter((_, i) => i !== 1).forEach((node) => node.fire("click"));
@@ -357,7 +372,6 @@ describe("reviewing many groups", () => {
     await h.click("Back to results");
     assert.equal(pressed(h), 1);
     assert.match(h.text(), /Reviewed: 1 \/ 1/);
-    // 一覧を読み直した後でも、元に戻した写真は同じ組へ戻る。
     await h.click("Review and move to trash");
     await h.click("Back to results");
     await h.click("Undo the last move (1)");
@@ -374,7 +388,6 @@ describe("reviewing many groups", () => {
       await h.click("Review and move to trash");
       await h.click("Move to trash");
       await h.click("Back to results");
-      // 残りの組で b を選び、確認へ進むところで一覧を読み直す。
       h.nodes().filter((node) => node.className === "__cpa-gphotos__photo")[1].fire("click");
       items.splice(items.findIndex((entry) => entry.mediaKey === "c"), 1);
       change(items);
@@ -474,14 +487,12 @@ describe("reviewing many groups", () => {
     review().fire("click", { detail: 1 });
     assert.match(h.text(), /Move to trash\? Items: 1/);
     assert.equal(h.calls.move.length, 0);
-    // 確認から戻ると、見ていた組に戻る。
     const focused = [];
     const proto = Object.getPrototypeOf(h.nodes()[0]);
     const { focus } = proto;
     proto.focus = function () { focused.push(this.textContent); };
     try { await h.click("Back to results"); } finally { proto.focus = focus; }
     assert.match(focused.at(-1), /^Group 3 \/ 3/);
-    // 選択が無ければ、確認へは進めない。
     await h.click("Clear selection");
     await h.click("Compare");
     key(h, "ArrowUp");
@@ -710,7 +721,6 @@ describe("deleting by date", () => {
     assert.equal(h.calls.list, 0);
     assert.match(h.text(), /Enter the full year/);
     assert.deepEqual([from, to].map((input) => input.getAttribute("aria-invalid") ?? null), [null, "true"]);
-    // 直し始めたら、誤りの表示は消える。
     to.fire("input");
     assert.doesNotMatch(h.text(), /Enter the full year/);
     to.validity = {};
@@ -768,7 +778,6 @@ describe("deleting by date", () => {
     const tiles = h.nodes().filter((node) => node.className === "__cpa-gphotos__tile");
     tiles[1].fire("click");
     items.reverse();
-    // 画面を閉じて開き直すと、一覧を読み直す。
     h.find("Close").fire("click");
     await h.click("Clean up photos");
     await range(h);
@@ -841,7 +850,6 @@ describe("deleting by date", () => {
     await h.click("Continue with the rest");
     assert.equal(h.calls.move.length, 2);
     assert.match(h.text(), /These results are old/);
-    // 移したぶんは、残りが古くなっても元に戻せる。
     await h.click("Undo");
     assert.deepEqual(h.calls.restore, [["d-a", "d-b"]]);
   });

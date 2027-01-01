@@ -1,5 +1,4 @@
 "use strict";
-// Google フォトとの通信。送る内容、再試行する失敗としない失敗、ページングの終わり方を、偽の fetch で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -153,7 +152,6 @@ describe("listing", () => {
     const now = 20000 * day;
     for (const times of [
       Array.from({ length: 900 }, (_, i) => now - i * 3 * day),
-      // 長い空白・同じ日時の大量の写真・古い写真
       [...Array(40).fill(now), ...Array.from({ length: 50 }, (_, i) => now - 4000 * day - i * day), ...Array(60).fill(now - 9000 * day), 5, 1],
       [now, now - 1],
     ]) {
@@ -173,11 +171,10 @@ describe("listing", () => {
       if (token === "empty") return ok(id, []);
       if (before !== null && drop(before) && !lost++) return ok(id, viaToken ? [null, "empty"] : []);
       const from = token ? Number(token) : before === null ? 0 : times.findIndex((time) => time <= before);
-      if (from < 0) return ok(id, []); // 本物は、最も古い写真より前を指定すると空の配列を返す
+      if (from < 0) return ok(id, []);
       return ok(id, [times.slice(from, from + 7).map((time, i) => { const entry = row("p" + (from + i)); entry[2] = time; return entry; }), from + 7 < times.length ? String(from + 7) : null]);
     });
     assert.equal((await load2(() => false).api.listLibrary(signal(), () => {})).items.length, 900);
-    // 途中の区間・最も古い写真を含む区間
     for (const [until, viaToken] of [[19000, false], [17400, false], [19000, true], [17400, true]]) {
       lost = 0;
       const broken = load2((before) => before < until * day && before > 17303 * day, viaToken);

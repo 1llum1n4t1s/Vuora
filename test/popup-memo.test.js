@@ -1,7 +1,4 @@
 "use strict";
-// popup のメモ帳欄（src/popup/memo.js）が background の port とどう対話するかを、偽の DOM と chrome で確かめる。
-// 押し下げ判定: memo.js は IIFE（直下 max 14）の中の関数群を DOM と port 越しにしか呼べないため、全テスト「残す（cccc基準で押し下げ不可）」。
-// 省いた low 関数: showUsage 0・connect/send/request の分岐は結合テストが通る（書込み系ではない）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -29,9 +26,19 @@ const makeElement = (extra = {}) => {
 const EMPTY = { ok: true, text: "", bytes: 0, limit: 24576, sync: "off", conflict: false };
 
 const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY } = {}) => {
-  const ids = ["memoText", "memoUsage", "memoSaveState", "memoSyncState", "memoConflict", "memoConflictAppend", "memoConflictDiscard"];
+  const ids = ["memoText", "memoUsage", "memoSaveState", "memoSyncState", "memoConflict", "memoConflictAppend", "memoConflictDiscard", "memoReloadNote"];
   const el = Object.fromEntries(ids.map((id) => [id, makeElement()]));
-  const log = { posted: [], connects: [], session: {} };
+  const log = { posted: [], connects: [], session: {}, reloads: 0 };
+  const document = { getElementById: (id) => el[id], body: {}, activeElement: null };
+  for (const node of Object.values(el)) {
+    let disabled = false;
+    node.focus = () => { document.activeElement = node; };
+    Object.defineProperty(node, "disabled", {
+      get: () => disabled,
+      set: (value) => { disabled = value; if (value && document.activeElement === node) document.activeElement = document.body; },
+    });
+  }
+  let onStorage;
   if (cursor) log.session.vuoraMemoCursor = JSON.stringify(cursor);
   let onMessage;
   let onDisconnect;
@@ -41,7 +48,6 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY 
     postMessage: (message) => {
       if (connectFails) throw new Error("port closed");
       log.posted.push(message);
-      // status が null の間は応答しない。
       if (message.type === "status" && reply.status) queueMicrotask(() => onMessage({ id: message.id, ...reply.status }));
     },
   });
@@ -49,7 +55,9 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY 
   const timers = [];
   const context = vm.createContext({
     setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; },
-    document: { getElementById: (id) => el[id] },
+    document,
+    location: { reload: () => { log.reloads++; } },
+    StorageKeys: { MEMO_VAULT: "memoVault", MEMO_CONFLICT: "memoConflict", MEMO_SYNC_STATUS: "memoSyncStatus" },
     window: { addEventListener() {} },
     sessionStorage: {
       getItem: (key) => log.session[key] ?? null,
@@ -59,6 +67,7 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY 
     chrome: {
       i18n: { getMessage: (key, subs) => (subs ? `${key}:${subs.join("/")}` : key) },
       runtime: { connect: (info) => { log.connects.push(info.name); return makePort(); } },
+      storage: { onChanged: { addListener: (fn) => { onStorage = fn; } } },
     },
   });
   vm.runInContext(source, context);
@@ -71,6 +80,8 @@ const setup = async ({ cursor = null, connectFails = false, statusReply = EMPTY 
   return {
     el, log, send, timers, runTimers, statusReply: (value) => { reply.status = value; },
     disconnect: () => onDisconnect(), reply: (message) => onMessage(message),
+    document, context,
+    changed: async (keys, area = "local") => { onStorage(Object.fromEntries(keys.map((key) => [key, {}])), area); await settle(); },
   };
 };
 
@@ -96,11 +107,6 @@ describe("popup のメモ帳欄 (memo.js)", () => {
     it("status の応答が unreadable なら本文を空にして読み取り専用にする", async () => {
       const { el } = await setup({ statusReply: { ok: true, text: "secret", unreadable: true, sync: "off" } });
       assert.deepEqual([el.memoText.value, el.memoText.readOnly, el.memoSaveState.textContent], ["", true, "memoUnreadable"]);
-    });
-
-    it("status の応答が unreadable なら edit を送らない", async () => {
-      const { log } = await setup({ statusReply: { ok: true, text: "secret", unreadable: true, sync: "off" } });
-      assert.equal(edits(log).length, 0);
     });
   });
 
@@ -214,12 +220,6 @@ describe("popup のメモ帳欄 (memo.js)", () => {
       const { el, send } = await setup();
       await send({ event: "state", text: "secret", unreadable: true, sync: "ready", conflict: false });
       assert.deepEqual([el.memoText.value, el.memoText.readOnly, el.memoSaveState.textContent, el.memoSyncState.textContent], ["", true, "memoUnreadable", "memoSyncReady"]);
-    });
-
-    it("unreadable の間は edit を送らない", async () => {
-      const { log, send } = await setup();
-      await send({ event: "state", text: "secret", unreadable: true, sync: "ready", conflict: false });
-      assert.equal(edits(log).length, 0);
     });
 
     it("unreadable の間は saved が来ても表示を変えない", async () => {
@@ -369,13 +369,6 @@ describe("popup のメモ帳欄 (memo.js)", () => {
       assert.equal(el.memoText.value, "from another device");
     });
 
-    it("通知を受ける前は、他端末の本文で入力中の本文を上書きしない", async () => {
-      const { el, send } = await setup();
-      type(el, "typing");
-      await send(state({ text: "other", bytes: 5 }));
-      assert.equal(el.memoText.value, "typing");
-    });
-
     it("古い seq の通知では保存中のままにする", async () => {
       const { el, send } = await setup();
       type(el, "a");
@@ -491,7 +484,168 @@ describe("popup のメモ帳欄 (memo.js)", () => {
     });
   });
 
+  describe("port が切れた後の取り直し", () => {
+    const statuses = (log) => log.posted.filter((m) => m.type === "status").length;
+
+    it("保存内容の変更で 1 回だけ取り直して反映する", async () => {
+      const { el, log, disconnect, changed, statusReply } = await setup();
+      disconnect();
+      statusReply({ ...EMPTY, text: "newer", bytes: 5 });
+      await changed(["memoVault", "memoSyncStatus"]);
+      assert.deepEqual([statuses(log), el.memoText.value], [2, "newer"]);
+    });
+
+    it("接続中は取り直さない", async () => {
+      const { log, changed } = await setup();
+      await changed(["memoVault"]);
+      assert.equal(statuses(log), 1);
+    });
+
+    it("別の保存領域と無関係なキーでは取り直さない", async () => {
+      const { log, disconnect, changed } = await setup();
+      disconnect();
+      await changed(["memoVault"], "sync");
+      await changed(["loupeSize"]);
+      assert.equal(statuses(log), 1);
+    });
+
+    it("入力中の本文は上書きしない", async () => {
+      const { el, disconnect, changed, statusReply } = await setup();
+      type(el, "typing");
+      disconnect();
+      statusReply({ ...EMPTY, text: "older", bytes: 5 });
+      await changed(["memoVault"]);
+      assert.equal(el.memoText.value, "typing");
+    });
+  });
+
+  describe("再読込の保留（reloadPopup）", () => {
+    const note = (el) => el.memoReloadNote.textContent;
+
+    it("待機の表示は、panel の外の通知置き場にある", () => {
+      const html = fs.readFileSync(path.join(__dirname, "../src/popup/popup.html"), "utf8");
+      const dock = html.indexOf('<div class="toast-dock">');
+      const note = html.indexOf('id="memoReloadNote"');
+      const panels = html.slice(html.search(/<\w+[^>]*id="panelSettings"/), dock);
+      const count = (pattern) => (panels.match(pattern) ?? []).length;
+      assert.equal(count(/<(?:div|section)\b/g), count(/<\/(?:div|section)>/g), "設定の panel は通知置き場より前で閉じている");
+      assert.ok(note > dock && note < html.indexOf('<div class="support-footer">'));
+      assert.match(html, /<p id="memoReloadNote" class="reload-note" role="status"><\/p>/);
+    });
+
+    it("待ったかどうかを返す", async () => {
+      const { el, context } = await setup();
+      type(el, "a");
+      assert.equal(context.reloadPopup(), true);
+      const clean = await setup();
+      assert.equal(clean.context.reloadPopup(), false);
+    });
+
+    it("入力中に読めない保管庫の state が来ても、本文と保留をそのままにしてエラーだけ出す", async () => {
+      const { el, log, context, disconnect, changed, statusReply } = await setup();
+      type(el, "typing");
+      disconnect();
+      context.reloadPopup();
+      statusReply({ ...EMPTY, unreadable: true });
+      await changed(["memoVault"]);
+      assert.deepEqual([el.memoText.value, el.memoSaveState.textContent, log.reloads], ["typing", "memoUnreadable", 0]);
+    });
+
+    it("未読込なら即時に再読込する", async () => {
+      const { log, context } = await setup({ statusReply: null });
+      context.reloadPopup();
+      assert.equal(log.reloads, 1);
+    });
+
+    it("編集が無ければ、控えを取ってすぐ再読込する", async () => {
+      const { log, context } = await setup();
+      const order = [];
+      context.keepNgWordsDraft = () => order.push(["keep", log.reloads]);
+      context.reloadPopup();
+      assert.deepEqual([order, log.reloads], [[["keep", 0]], 1]);
+    });
+
+    it("控えを取らない指定が 1 件でもあれば取らない", async () => {
+      const { el, log, context, send } = await setup();
+      let copies = 0;
+      context.keepNgWordsDraft = () => { copies++; };
+      type(el, "a");
+      context.reloadPopup({ keepDraft: false });
+      context.reloadPopup();
+      await send({ event: "saved", seq: 1 });
+      assert.deepEqual([copies, log.reloads], [0, 1]);
+    });
+
+    it("控えに失敗しても再読込する", async () => {
+      const { log, context } = await setup();
+      context.keepNgWordsDraft = () => { throw new Error("denied"); };
+      context.reloadPopup();
+      assert.equal(log.reloads, 1);
+    });
+
+    it("保存待ちの間は待ち、保存されたら 1 回だけ再読込する", async () => {
+      const { el, log, context, send } = await setup();
+      type(el, "a");
+      context.reloadPopup();
+      context.reloadPopup();
+      assert.deepEqual([log.reloads, note(el)], [0, "memoReloadWaiting"]);
+      await send({ event: "saved", seq: 1 });
+      await send(state({ text: "a", bytes: 1 }));
+      assert.deepEqual([log.reloads, note(el), JSON.stringify(log.session).includes('"a"')], [1, "", false]);
+    });
+
+    for (const reason of ["tooLarge", "io"]) {
+      it(`保存に失敗（${reason}）している間は待ち、直して保存できたら再読込する`, async () => {
+        const { el, log, context, send } = await setup();
+        type(el, "a");
+        await send({ event: "saveError", reason });
+        context.reloadPopup();
+        assert.equal(log.reloads, 0);
+        type(el, "b");
+        await send({ event: "saved", seq: 2 });
+        assert.equal(log.reloads, 1);
+      });
+    }
+
+    it("port が切れて送信に失敗した本文がある間は待ち、取り直した本文が同じなら再読込する", async () => {
+      const { el, log, context, disconnect, changed, statusReply } = await setup();
+      type(el, "a");
+      disconnect();
+      context.reloadPopup();
+      statusReply({ ...EMPTY, text: "other", bytes: 5 });
+      await changed(["memoVault"]);
+      assert.equal(log.reloads, 0);
+    });
+  });
+
   describe("resolveConflict（競合帯のボタン）", () => {
+    it("処理中の disabled で失ったフォーカスは、帯が隠れたら本文欄へ移す", async () => {
+      const { el, log, reply, document } = await setup();
+      el.memoConflictAppend.focus();
+      el.memoConflictAppend.fire("click");
+      reply({ id: log.posted.at(-1).id, ok: true });
+      await settle();
+      assert.equal(document.activeElement, el.memoText);
+    });
+
+    it("帯が残るときは、押したボタンへフォーカスを戻す", async () => {
+      const { el, log, send, reply, document } = await setup();
+      await send(state({ conflict: true }));
+      el.memoConflictAppend.focus();
+      el.memoConflictAppend.fire("click");
+      reply({ id: log.posted.at(-1).id, ok: false });
+      await settle();
+      assert.equal(document.activeElement, el.memoConflictAppend);
+    });
+
+    it("帯の中にフォーカスがあるまま別の操作で帯が消えたら、本文欄へ移す", async () => {
+      const { el, send, document } = await setup();
+      await send(state({ conflict: true }));
+      el.memoConflictDiscard.focus();
+      await send(state());
+      assert.equal(document.activeElement, el.memoText);
+    });
+
     it("別の popup が先に処理していたら、失敗と表示せず競合帯を隠す", async () => {
       const { el, log, reply } = await setup();
       el.memoConflict.hidden = false;

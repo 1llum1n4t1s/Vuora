@@ -1,17 +1,3 @@
-// YouTube 左ナビの登録チャンネル一覧のページ側リーダー（MAIN world）。権限 API・通信・保存を持たない。
-//
-// なぜ MAIN world か:
-//   並べ替え種別（data.sort）とライブ配信中・新着の印は Polymer の guide 要素の `.data` にしかなく、
-//   isolated world からは読めない。ここで読み取り、postMessage で isolated 側へ渡す。
-//   guide の形は 2 通りある:
-//     - 旧: 登録チャンネルが独立した ytd-guide-section-renderer（data.sort が CHANNEL_*）
-//     - 新（2026-12〜）: guide 全体が 1 つの ytd-guide-section-renderer になり、登録チャンネルはその中の
-//       ytd-guide-collapsible-section-entry-renderer（data.headerEntry が登録チャンネルの見出し、
-//       data.sectionItems が項目）。data.sort は無いため sort は SORT_UNKNOWN で返す。
-//
-// 動作:
-//   - isolated world からの request（UUID の id 付き）に対して、登録チャンネル section の項目を
-//     guide データの順で guide-subs として返す。DOM・イベント・通信・保存には一切触れない。
 (() => {
   "use strict";
   const CHANNEL = "__cpa_youtube_guide_subs_v1";
@@ -24,12 +10,9 @@
   const MAX_DEPTH = 10;
   const MAX_NODES = 20000;
   const NEW_CONTENT = "GUIDE_ENTRY_PRESENTATION_STYLE_NEW_CONTENT";
-  // 新しい guide には並べ替え種別が無い。actions.js の SearchFixer.GUIDE_SORT_UNKNOWN と一致させる。
   const SORT_UNKNOWN = "GUIDE_SORT_UNKNOWN";
-  // 新しい guide の登録チャンネル見出し（ロケール非依存の印）。
   const SUBS_HEADER_ID = "subscriptions-channels-header";
   const SUBS_BROWSE_ID = "FEsubscriptions";
-  // 「もっと見る / 折りたたむ」の操作項目。登録チャンネルではない（browseId は FEchannels）。
   const SKIP_KEYS = new Set(["expanderItem", "collapserItem"]);
 
   const str = (value) => (typeof value === "string" ? value : "");

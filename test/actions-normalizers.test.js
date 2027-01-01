@@ -24,8 +24,6 @@ const X_DEFAULTS = {
   mediaExpand: false, mediaAspectRatio: false, imageDownload: false,
 };
 
-// 公開経路で観測できる既定値はすべて false のため、`stored[key] === false` で false を採る分岐は
-// 「既定値のまま」と区別できない（到達できても結果が変わらない）。ここでは「false は false のまま」を固定する。
 describe("mergeBooleanFeatures（各クリーナーの mergeFeatures 経由）", () => {
   const merge = (stored) => G.TikTokCleaner.mergeFeatures(stored);
 

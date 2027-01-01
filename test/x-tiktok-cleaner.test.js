@@ -1,12 +1,5 @@
 "use strict";
 
-// x-cleaner.js（クラス付与・「フォロー中」タブ切替）と tiktok-cleaner.js（クラス付与）。
-// CleanerCore は購読設定を捕まえるだけの偽物にし、onUpdate を直接呼んで駆動する。
-// 押し下げ判定: 対象は IIFE 内のクロージャで、DOM・タイマー・observer に依存するため純粋関数へ移せない。
-// 全 describe を「残す（src は取り出し不可）」とする。取り出し候補は src/content/x-cleaner.js の
-// switchToFollowingTab（:141、cccc max=9。タブ選択状態と試行済みフラグの判定）。
-// x-cleaner の純粋部分（isHomePath・mergeFeatures）は actions のテストが持つ。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -341,6 +334,16 @@ describe("x-cleaner.js", () => {
       assert.deepStrictEqual(tabs.map((tab) => tab.clicks), [0, 0]);
     });
 
+    it("利用者が「おすすめ」を選んだ後は監視を外し、OFF→ON でも張り直さない", () => {
+      const { h, tabs } = setup({ forYou: false, following: true });
+      h.runFrames();
+      select(h, tabs, 0);
+      assert.deepStrictEqual([h.observers[0].disconnected, h.pendingFrames(), h.pendingTimeouts()], [true, 0, []]);
+      h.update({ features: G.XCleaner.mergeFeatures({}) });
+      h.update(on("followingTabDefault"));
+      assert.deepStrictEqual([h.observers.length, h.pendingFrames(), tabs.map((tab) => tab.clicks)], [1, 0, [0, 0]]);
+    });
+
     it("ホームを離れて戻ったとき X が「おすすめ」で描き直したら切り替える", () => {
       const { h, tabs } = setup({ forYou: false, following: true });
       h.runFrames();
@@ -518,7 +521,6 @@ describe("x-cleaner.css の広告投稿", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "content", "x-cleaner.css"), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "");
   const selector = /html\.__cpa-x-promoted ([^{]+?)\s*\{/.exec(css)[1];
-  // 偽 DOM は :has() / :not() を解釈しないため、「セル:has(印:not(除外))」の形に分けて評価する。
   const [, cellSelector, markSelector, excluded] = /^(.+?):has\((.+?)(?::not\((.+)\))?\)$/.exec(selector);
   const hides = (cell) => cell.matches(cellSelector)
     && cell.querySelectorAll(markSelector).some((mark) => !excluded || !mark.matches(excluded));
@@ -540,8 +542,6 @@ describe("x-cleaner.css の広告投稿", () => {
 });
 
 describe("tiktok-cleaner.js", () => {
-  // cccc 判定: applyBodyClasses は max=3（regex=yes はコメント中の「/rere」を数えた誤検出）。
-  // 条件分岐は 3 つだけなので、結果ごとに 1 例ずつに留める。
   const onTt = (...keys) => ({ active: true, features: G.TikTokCleaner.mergeFeatures(Object.fromEntries(keys.map((key) => [key, true]))) });
 
   it("a top frame subscribes once with the TikTok keys and action", () => {

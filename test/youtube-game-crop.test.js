@@ -1,7 +1,4 @@
 "use strict";
-// ゲーム画面拡大の純粋な計算（共有部品 crop-core.js の __cpaCrop と、YouTube 固有の SearchFixer.GAME_CROP）。
-// DOM を使う描画は youtube-game-crop-render.test.js、ハンドルでの調整と範囲エディタは crop-core.test.js が見る。
-// cccc 基準: normalizeRegion / regionFromPoints / computeView は low（max <= 5）で新規には書かない。既存の検証は形だけ整えて残す。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -15,7 +12,6 @@ for (const file of ["src/shared/ui-localizer.js", "src/lib/actions-core.js", "sr
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8"), context, { filename: "src/content/crop-core.js" });
 const Crop = context.SearchFixer.GAME_CROP;
 const Core = context.__cpaCrop;
-// vm 内で作られたオブジェクトはプロトタイプが別物なので、比較は JSON 経由にする。
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
 
 describe("normalizeRegion", () => {
@@ -144,7 +140,6 @@ describe("channelKey", () => {
   });
   it("a m.youtube.com URL is read by its path", () => { assert.equal(Crop.channelKey("https://m.youtube.com/@Foo"), "@foo"); });
 
-  // 壊れた % シーケンスの href（DOM 由来）は保存対象外として null を返す。
   it("a malformed percent sequence has no channel", () => {
     assert.equal(Crop.channelKey("/@%E0%A4%A"), null);
   });
@@ -156,7 +151,6 @@ describe("computeView", () => {
   const region = { x: 0, y: 0, w: 0.5, h: 0.5 };
 
   describe("a 1920x1080 video that fills a 1280x720 player", () => {
-    // 範囲は左 5%・上 8%・幅 70%・高さ 70% で 896x504。縦横比は保たれ、倍率は小さい方の軸に合わせる。
     const content = { left: 0, top: 0, width: 1280, height: 720 };
     const view = Core.computeView({ x: 0.05, y: 0.08, w: 0.7, h: 0.7 }, content, { width: 1280, height: 720 });
 
@@ -177,7 +171,6 @@ describe("computeView", () => {
   });
 
   it("a letterboxed video clips in element coordinates and excludes the margin outside the element", () => {
-    // 要素は 1000x600、映像は 1000x562.5 で上下に黒帯（18.75px）。映像全体の範囲なので clip は映像部分だけを残す。
     const box = { left: 0, top: 0, width: 1000, height: 600 };
     const content = { left: 0, top: 18.75, width: 1000, height: 562.5 };
     const view = Core.computeView({ x: 0, y: 0, w: 1, h: 1 }, content, { width: 1000, height: 600 }, box);

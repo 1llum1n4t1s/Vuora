@@ -1,4 +1,3 @@
-// 手動バックアップの許可リスト。認証、キャッシュ、同期制御情報は含めない。
 (() => {
   "use strict";
   const K = StorageKeys;
@@ -11,7 +10,6 @@
     K.VOLUME_BOOSTER_NIGHT_MODE_ENABLED, K.VOLUME_BOOSTER_BASS_CUT_ENABLED,
     K.VOLUME_BOOSTER_MUTED_ENABLED, K.VOLUME_BOOSTER_EQ_ENABLED);
   for (const key of booleanKeys) add(key, false, (v) => typeof v === "boolean");
-  // 廃止済みの SearchFixer 機能キー。旧バックアップ・旧保存値は受け付け、正規化時にその項目だけ落とす。
   const retiredSearchFixerKeys = new Set(["connectionMonitor", "removeShorts", "centerTitle",
     "fullWidthDesc", "removeTopicsSection", "removeBreakingNewsSection"]);
   for (const [key, spec] of [[K.SEARCH_FIXER_FEATURES, SearchFixer],
@@ -57,7 +55,6 @@
     if (object(normalized)) return object(value) && Object.keys(value).length === Object.keys(normalized).length && Object.entries(normalized).every(([key, item]) => Object.hasOwn(value, key) && sameShapeAndValues(value[key], item));
     return value === normalized;
   };
-  // NG ワードは丸めて取り込まない。正規化で変わる値（上限超え・空行・重複など）は拒否する。
   add(K.SEARCH_FIXER_NG_WORDS, [], (v) =>
     Array.isArray(v) && sameShapeAndValues(v, SearchFixer.normalizeNgWords(v)), SearchFixer.normalizeNgWords);
   add(K.YOUTUBE_PLAYER_SETTINGS, SearchFixer.PLAYER_CONTROLS.DEFAULT_SETTINGS, (v) =>
@@ -102,7 +99,6 @@
       const flags = Object.values(record[key]);
       items.push({ id, on: flags.filter(Boolean).length, total: flags.length });
     }
-    // Amazon は 1 つのオブジェクトではなく 3 つの独立した *_ENABLED なので、有効数 / 全数へ数え直す。
     const amazonKeys = [K.AMAZON_DELIVERY_TOTAL_ENABLED, K.AMAZON_RANKING_JUMP_ENABLED, K.AMAZON_MERCHANT_INFO_ENABLED];
     const amazonPresent = amazonKeys.filter((key) => Object.hasOwn(record, key));
     if (amazonPresent.length > 0) {
@@ -124,7 +120,6 @@
     const settings = {};
     for (const [key, rule] of rules) {
       let value = Object.hasOwn(stored, key) ? stored[key] : rule.fallback;
-      // 旧上限 600 の時代に保存された音量だけ現上限へ丸める（parse の検証は緩めない）。
       if (key === K.VOLUME_BOOSTER_LAST_GAIN && Number.isFinite(value) && value > VolumeBooster.MAX && value <= 600) {
         value = VolumeBooster.clampValue(value);
       }

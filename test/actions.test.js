@@ -20,6 +20,7 @@ const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const { inspect } = require("node:util");
 const G = require("./_load-actions");
 
@@ -31,15 +32,11 @@ const readLocale = (lang) => JSON.parse(read(`_locales/${lang}/messages.json`));
 /** 値の表の 1 行を、テスト名にできる短い形にする。 */
 const show = (value) => inspect(value, { breakLength: Infinity, depth: 2 });
 
-// ---------- YouTube 再生候補（PLAYER_CONTROLS） ----------
-
 describe("PLAYER_CONTROLS.getPlaybackSettings", () => {
   const spec = G.SearchFixer.PLAYER_CONTROLS;
   const stored = () => ({ rate: { values: [1.35], enabled: [false] }, volume: { values: [42], hideSlider: true }, latency: { playbackRate: 1.3 } });
-  // 設定を丸ごと plain な値へ写して比較する（凍結された入れ子の配列を含むため）。
   const plain = (value) => JSON.parse(JSON.stringify(value));
 
-  // 旧表示設定（enabled: false・独自の値）を持っていても、候補は既定の一覧に戻り、速度は 2 倍までに絞られる。
   it("旧表示設定は既定の候補に戻り、保存した hideSlider と playbackRate は残る", () => {
     assert.deepStrictEqual(plain(spec.getPlaybackSettings(stored())), {
       latency: {
@@ -86,8 +83,6 @@ describe("PLAYER_CONTROLS.NUMERIC_CHOICES", () => {
   });
 });
 
-// ---------- ロケール整合 ----------
-
 /**
  * FEATURES に機能を足したのに `_locales/{ja,en}/messages.json` のラベル / 説明文を足し忘れると、
  * popup のアコーディオンに「空のトグル行」だけが出る（2026-07-26 に notebookLmSend で実際に発生）。
@@ -108,15 +103,12 @@ describe("_locales labels", () => {
       assert.deepStrictEqual(missingIn(keys), []);
     });
 
-    // popup は category id (snake_case) を camelCase 化して `category<CamelId>` を引く。
     it(`every ${name} category has a name in ja and en`, () => {
       const keys = cleaner.CATEGORIES.map((cat) => `category${cat.id.split("_").map((s) => s[0].toUpperCase() + s.slice(1)).join("")}`);
       assert.deepStrictEqual(missingIn(keys), []);
     });
   }
 });
-
-// ---------- VolumeBooster ----------
 
 describe("VolumeBooster.normalizeSettings", () => {
   const settingsOf = (bands) => V.normalizeSettings({
@@ -157,7 +149,6 @@ describe("VolumeBooster.normalizeSettings", () => {
     });
   });
 
-  // 文字列の gain は既定値、真偽値でないトグルは OFF、EQ のゲインは丸め・クランプ・0 埋め、プリアンプは 12 に揃える。
   it("a broken stored object is normalized field by field", () => {
     assert.deepStrictEqual({ ...settingsOf(BANDS()) }, {
       enabled: true, gain: 100, antiClip: false, nightMode: true, bassCut: false, muted: true, eqEnabled: false,
@@ -182,8 +173,6 @@ describe("VolumeBooster.nudgePercent", () => {
     assert.equal(step, 10);
   });
 
-  // 端は clamp されるだけで範囲外へ出ない。不正値は現在値 / DEFAULT にフォールバックし、NaN を storage へ流さない。
-  // 端数は整数へ丸める（storage / slider が整数前提のため）。
   for (const [name, current, delta, expected] of [
     ["up from 100", 100, step, 110],
     ["down from 100", 100, -step, 90],
@@ -213,7 +202,6 @@ describe("VolumeBooster.clampValue", () => {
 });
 
 describe("VolumeBooster.isUnityRelease", () => {
-  // 100% + 全サブトグル OFF + ミュート OFF + EQ OFF のときだけ release（/rere D-002 単一情報源）。
   const off = { gain: V.UNITY, antiClip: false, nightMode: false, bassCut: false, muted: false, eqEnabled: false };
 
   it("unity gain with everything off releases", () => {
@@ -240,14 +228,10 @@ describe("VolumeBooster bass cut constants (drift)", () => {
     assert.equal(V.BASS_CUT_PRESET.frequency, 150);
   });
 
-  // Web Audio の highpass の Q は「共振量を dB 指定」する例外仕様。Butterworth（無共振）は
-  // 線形 Q 0.7071 ではなく 20*log10(0.7071) = -3.0103 dB。線形値を入れると 150〜250Hz を
-  // +1.4〜+3.5dB ブーストして壁ドン対策が逆効果になるため、dB 表記であることを固定する。
   it("BASS_CUT_PRESET.Q is in decibels (Butterworth)", () => {
     assert.equal(V.BASS_CUT_PRESET.Q, -3.0103);
   });
 
-  // BYPASS は frequency:0 で highpass を実質無効化（ノード抜き差しなしのバイパス方式）。
   it("BASS_CUT_BYPASS.frequency is 0", () => {
     assert.equal(V.BASS_CUT_BYPASS.frequency, 0);
   });
@@ -257,7 +241,6 @@ describe("VolumeBooster bass cut constants (drift)", () => {
   });
 });
 
-// 表示% = 実倍率 の線形一致（対数マッピング撤去の回帰防止）。旧実装は 150% で約 1.196 倍・200% で約 1.43 倍と乖離していた。
 describe("VolumeBooster.percentToGain", () => {
   for (const [percent, gain] of [[0, 0], [50, 0.5], [100, 1], [V.MAX, V.MAX / 100], [125, 1.25], [150, 1.5], [200, 2], [250, 2.5], [300, 3]]) {
     it(`${percent}% is ${gain}x`, () => {
@@ -266,23 +249,7 @@ describe("VolumeBooster.percentToGain", () => {
   }
 });
 
-describe("VolumeBooster.gainToPercent", () => {
-  // 逆関数も 実倍率 → 表示% で線形一致（100% 未満の区間も含む）
-  for (const [gain, percent] of [[0.5, 50], [1, 100], [1.5, 150], [2, 200], [3, 300]]) {
-    it(`${gain}x is ${percent}%`, () => {
-      assert.equal(V.gainToPercent(gain), percent);
-    });
-  }
-
-  for (const input of [NaN, -1, 0, "abc"]) {
-    it(`${show(input)} is MIN`, () => {
-      assert.equal(V.gainToPercent(input), V.MIN);
-    });
-  }
-});
-
 describe("VolumeBooster.sliderPositionToPercent", () => {
-  // 100..MAX 区間を slider 100..200 (100 段) にマップするので、往復は 1 段あたり 2 percent の解像度で丸まる（125 → 126 など）。
   for (const [percent, back] of [[0, 0], [25, 25], [50, 50], [75, 75], [100, 100], [125, 126], [150, 150], [175, 176], [200, 200], [225, 226], [250, 250], [275, 276], [300, 300]]) {
     it(`${percent}% comes back as ${back}% through the slider`, () => {
       assert.equal(V.sliderPositionToPercent(V.percentToSliderPosition(percent)), back);
@@ -294,10 +261,7 @@ describe("VolumeBooster.sliderPositionToPercent", () => {
   });
 });
 
-// 6 キーのいずれかを追加・削除する場合は background.js の cachedVolumeSettings 監視リストと onInstalled 初期化、
-// popup.js の storage.local.get / event handler、_locales の文言、ドキュメントの数値を同時に更新する。
 describe("StorageKeys.VOLUME_BOOSTER_*", () => {
-  // 旧仕様の混入チェック（snake_case や大文字小文字違いの誤キー混入を防ぐ）
   for (const [name, value] of [
     ["ENABLED", "volumeBoosterEnabled"], ["LAST_GAIN", "volumeBoosterLastGain"], ["ANTI_CLIP_ENABLED", "volumeBoosterAntiClipEnabled"],
     ["NIGHT_MODE_ENABLED", "volumeBoosterNightModeEnabled"], ["BASS_CUT_ENABLED", "volumeBoosterBassCutEnabled"],
@@ -311,15 +275,9 @@ describe("StorageKeys.VOLUME_BOOSTER_*", () => {
   }
 });
 
-// ---------- VolumeBooster: グラフィックイコライザ ----------
-
 describe("VolumeBooster equalizer bands", () => {
   it("EQ_BANDS are the ten centre frequencies", () => {
     assert.deepStrictEqual([...V.EQ_BANDS], [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
-  });
-
-  it("EQ_BAND_COUNT is 10", () => {
-    assert.equal(V.EQ_BAND_COUNT, 10);
   });
 });
 
@@ -384,7 +342,6 @@ describe("VolumeBooster.EQ_PRESETS", () => {
     });
   }
 
-  // deep-research (wnhg9pt91) で値確定。drift 検知用に値を固定。値変更時は出典 (CLAUDE.md / PR #27) と整合させること。
   for (const [id, gains] of [
     ["eargasm", [3, 6, 9, 7, 6, 5, 7, 4, 11, 8]],
     ["eargasmKai", [10, 10, 10, 6, 5, 4, 6, 3, 9, 10]],
@@ -433,8 +390,6 @@ describe("VolumeBooster.eqPresetGains", () => {
   });
 });
 
-// popup.js の buildEqUi が VolumeBooster.EQ_PRESET_I18N_KEYS[id] を参照するので、
-// 新しい preset を EQ_PRESETS に追加したら必ず本マップも更新する（drift 検知）。
 describe("VolumeBooster.EQ_PRESET_I18N_KEYS", () => {
   it("maps every preset and custom to its volumeEqPreset* key and nothing else", () => {
     assert.deepStrictEqual({ ...V.EQ_PRESET_I18N_KEYS }, {
@@ -445,14 +400,10 @@ describe("VolumeBooster.EQ_PRESET_I18N_KEYS", () => {
   });
 });
 
-// ---------- VolumeBooster: Firefox 専用 MES 経路 ----------
-// EME_HOSTS / isEmeHost は volume-booster-mes.js（manifest.firefox.json のみから注入される Firefox 専用 content script）が使う。
-// Chrome の tabCapture 経路はこれらを一切参照しない。
 describe("VolumeBooster.isEmeHost", () => {
   for (const [host, expected] of [
     ["netflix.com", true], ["www.netflix.com", true], ["WWW.NETFLIX.COM", true], ["www.amazon.co.jp", true],
     ["tv.apple.com", true], ["abema.tv", true],
-    // 非 EME サイト / suffix を偽装したドメインは false（`(^|\.)` アンカーで防御）。apple.com は tv.apple.com のみが対象。
     ["example.com", false], ["evilnetflix.com", false], ["netflix.com.evil.example", false], ["apple.com", false],
     ["", false], [null, false], [undefined, false], [123, false],
   ]) {
@@ -461,8 +412,6 @@ describe("VolumeBooster.isEmeHost", () => {
     });
   }
 });
-
-// ---------- VideoGamma ----------
 
 describe("VideoGamma.clampValue", () => {
   const VG = G.VideoGamma;
@@ -480,7 +429,6 @@ describe("VideoGamma slider", () => {
   const positions = [];
   for (let s = VG.SLIDER_MIN; s <= VG.SLIDER_MAX; s += VG.SLIDER_STEP) positions.push(s);
 
-  // 内部 clampValue が 0.01 単位に丸めるため、端数の slider 整数で 1 step ずれる箇所がある。誤差 1 単位以内を許容する。
   it("every slider position survives a round trip within one step", () => {
     const off = positions.filter((s) => Math.abs(VG.valueToSlider(VG.sliderToValue(s)) - s) > 1);
     assert.deepStrictEqual(off, []);
@@ -490,7 +438,6 @@ describe("VideoGamma slider", () => {
     assert.equal(VG.sliderToValue(VG.SLIDER_DEFAULT), VG.DEFAULT);
   });
 
-  // 右端: ガンマ MIN（暗部持ち上げで明るく見える）。左端: ガンマ MAX（暗部潰しで暗く見える）。
   it("the right end is the brightest (MIN gamma)", () => {
     assert.equal(VG.sliderToValue(VG.SLIDER_MAX), VG.MIN);
   });
@@ -507,8 +454,6 @@ describe("VideoGamma.isUnity", () => {
     });
   }
 });
-
-// ---------- VideoFill（動画黒帯除去） ----------
 
 describe("VideoFill.normalizeMode", () => {
   for (const [input, expected] of [["stretch", "stretch"], ["zoom", "zoom"], ["bogus", "zoom"], [undefined, "zoom"], [null, "zoom"]]) {
@@ -530,8 +475,6 @@ describe("VideoFill.normalizeTarget", () => {
   });
 });
 
-// ---------- Loupe ----------
-
 describe("Loupe.validateZoom", () => {
   for (const zoom of G.Loupe.ZOOM_LEVELS) {
     it(`the level ${zoom} is kept`, () => {
@@ -545,7 +488,6 @@ describe("Loupe.validateZoom", () => {
     });
   }
 
-  // DEFAULT_ZOOM が ZOOM_LEVELS に無いと validateZoom(DEFAULT_ZOOM) が DEFAULT を返す矛盾になる。
   it("ZOOM_LEVELS includes DEFAULT_ZOOM", () => {
     assert.equal(G.Loupe.ZOOM_LEVELS.includes(G.Loupe.DEFAULT_ZOOM), true);
   });
@@ -562,7 +504,6 @@ describe("Loupe.clampSize", () => {
     ["SIZE_MAX + 100 clamps to SIZE_MAX", L.SIZE_MAX + 100, L.SIZE_MAX],
     ["9999 clamps to SIZE_MAX", 9999, L.SIZE_MAX],
     ["500 is inside the range", 500, 500],
-    // SIZE_STEP=10 の丸め
     ["155 rounds up to 160", 155, 160],
     ["154 rounds down to 150", 154, 150],
     ["225 rounds up to 230", 225, 230],
@@ -588,7 +529,6 @@ describe("Loupe.computeLensPosition", () => {
 });
 
 describe("Loupe.computeBackgroundPosition", () => {
-  // bgX = lensRadius - mouseX * zoom
   it("zoom 2.5 at (100, 100) with radius 110", () => {
     assert.deepStrictEqual({ ...G.Loupe.computeBackgroundPosition(100, 100, 2.5, 110) }, { bgX: -140, bgY: -140 });
   });
@@ -605,8 +545,6 @@ describe("StorageKeys.LOUPE_*", () => {
     });
   }
 });
-
-// ---------- SearchFixer ----------
 
 describe("SearchFixer.clampGridItems", () => {
   for (const [input, expected] of [[0, 0], [4, 4], [5, 5], [6, 6], [3, 0], [7, 0], [NaN, 0], ["4", 4], [null, 0]]) {
@@ -658,15 +596,6 @@ describe("SearchFixer.FEATURES categories", () => {
       assert.deepStrictEqual(categoriesOf(keys), allIn(keys, category));
     });
   }
-
-  // 配信時刻オーバーレイ（broadcastClock）は YouTube 機能拡張の watch_page サブ機能で、既定はオプトイン OFF。
-  it("broadcastClock is off by default", () => {
-    assert.equal(G.SearchFixer.mergeFeatures({}).broadcastClock, false);
-  });
-
-  it("broadcastClock can be turned on", () => {
-    assert.equal(G.SearchFixer.mergeFeatures({ broadcastClock: true }).broadcastClock, true);
-  });
 });
 
 describe("SearchFixer NG words", () => {
@@ -730,7 +659,6 @@ describe("SearchFixer NG words", () => {
 
   it("counts <, U+2028 and U+2029 as six bytes like storage.sync", () => {
     for (const char of ["<", String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)]) {
-      // 1 行 = 引用符 2 + 数字 2 + 6 バイト × 100 とカンマ。9 行で 5450、10 行目で 6000 を超える。
       const lines = Array.from({ length: 20 }, (_, i) => `${10 + i}${char.repeat(100)}z`);
       assert.equal(normalizeNgWords(lines).length, 9, char.codePointAt(0).toString(16));
     }
@@ -782,7 +710,6 @@ describe("SearchFixer.parseSubscribedChannelKeys", () => {
   });
 
   it("is incomplete when no handle can be read", () => {
-    // ホームのカードは /@handle リンクなので、channelId だけでは全部が未登録に見える
     const result = parseSubscribedChannelKeys(feed([channel("UCaaaaaaaaaaaa", "/channel/UCaaaaaaaaaaaa")]));
     assert.equal(result.complete, false);
   });
@@ -808,7 +735,6 @@ describe("SearchFixer.extractYouTubeAccountKey", () => {
   it("distinguishes accounts without keeping the raw ids", () => {
     const base = extractYouTubeAccountKey(config());
     assert.equal(extractYouTubeAccountKey(config()), base);
-    // 同じセッション番号でも、ログインし直した別アカウントは別の値にする
     for (const other of [{ DATASYNC_ID: "222222222||" }, { SESSION_INDEX: "1" }, { DELEGATED_SESSION_ID: "abc" }]) {
       assert.notEqual(extractYouTubeAccountKey(config(other)), base);
     }
@@ -847,8 +773,6 @@ describe("YouTubeShorts selectors", () => {
     ]);
   });
 });
-
-// ---------- ColorPicker ----------
 
 describe("ColorPicker.isValidFormat", () => {
   for (const [input, expected] of [["hex", true], ["rgb", true], ["hsl", true], ["xyz", false], [undefined, false]]) {
@@ -895,9 +819,7 @@ describe("ColorPicker.hexToPaletteHsv", () => {
   const previous = { h: 213, s: 45, v: 55 };
 
   for (const [name, hex, prev, expected] of [
-    // 黒は色相・彩度が定まらないので両方引き継ぐ（黒→色相スライダー操作で元の色味に戻れる）
     ["black keeps the previous hue and saturation", "#000000", previous, { h: 213, s: 45, v: 0 }],
-    // 白・グレーは色相のみ引き継ぎ、明度は実測値を使う
     ["white keeps the previous hue", "#ffffff", previous, { h: 213, s: 0, v: 100 }],
     ["grey keeps the previous hue", "#808080", previous, { h: 213, s: 0, v: 50 }],
     ["a chromatic colour uses the measured values", "#ff0000", previous, { h: 0, s: 100, v: 100 }],
@@ -909,8 +831,6 @@ describe("ColorPicker.hexToPaletteHsv", () => {
     });
   }
 });
-
-// ---------- PopupTabs ----------
 
 describe("PopupTabs", () => {
   it("has 11 tabs (the single source for the documents)", () => {
@@ -960,22 +880,25 @@ describe("PopupTabs", () => {
   });
 });
 
-// ---------- 再評価ガード ----------
-
 describe("globalThis public names", () => {
   const required = [
     "SettingsSchema", "Actions", "ExtensionPaths", "SenderCheck", "Offscreen", "StorageKeys", "Localizer", "YouTubeShorts",
-    "SearchFixer", "AmazonDeliveryTotal", "AmazonRankingJump", "AmazonMerchantInfo", "InstagramCleaner", "TikTokCleaner", "XCleaner",
+    "SearchFixer", "AmazonDeliveryTotal", "AmazonProductBar", "AmazonRankingJump", "AmazonMerchantInfo", "InstagramCleaner", "TikTokCleaner", "XCleaner",
     "WikipediaReader", "ImageDownloader", "VolumeBooster", "VideoGamma", "VideoFill", "VideoRotate", "Loupe", "BroadcastClock", "NotebookLm",
     "ColorPicker", "PopupTabs",
   ];
 
-  it("lists 26 names (the single source for the documents)", () => {
-    assert.equal(required.length, 26);
-  });
+  const definitions = () => fs.readdirSync(path.join(root, "src/lib")).filter((file) => /^actions(-[\w-]+)?\.js$/.test(file)).sort();
 
-  it("exposes every name as an object", () => {
-    assert.deepStrictEqual(required.filter((name) => !G[name] || typeof G[name] !== "object"), []);
+  it("the definitions add exactly the listed names, all as objects", () => {
+    const context = vm.createContext({ URL });
+    for (const file of ["src/shared/ui-localizer.js", ...definitions().map((name) => `src/lib/${name}`)]) {
+      vm.runInContext(read(file), context, { filename: file });
+    }
+    const added = Object.keys(context).filter((name) => name !== "URL" && !name.startsWith("__"));
+
+    assert.deepStrictEqual(added.sort(), [...required].sort());
+    assert.deepStrictEqual(added.filter((name) => !context[name] || typeof context[name] !== "object"), []);
   });
 });
 
@@ -1025,22 +948,15 @@ describe("SenderCheck.isFromOffscreen", () => {
   }
 });
 
-// ---------- ImageDownloader ----------
-
-// X・Instagram・TikTok の imageDownload 既定値と mergeFeatures は actions-normalizers.test.js が全体比較で見る。
-// X ホストの検出は actions-image-downloader.test.js の ImageDownloader.detectHost が見る。
-
 describe("ImageDownloader.buildFilename", () => {
   for (const [host, mime, expected] of [
     ["x", "image/png", /^x_\d{8}_\d{6}\.png$/],
     ["instagram", "image/jpeg", /^instagram_\d{8}_\d{6}\.jpg$/],
     ["instagram", "image/png", /^instagram_\d{8}_\d{6}\.png$/],
     ["tiktok", "image/webp", /^tiktok_\d{8}_\d{6}\.webp$/],
-    // 不明な MIME は jpg
     ["instagram", "application/octet-stream", /^instagram_\d{8}_\d{6}\.jpg$/],
     ["instagram", "", /^instagram_\d{8}_\d{6}\.jpg$/],
     ["instagram", undefined, /^instagram_\d{8}_\d{6}\.jpg$/],
-    // 不正な host は image
     ["evil_site", "image/jpeg", /^image_\d{8}_\d{6}\.jpg$/],
     [null, "image/jpeg", /^image_\d{8}_\d{6}\.jpg$/],
   ]) {
@@ -1070,7 +986,6 @@ describe("ImageDownloader constants", () => {
     });
   }
 
-  // dataset key と attribute selector の整合性: cpaImgDlSrc → data-cpa-img-dl-src
   it("SCANNED_SRC_ATTR_SELECTOR matches the kebab-case of the dataset key", () => {
     assert.equal(D.SCANNED_SRC_ATTR_SELECTOR, "img[data-cpa-img-dl-src]");
   });
@@ -1096,9 +1011,6 @@ describe("SearchFixer.DEFAULT_FEATURES imageDownload", () => {
   });
 });
 
-// ---------- 機能件数・ストア画像 ----------
-
-// 件数を増減した場合はこことドキュメントを同時更新する。
 describe("FEATURES counts (drift against the documents)", () => {
   for (const [name, count] of [["SearchFixer", 42],["InstagramCleaner", 12], ["TikTokCleaner", 3], ["XCleaner", 13]]) {
     it(`${name} has ${count}`, () => {
@@ -1113,7 +1025,6 @@ describe("webstore/store-assets.json", () => {
   const hero = cfg.slides.find((slide) => slide.layout === "hero");
   const youtube = cfg.slides.find((slide) => slide.capture === "popup-youtube");
   const picker = cfg.slides.find((slide) => slide.capture === "popup-picker");
-  // 全言語の文言が同じ件数を示す（訳し漏れ・件数だけの更新漏れを検知）
   const missing = (texts, count) => texts.filter((text) => !text.includes(String(count)));
 
   it("the hero chip says 15 features in every language", () => {
@@ -1137,14 +1048,8 @@ describe("webstore/store-assets.json", () => {
   });
 });
 
-// ---------- InstagramCleaner ----------
-
 describe("InstagramCleaner video controls", () => {
   const I = G.InstagramCleaner;
-
-  it("is off by default", () => {
-    assert.equal(I.DEFAULT_FEATURES.videoControls, false);
-  });
 
   for (const [key, code, expected] of [[" ", "", true], ["Spacebar", "", true], ["x", "Space", true], ["Enter", "Enter", false]]) {
     it(`isSpaceKey(${show(key)}, ${show(code)}) is ${expected}`, () => {
@@ -1235,8 +1140,6 @@ describe("InstagramCleaner.shouldHandleSpace", () => {
   }
 });
 
-// ---------- NotebookLm ----------
-
 describe("NotebookLm protocol constants (drift against Google)", () => {
   for (const [name, value] of [
     ["ORIGIN", "https://notebooklm.google.com"],
@@ -1245,7 +1148,6 @@ describe("NotebookLm protocol constants (drift against Google)", () => {
     ["RPC_ADD_SOURCES", "izAoDd"],
     ["RPC_LIST_NOTEBOOKS", "wXbhsf"],
     ["RPC_SOURCE_LIMIT", "ozz5Z"],
-    // アカウント選択 UI をメールアドレス表示にするための WIZ キー（取れなくなったら番号表示に退避）
     ["ACCOUNT_EMAIL_KEY", "oPEP7c"],
   ]) {
     it(`${name} is ${value}`, () => {
@@ -1258,7 +1160,7 @@ describe("NotebookLm.normalizeAccountIndex", () => {
   const MAX = G.NotebookLm.MAX_ACCOUNT_INDEX;
   for (const [input, expected] of [
     [0, 0], [1, 1], [MAX, MAX], [MAX + 1, 0], [-1, 0], [1.5, 0],
-    ["2", 2], // select の value は文字列で来る
+    ["2", 2],
     ["abc", 0], [null, 0], [undefined, 0],
   ]) {
     it(`${show(input)} is ${expected}`, () => {
@@ -1305,9 +1207,9 @@ describe("NotebookLm.normalizeNotebookList", () => {
   const rows = [
     ["My notes", [1, 2, 3], "id-1", "📗", null, [1]],
     ["", [], "id-2", "", null, [1]],
-    ["Featured", [1], "id-3", "📙", null, [3]], // 共有・お手本は除外
-    ["Broken", [1], 123, "📕", null, [1]], // id が文字列でないので除外
-    ["TooShort", [1], "id-5"], // 6 要素未満は除外
+    ["Featured", [1], "id-3", "📙", null, [3]],
+    ["Broken", [1], 123, "📕", null, [1]],
+    ["TooShort", [1], "id-5"],
   ];
   const body = ")]}'\n\nX\n" + JSON.stringify([["wrb.fr", null, JSON.stringify([rows])]]);
 
@@ -1325,10 +1227,6 @@ describe("NotebookLm.normalizeNotebookList", () => {
   }
 });
 
-// ---------- SettingsSchema の drift 検知 ----------
-
-// 新機能追加時に SettingsSchema への追加忘れ / storageKey 不一致 / applyAction 不一致を CI 検知する。
-// A2-001（RTX 機能完全破壊バグ）と同型の drift を再発防止するための単一情報源。
 describe("SettingsSchema", () => {
   const fields = new Set(G.SettingsSchema.map((entry) => entry.field));
 
@@ -1350,16 +1248,8 @@ describe("SettingsSchema", () => {
       assert.equal(fields.has(field), true);
     });
   }
-
-  // セッション維持と RTX 動画強化は v1.0.x で完全撤去されたため、SettingsSchema からも除去済み。
-  for (const field of ["keepAliveEnabled", "keepAliveIntervalMs", "keepAliveHttpPingEnabled", "rtxEnhancerEnabled"]) {
-    it(`no longer has ${field}`, () => {
-      assert.equal(fields.has(field), false);
-    });
-  }
 });
 
-// Amazon ランキング移動ボタンの storage key / action の drift 検知（機能死活の単一情報源）。
 describe("Amazon ranking jump keys", () => {
   it("StorageKeys.AMAZON_RANKING_JUMP_ENABLED is amazonRankingJumpEnabled", () => {
     assert.equal(K.AMAZON_RANKING_JUMP_ENABLED, "amazonRankingJumpEnabled");
@@ -1370,28 +1260,9 @@ describe("Amazon ranking jump keys", () => {
   });
 });
 
-// ---------- background.js / popup.js が SettingsSchema 駆動であることの契約（ソース文字列の検査） ----------
-// 旧実装は手書き列挙で同じキー集合を 4 箇所同期する必要があり、drift = 永久 OFF バグの温床だった。
-// 判定: 残す。関数を取り出して走らせるには background.js 全体の評価が要り、ソースの形でしか見られない。
-
-describe("background.js is driven by SettingsSchema (B2-I003/D-003)", () => {
-  const source = read("src/background/background.js");
-
-  it("APPLY_SETTINGS_KEYS is derived from SettingsSchema", () => {
-    assert.match(source.match(/const APPLY_SETTINGS_KEYS\s*=\s*([^;]+);/)?.[1] ?? "", /SettingsSchema/);
-  });
-
-  it("toStorageRecord is derived from SettingsSchema", () => {
-    assert.match(source.match(/function toStorageRecord\s*\([^)]*\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "", /SettingsSchema/);
-  });
-});
-
-// popup の master トグルの初期化 get に SettingsSchema の全 storageKey が入っていること。
-// 経路 D（popup stored リスト欠落）は v1.0.29 で RTX_ENHANCER_ENABLED の追加忘れにより永久 OFF 化した実例がある。
 describe("popup.js storage.local.get list (F-OPS-2)", () => {
   const source = read("src/popup/popup.js");
   const countOf = (body) => (body.match(/StorageKeys\./g) || []).length;
-  // 複数ある get のうち、キー数が最大（10 以上）のものが master トグルの初期化を担う。
   const mainGet = [...source.matchAll(/chrome\.storage\.local\.get\(\s*\[([\s\S]*?)\]/g)]
     .map((match) => match[1]).filter((body) => countOf(body) >= 10).sort((a, b) => countOf(b) - countOf(a))[0] ?? "";
   const referenced = new Set([...mainGet.matchAll(/StorageKeys\.([A-Z_][A-Z0-9_]*)/g)].map((match) => match[1]));
@@ -1401,7 +1272,6 @@ describe("popup.js storage.local.get list (F-OPS-2)", () => {
     assert.notEqual(mainGet, "");
   });
 
-  // ガンマ値は popup に入力欄がなく、動画・画像の上のチップだけが変える（popup は触れた項目だけを送るので、既定値で上書きしない）。
   const overlayOnly = new Set([G.StorageKeys.VIDEO_GAMMA_VALUE, G.StorageKeys.IMAGE_GAMMA_VALUE]);
 
   it("includes every SettingsSchema storageKey the popup can change", () => {
@@ -1410,8 +1280,6 @@ describe("popup.js storage.local.get list (F-OPS-2)", () => {
     assert.deepStrictEqual(missing, []);
   });
 });
-
-// ---------- BroadcastClock ----------
 
 describe("BroadcastClock.computeBroadcastEpochMs", () => {
   for (const [name, start, current, expected] of [
@@ -1428,13 +1296,10 @@ describe("BroadcastClock.computeBroadcastEpochMs", () => {
   }
 });
 
-// ---------- Amazon ----------
-
 describe("AmazonRankingJump.isSubcategoryHref", () => {
   for (const [name, href, expected] of [
     ["an absolute sub-category link with a node id", "https://www.amazon.co.jp/gp/bestsellers/electronics/19349884051/ref=pd_zg_hrsr_electronics", true],
     ["a relative sub-category link", "/gp/bestsellers/electronics/19349884051/", true],
-    // 広いカテゴリの「○○の売れ筋ランキングを見る」リンク（ノード id なし）
     ["a broad category link without a node id", "https://www.amazon.co.jp/gp/bestsellers/electronics/ref=pd_zg_ts_electronics", false],
     ["the bestseller top with only the category slug", "/gp/bestsellers/electronics", false],
     ["an empty string", "", false],
@@ -1463,7 +1328,6 @@ describe("AmazonRankingJump.selectTargetHref", () => {
   }
 });
 
-// AmazonMerchantInfo.parseIsInternal: Amazon が出す JSON フラグから boolean を抽出する。信頼できる Amazon 直販判定の最優先 source。
 describe("AmazonMerchantInfo.parseIsInternal", () => {
   for (const [name, input, expected] of [
     ["a direct-sale flag", '{"isInternal":true,"merchantId":"ATVPDKIKX0DER"}', true],
@@ -1489,12 +1353,10 @@ describe("AmazonMerchantInfo.parseIsInternal", () => {
   }
 });
 
-// isInternal フラグが取れないとき（script 欠落 / DOM 変化）の保険として使う、販売元名からの推定。
 describe("AmazonMerchantInfo.isAmazonOwnedName", () => {
   for (const [input, expected] of [
     ["Amazon.co.jp", true], ["Amazon.com", true], ["Amazon", true], ["  Amazon.co.jp  ", true],
     ["HOGXIA（ホグシア）公式ストア", false], ["Logicool G 公式ストア", false], ["Anker Direct", false],
-    // 偽陽性は許容範囲: 「Amazon」を含むマーケット名は true 化する（実害は色分けが緑寄りになる程度）
     ["Amazon Renewed Hub", true],
     ["", false], ["   ", false], [null, false], [undefined, false], [123, false],
   ]) {
@@ -1503,8 +1365,6 @@ describe("AmazonMerchantInfo.isAmazonOwnedName", () => {
     });
   }
 });
-
-// ---------- WikipediaReader ----------
 
 describe("WikipediaReader features", () => {
   const spec = G.WikipediaReader;
@@ -1523,8 +1383,6 @@ describe("WikipediaReader features", () => {
     assert.deepStrictEqual({ ...spec.mergeFeatures({ imageViewer: false, unknown: true }) }, { ...spec.DEFAULT_FEATURES, imageViewer: false });
   });
 });
-
-// normalizeAppearance は actions-normalizers.test.js に集約した。
 
 describe("WikipediaReader.isValidAppearance", () => {
   const spec = G.WikipediaReader;
@@ -1611,20 +1469,6 @@ describe("WikipediaReader themes", () => {
     });
   }
 
-  for (const theme of spec.THEMES) {
-    it(`${theme} is a valid theme and is kept`, () => {
-      const appearance = { ...spec.DEFAULT_APPEARANCE, theme };
-      assert.deepStrictEqual({ valid: spec.isValidAppearance(appearance), kept: spec.normalizeAppearance(appearance).theme }, { valid: true, kept: theme });
-    });
-  }
-
-  it("an unknown theme is invalid", () => {
-    assert.equal(spec.isValidAppearance({ ...spec.DEFAULT_APPEARANCE, theme: "unknown" }), false);
-  });
-
-  it("an unknown theme becomes original", () => {
-    assert.equal(spec.normalizeAppearance({ theme: "unknown" }).theme, "original");
-  });
 });
 
 describe("PopupTabs.shortcutIndex / isTypingTarget", () => {

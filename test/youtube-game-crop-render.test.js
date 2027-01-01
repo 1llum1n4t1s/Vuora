@@ -1,8 +1,4 @@
 "use strict";
-// youtube-game-crop.js の描画（render / applyToVideo）と範囲指定の流れ。
-// 計算そのもの（GAME_CROP）は youtube-game-crop.test.js が持つ。ここでは本番ソースを vm で動かし、
-// 最小の DOM・localStorage・rAF で、保存した範囲が映像へ当たる／戻る条件を確かめる。
-// 押し下げ判定: 全テスト「残す」（IIFE 内の関数で直接呼べる純粋関数が無い。計算は GAME_CROP 側で確かめ済み）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -12,7 +8,6 @@ const { SearchFixer, StorageKeys, Actions } = require("./_load-actions");
 const { FakeElement, createDocument, createObserverClass } = require("./_fake-dom");
 
 const source = fs.readFileSync(path.join(__dirname, "../src/content/youtube-game-crop.js"), "utf8");
-// 範囲の計算と範囲エディタ（manifest ではこのスクリプトより先に読み込む共有部品）。
 const coreSource = fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8");
 const STORE_KEY = SearchFixer.GAME_CROP.STORAGE_KEY;
 const ON = { [StorageKeys.SEARCH_FIXER_ENABLED]: true, [StorageKeys.SEARCH_FIXER_FEATURES]: { gameCrop: true } };
@@ -66,7 +61,6 @@ const load = ({ saved, channel = "/@Patra", search = "?v=abc", top = true, runni
     owner.append(Object.assign(new FakeElement("a"), { attrs: new Map([["href", channel]]) }));
   }
   const env = { document, window, chrome, location, player, video, overlay, storage, handlers, frames, mutationObservers, resizeObservers, stored,
-    // 画面の更新（rAF）を、予約が尽きるまで流す。
     flush() { for (let i = 0; i < 10 && frames.length; i++) frames.splice(0).forEach((fn) => fn()); },
     set(settings) { stored[0].onStored(settings); },
     prop: (name) => [video.style.getPropertyValue(name), video.style.getPropertyPriority(name)],
@@ -218,7 +212,7 @@ describe("render / applyToVideo（チップと映像への適用）", () => {
     const seen = [];
     env.video.addEventListener("__cpa-game-crop-hold", () => seen.push(env.video.hasAttribute("data-cpa-game-crop")));
     env.set(ON);
-    env.click(env.chip.children[2]); // 選び直し中も保つ
+    env.click(env.chip.children[2]);
     env.flush();
     const during = env.video.hasAttribute("data-cpa-game-crop");
     env.set({});
@@ -241,10 +235,29 @@ describe("render / applyToVideo（チップと映像への適用）", () => {
   it("寸法が変わらない再描画では、映像の style を書き直さない", () => {
     const env = load({ saved: { "@patra": HALF } });
     env.set(ON);
-    env.video.style.removeProperty("scale");
+    const writes = [];
+    const setProperty = env.video.style.setProperty.bind(env.video.style);
+    env.video.style.setProperty = (...args) => { writes.push(args); setProperty(...args); };
     env.mutationObservers[0].callback([{ target: env.player }]);
     env.flush();
-    assert.deepEqual(env.prop("scale"), ["", ""]);
+    assert.deepEqual(writes, []);
+  });
+
+  it("サイトが書き換えた値は 1 回だけ当て直し、取り直した値へ戻せるようにする", () => {
+    const env = load({ saved: { "@patra": HALF } });
+    env.set(ON);
+    env.video.style.setProperty("scale", "3", "");
+    const writes = [];
+    const setProperty = env.video.style.setProperty.bind(env.video.style);
+    env.video.style.setProperty = (name, value, priority) => { writes.push(name); setProperty(name, name === "scale" && value === "2" ? "2 2" : value, priority); };
+    for (let i = 0; i < 2; i++) {
+      env.mutationObservers[0].callback([{ target: env.player }]);
+      env.flush();
+    }
+    assert.deepEqual([env.prop("scale"), writes.filter((name) => name === "scale").length], [["2 2", "important"], 1]);
+    assert.deepEqual(JSON.parse(env.video.getAttribute("data-cpa-style-crop")).scale, ["3", "", "2 2", "important"]);
+    env.set({ [StorageKeys.SEARCH_FIXER_ENABLED]: false });
+    assert.deepEqual([env.prop("scale"), env.video.getAttribute("data-cpa-style-crop")], [["3", ""], null]);
   });
 
   it("プレーヤーの大きさが変わったら当て直す", () => {
@@ -608,12 +621,24 @@ describe("範囲の調整（確定する前に引っ張る）", () => {
     assert.deepEqual([env.saved(), env.prop("scale"), env.player.querySelector(".__cpa-gc-layer")], [{ "@patra": HALF }, ["2", "important"], null]);
   });
 
-  it("Enter で確定する（ボタンにフォーカスがあるときはボタンの操作に任せる）", () => {
+  const focusIn = (env, selector) => {
+    const focused = selector ? env.player.querySelector(selector) : null;
+    env.player.querySelector(".__cpa-gc-layer").getRootNode = () => ({ activeElement: focused });
+  };
+
+  it("操作バーのボタンにフォーカスがあるときの Enter は、ボタンの操作に任せる", () => {
     const env = open();
     drag(env, [200, 112.5], [600, 337.5]);
-    pressKey(env, "Enter", { tagName: "BUTTON" });
+    focusIn(env, ".__cpa-gc-cancel");
+    pressKey(env, "Enter", { tagName: "DIV" });
     assert.deepEqual(env.saved(), {});
-    pressKey(env, "Enter", { tagName: "BODY" });
+  });
+
+  it("編集画面の外のボタンにフォーカスが残っていても、Enter で確定する", () => {
+    const env = open();
+    drag(env, [200, 112.5], [600, 337.5]);
+    focusIn(env, null);
+    pressKey(env, "Enter", { tagName: "BUTTON" });
     assert.deepEqual(env.saved(), { "@patra": HALF });
   });
 

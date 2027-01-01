@@ -1,8 +1,6 @@
 "use strict";
 /* global chrome, document, getComputedStyle */
 
-// VUORA_BROWSER_TEST_DIR=未使用の絶対パス、VUORA_REPLACE_FONT_DIR=ReplaceFontSelect の checkout。
-// 実物の2拡張を同じ専用ブラウザへ読み込んで検証する。参照先の checkout は編集しない。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -23,7 +21,6 @@ test("Wikipedia のフォントを Vuora が優先し、OFF で ReplaceFontSelec
   }
   fs.accessSync(path.dirname(output), fs.constants.W_OK);
   fs.mkdirSync(output);
-  // Windows アカウントのロック防止（必須）: 新規プロファイルの空パスワード確認（LogonUser 失敗）を避けるため起動前にシードする。理由は chrome-profile-seed.mjs を参照。
   (await import("./chrome-profile-seed.mjs")).seedChromeProfile(path.join(output, "profile"));
   const browser = await puppeteer.launch({
     headless: true,
@@ -34,7 +31,6 @@ test("Wikipedia のフォントを Vuora が優先し、OFF で ReplaceFontSelec
   async function findExtension(name) {
     const target = await browser.waitForTarget(async candidate => {
       if (candidate.type() !== "service_worker" || !candidate.url().startsWith("chrome-extension://")) return false;
-      // 相手の manifest は名前を __MSG_*__ で持つことがあるので、Vuora 以外という形でも指定できるようにする。
       try { return await (await candidate.worker()).evaluate(expected => expected.startsWith("!") ? chrome.runtime.getManifest().name !== expected.slice(1) : chrome.runtime.getManifest().name === expected, name); }
       catch { return false; }
     });
@@ -44,7 +40,6 @@ test("Wikipedia のフォントを Vuora が優先し、OFF で ReplaceFontSelec
   const rfs = await findExtension("!Vuora");
   assert.notEqual(vuora.origin, rfs.origin);
   await rfs.worker.evaluate(() => chrome.storage.local.set({ fontSettings: { enabled: true, bodyFont: "noto-sans-jp", monoFont: "udev-gothic-jpdoc", bodyFontWeight: "400" } }));
-  // バックグラウンドの設定処理が登録を終えた状態で文書を開く。
   await rfs.worker.evaluate(async () => {
     await new Promise((resolve, reject) => {
       const deadline = Date.now() + 10000;
@@ -123,7 +118,6 @@ test("Wikipedia のフォントを Vuora が優先し、OFF で ReplaceFontSelec
   await popup.select("#wikipedia-headingFont", "inherit");
   await page.waitForSelector('html[data-cpa-wiki-heading-font="inherit"]');
 
-  // RFS のスタイルが後から末尾へ移動しても、専用の本文指定が優先される。
   await page.evaluate(() => {
     const styles = document.querySelectorAll("style[data-replace-font]");
     if (!styles.length) throw new Error("RFS の実スタイルが見つかりません");

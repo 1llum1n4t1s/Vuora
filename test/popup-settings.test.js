@@ -1,5 +1,4 @@
 "use strict";
-// popup.js の設定保存（apply）・失敗時の復元・UI の巻き戻し・i18n ラッパーを、偽の chrome と要素で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");

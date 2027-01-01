@@ -18,6 +18,20 @@ const NB = { id: "n1", name: "n", sources: 1, emoji: "📓" };
 
 const on = (extra = {}) => ({ [ENABLED]: true, [FEATURES]: { notebookLmSend: true }, ...extra });
 
+describe("previous content script leftovers", () => {
+  const classes = ["__cpa-nlm-root", "__cpa-nlm-panel"];
+
+  it("are removed at startup", () => {
+    const env = loadNotebookLm({ leftovers: classes });
+    assert.equal(env.body.children.length, 0);
+  });
+
+  it("are left alone by a second load in the same document, whose UI is alive", () => {
+    const env = loadNotebookLm({ leftovers: classes, running: true });
+    assert.equal(env.body.children.length, 2);
+  });
+});
+
 describe("onStored", () => {
   it("master and sub-feature both on activates the button", () => {
     const env = loadNotebookLm();
@@ -107,7 +121,6 @@ describe("onStored", () => {
     env.mountAnchor("watch");
     env.onStored(on({ [ACCOUNT]: 2 }));
     await env.settle();
-    // 世代は「アカウント変更の無効化」と「先読みの取得」の 2 回だけ進む（追加の再取得は無い）。
     assert.deepEqual([env.sent(LIST).map((m) => m.data.accountIndex), env.fns.notebooksRequestId], [[2], 2]);
   });
 

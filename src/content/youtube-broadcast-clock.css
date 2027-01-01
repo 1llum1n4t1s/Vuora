@@ -1,5 +1,3 @@
-/* 共通オーバーレイのツールバーに並ぶ配信時刻チップ。等幅数字で秒更新時の幅変動を防ぐ。 */
-
 .__cpa-bc-section.__cpa-ypc-group { padding-right: 12px; }
 
 .__cpa-bc-time {
@@ -17,7 +15,6 @@
   text-shadow: none;
 }
 
-/* 狭いプレイヤーでは見出しを視覚的に隠し、時刻だけのチップにする（role=status の読み上げ名は保持）。 */
 @container (max-width: 560px) {
   .__cpa-bc-section .__cpa-ypc-label {
     position: absolute;

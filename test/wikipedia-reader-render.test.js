@@ -1,8 +1,4 @@
 "use strict";
-// wikipedia-reader.js の render（設定を html の印・スタイル・レイアウト・目次・各種 listener へ反映する）と後始末。
-// 押し下げ判定: どのテストも render が html・DOM・listener へ反映する結果が対象で、src に純粋関数が無いため「残す」。
-// 設定値の正規化・マージ（mergeFeatures / normalizeAppearance）は共有ライブラリ側の純粋関数テストが持つ。
-// 取り出し候補（報告のみ）: render 内の dark 判定（テーマ名 → 真偽）、@font-face と変数の CSS 組み立て（書体設定 → 文字列）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { WikipediaReader, StorageKeys, Actions } = require("./_load-actions");
@@ -194,7 +190,6 @@ describe("wikipedia-reader.js render", () => {
       const ctx = rendered();
       assert.deepStrictEqual([ctx.doc.listeners.map((l) => l.type), ctx.env.windowListeners.map((l) => l.type), ctx.env.mediaListeners.map((l) => [l.query, l.type])], [
         ["click", "click", "pointerover", "focusin", "pointerout", "focusout", "keydown"],
-        // 画像のクリックは MediaViewer に譲るため window の bubble で受ける。
         ["popstate", "pagehide", "click", "scroll", "resize", "hashchange", "beforeprint", "afterprint"],
         [[WIDE, "change"], [FLOATING, "change"], [DARK, "change"]],
       ]);
@@ -243,7 +238,6 @@ describe("wikipedia-reader.js render", () => {
   });
 
   describe("目次を閉じるときのフォーカス", () => {
-    // 狭い画面で開いた目次。焦点は body（本文のクリックの mousedown 後）にある。
     const opened = () => {
       const ctx = rendered({ features: { stickyContents: true } });
       ctx.fns.contents.open = true;

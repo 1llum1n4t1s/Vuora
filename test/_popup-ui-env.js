@@ -91,7 +91,6 @@ const createPopupDocument = ({ missingIds = [] } = {}) => {
   doc.createDocumentFragment = () => own(new PopupElement("fragment"));
   doc.activeElement = null;
   const tabs = new Map(TAB_IDS);
-  // id ごとに 1 回だけ作る。毎回木を走査すると O(n²) になり、runPopup が遅くなる
   const made = new Map();
   doc.getElementById = (id) => {
     if (missingIds.includes(id)) return null;
@@ -125,7 +124,7 @@ const runPopup = async ({
     ...(eyeDropper ? { EyeDropper: function EyeDropper() {} } : {}),
   };
   const chrome = {
-    i18n: { getMessage: (key) => key },
+    i18n: { getMessage: (key) => key, getUILanguage: () => "en-US" },
     runtime: {
       getManifest: () => { if (manifest instanceof Error) throw manifest; return manifest; },
       getURL: () => (gecko ? "moz-extension://x/" : "chrome-extension://x/"),
@@ -183,7 +182,6 @@ const loadPopupCallback = (match, globals = {}) => {
       else if (value && typeof value === "object") walk(value);
     }
   };
-  // 全文の構文解析は約 8 ms かかるので、ファイル内で 1 回にする
   sourceAst ??= acorn.parse(SOURCE, { ecmaVersion: "latest", sourceType: "script" });
   walk(sourceAst);
   if (hits.length !== 1) throw new Error(`popup.js のコールバックが ${hits.length} 件ある`);

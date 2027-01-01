@@ -14,8 +14,6 @@
 const globals = require("globals");
 
 const ACTIONS_GLOBALS = {
-  // src/lib/actions-core.js / actions-video.js / actions-loupe.js / actions-volume.js / actions.js が globalThis に公開する定数。
-  // 新規 globalThis 公開を追加したら本リストにも追加すること。
   SettingsSchema: "readonly",
   Actions: "readonly",
   ExtensionPaths: "readonly",
@@ -43,17 +41,14 @@ const ACTIONS_GLOBALS = {
   WikipediaReader: "readonly",
   ColorPicker: "readonly",
   PopupTabs: "readonly",
-  MemoCrypto: "readonly",       // src/lib/memo-crypto.js
-  // /rere B1-007/B2-I002/D-002 + B1-004/B2-I001/D-001 で追加した共通モジュール
-  ScanRunner: "readonly",       // src/lib/scan-runner.js
-  AudioPipeline: "readonly",    // src/lib/audio-pipeline.js
-  CleanerCore: "readonly",      // src/lib/cleaner-core.js (/opop で追加)
+  MemoCrypto: "readonly",
+  ScanRunner: "readonly",
+  AudioPipeline: "readonly",
+  CleanerCore: "readonly",
+  SettingsBackup: "readonly",
 };
 
 const COMMON_RULES = {
-  // ESLint v9 で `no-implicit-globals` が top-level function declarations も検出するようになり、
-  // 既存 IIFE 設計の影響で 48 件エラー化した。全ファイル IIFE wrap 化はスコープ外のため warn に降格し、
-  // 将来の IIFE wrap タスクで段階的に解消する方針 (CLAUDE.md D-004 の延長)。
   "no-implicit-globals": "warn",
   "no-undef": "error",
   "no-unused-vars": [
@@ -64,7 +59,6 @@ const COMMON_RULES = {
 
 module.exports = [
   {
-    // ignorePatterns に相当 (flat config では files/ignores で指定)
     ignores: [
       "node_modules/**",
       "dist/**",
@@ -79,7 +73,6 @@ module.exports = [
     ],
   },
   {
-    // 拡張機能本体 (src/): ブラウザ + WebExtensions + globalThis 公開定数
     files: ["src/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -98,7 +91,6 @@ module.exports = [
     rules: COMMON_RULES,
   },
   {
-    // テスト: Node 標準 test runner + 分割定義のグローバル参照経路を許可
     files: ["test/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -111,7 +103,6 @@ module.exports = [
     rules: COMMON_RULES,
   },
   {
-    // ビルドスクリプト: Bun ESM (.mjs) + CJS スクリプト
     files: [
       "scripts/**/*.mjs",
       "scripts/**/*.js",
@@ -127,7 +118,6 @@ module.exports = [
     rules: COMMON_RULES,
   },
   {
-    // scripts/ の CommonJS
     files: ["scripts/**/*.cjs"],
     languageOptions: {
       ecmaVersion: 2022,

@@ -94,7 +94,6 @@
         let data;
         try { data = JSON.parse(event.data); } catch { return; }
         if (data?.channel !== CHANNEL || data.type !== "tokens" || data.id !== id) return;
-        // path は同じオリジン内の絶対パスだけを受け付ける。
         if (!data.at || !/^\/(?:[\w-]+\/)+$/.test(data.path)) finish(new SignInError("tokens missing"));
         else finish(null, data);
       }
@@ -111,14 +110,12 @@
    * stop は、やり直すまでの待ち時間を切り上げる合図（送信中の通信は、結果が分からなくなるため中断しない）。
    */
   async function call(rpcid, args, signal, canSend = () => true, stop = undefined) {
-    // 失敗の例外には、1 度でも送ったか（結果が分からないか）を sent で付ける。
     let sent = false;
     const startedAt = Date.now();
     for (let attempt = 1; ; attempt++) {
       signal?.throwIfAborted();
       try {
         if (signal) await passGate(rpcGate, signal);
-        // 長い作業の途中で値が更新されても使えるよう、毎回ページから読む。
         const tokens = await readTokens();
         const query = new URLSearchParams({
           rpcids: rpcid, "source-path": location.pathname, "f.sid": tokens.sid, bl: tokens.bl, pageId: "none", rt: "c",
@@ -138,7 +135,6 @@
           }).toString(),
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
-        // トークンかセッションの失効は、ページを再読み込みするまで直らない。拒否された試行は処理されていない。
         if (SIGN_IN_STATUSES.includes(response.status)) {
           sent = sentBefore;
           throw new SignInError("HTTP " + response.status);
@@ -154,9 +150,7 @@
           throw signal ? error : Object.assign(error, { sent });
         }
         if (!signal) {
-          // 遅くなった理由（時間切れ・429 など）を後から確かめられるようにする。写真の情報は出さない。
           console.warn("[Vuora] Google フォトの移動・復元をやり直します: " + attempt + " 回目, " + error.name + " " + error.message + ", " + Math.round((Date.now() - startedAt) / 1000) + " 秒経過");
-          // 裏のタブでは短いタイマーの繰り返しが 1 分おきに間引かれるので、1 回で待つ。止める指示では待つのだけをやめる。
           await wait(Math.min(1000 * 2 ** attempt, MOVE_WAIT_MS), stop).catch(() => {});
         } else if (pausing) closeGate(rpcGate, attempt);
         else await wait(1000 * attempt, signal);
@@ -202,7 +196,6 @@
         ended = true;
         if (page.items.length + page.skipped === 0) emptyBefore = Math.max(emptyBefore, start);
       }
-      // 撮影日時の分からない項目（0）は、位置の目安にしない。
       return page.items.findLast((item) => item.takenAt > 0)?.takenAt ?? Infinity;
     };
     const fetchPage = async (token, before) => Core.parseLibraryPage(await call("lcxiM", [token, before, 500, null, 1, 3], signal));
@@ -211,7 +204,6 @@
     cursor = take(first) + OVERLAP_MS;
     if (ended) return { items, skipped };
     if (cursor === Infinity) {
-      // 日時で区切れないので、続きの印だけで読む。
       await eachPage((token) => fetchPage(token ?? first.next, null), (page) => { take(page); });
       return { items, skipped };
     }
@@ -225,7 +217,6 @@
           const last = take(page, from);
           if (page.items.length + page.skipped > 0) from = 0;
           if (last === Infinity) return true;
-          // 写真の少ない時期は 1 ページで何区間も進むので、その分は読み始めない。
           cursor = Math.min(cursor, last + OVERLAP_MS);
           return end <= 0 || last >= end - OVERLAP_MS;
         });
@@ -271,7 +262,6 @@
       if (count === null ? rows === 0 : rows < count) short++;
       onProgress(++done, albums.length);
     });
-    // 件数の分からないアルバムがあるのに 1 件も得られないのは、中身の形が変わったとみなす。
     if (keys.size === 0 && albums.some((album) => album.count === null)) throw new Core.FormatError("albums: no items");
     return { keys, short };
   }
@@ -320,7 +310,6 @@
           const canvas = new OffscreenCanvas(Core.SIDE, Core.SIDE);
           const context = canvas.getContext("2d", { willReadFrequently: true });
           context.imageSmoothingQuality = "high";
-          // 透明な部分の色は読むたびに揺れるので、白い紙に置いた見た目にそろえる。
           context.fillStyle = "#fff";
           context.fillRect(0, 0, Core.SIDE, Core.SIDE);
           context.drawImage(bitmap, 0, 0, Core.SIDE, Core.SIDE);
@@ -332,7 +321,6 @@
         if (busy && attempt >= BUSY_ATTEMPTS && thumbsRead === readBefore) throw new BusyError(error.status);
         if (attempt >= (busy ? BUSY_ATTEMPTS : ATTEMPTS) || (error instanceof HttpError && error.status < 500 && !busy)) throw error;
         if (busy) {
-          // 全部の取得を休ませ、同時取得数も減らす。同じ混雑で返った分をまとめて 1 回と数える。
           if (closeGate(thumbGate, attempt)) thumbWidth = Math.max(THUMB_MINIMUM, thumbWidth >> 1);
         } else await wait(1000 * attempt, signal);
       }

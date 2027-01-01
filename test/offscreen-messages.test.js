@@ -1,6 +1,4 @@
 "use strict";
-// offscreen.js のメッセージ入口（onMessage）と、タブ単位・全体の解放（RELEASE_TAB / RELEASE_ALL / pagehide）を検証する。
-// 判定: 残す。送信元・target の振り分けと非同期応答、保留中の初期化との順序は offscreen.js を vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadOffscreen, senders, settle } = require("./_offscreen-harness");
@@ -143,7 +141,7 @@ describe("volumeReleaseTab", () => {
     const h = loadOffscreen({ streamFails: true });
     const pending = h.setGainPending();
     const released = await h.command(O.ACTION_VOLUME_RELEASE_TAB, { tabId: 5 });
-    assert.deepStrictEqual(await pending, { ok: false, error: "getUserMedia 2 failed" });
+    assert.deepStrictEqual(await pending, { ok: false, error: "getUserMedia 1 failed" });
     assert.deepStrictEqual(released.responses, [{ ok: true }]);
     assert.equal(h.activeCount(), 0);
   });

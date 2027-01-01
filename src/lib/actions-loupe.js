@@ -1,6 +1,5 @@
 "use strict";
 
-// 定義を globalThis で共有し、同じフレームでの再評価時も参照を維持する。
 (() => {
   if (globalThis.__cpaActionsLoupeLoaded === true) return;
   globalThis.__cpaActionsLoupeLoaded = true;
@@ -80,8 +79,6 @@ const Loupe = Object.freeze({
    * @returns {number} SIZE_MIN..SIZE_MAX の整数（SIZE_STEP の倍数）
    */
   clampSize(v) {
-    // null は Number(null) === 0 になるため、明示的に DEFAULT へ倒す。
-    // storage 未設定時の `undefined` も DEFAULT 扱い（uninitialized 値を MIN に倒さない）。
     if (v === null || v === undefined) return Loupe.SIZE_DEFAULT;
     const n = Number(v);
     if (!Number.isFinite(n)) return Loupe.SIZE_DEFAULT;

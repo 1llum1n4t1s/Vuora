@@ -1,19 +1,62 @@
 "use strict";
-// 共有部品 crop-core.js の、ハンドルでの調整に使う純粋な計算（resizeRegion / moveRegion / snapValue / hitTest）。
-// 範囲の正規化と拡大の変換は youtube-game-crop.test.js、範囲エディタの操作は youtube-game-crop-render.test.js が見る。
-// 判定: 残す。掴んだ辺だけが動く・反転しない・最小の大きさを保つ、という調整の不変条件はここでしか固定できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { FakeElement, createDocument } = require("./_fake-dom");
 
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8"), context, { filename: "src/content/crop-core.js" });
 const Core = context.__cpaCrop;
-// vm 内で作られたオブジェクトはプロトタイプが別物なので、比較は JSON 経由にする。
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
 const REGION = { x: 0.25, y: 0.25, w: 0.5, h: 0.5, on: true };
+
+describe("入れ直し前の inline 値の片付け（読み込み時に 1 回）", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8");
+  const element = (document, styles, attrs) => {
+    const el = new FakeElement("video");
+    for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, "important");
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    document.body.append(el);
+    return el;
+  };
+  const reload = (document) => vm.runInContext(source, vm.createContext({ document, Event }));
+  const value = (el, name) => el.style.getPropertyValue(name);
+
+  it("当てた値のままのプロパティだけ元へ戻し、属性を消す", () => {
+    const document = createDocument();
+    const el = element(document, { scale: "2", translate: "9px" }, {
+      "data-cpa-style-crop": JSON.stringify({ scale: ["1.5", "", "2", "important"], translate: ["", "", "3px", "important"] }),
+    });
+    reload(document);
+    assert.deepEqual([value(el, "scale"), el.style.getPropertyPriority("scale"), value(el, "translate"), el.getAttribute("data-cpa-style-crop")],
+      ["1.5", "", "9px", null]);
+  });
+
+  it("書き換えられた属性（壊れた JSON・許可外のプロパティ・文字列以外）は使わずに消す", () => {
+    const document = createDocument();
+    const broken = element(document, { scale: "2" }, { "data-cpa-style-crop": "{" });
+    const foreign = element(document, { color: "red", scale: "2" }, {
+      "data-cpa-style-rotate": JSON.stringify({ color: ["blue", "", "red", "important"], scale: [1, "", "2", "important"] }),
+    });
+    reload(document);
+    assert.deepEqual([value(broken, "scale"), value(foreign, "color"), value(foreign, "scale")], ["2", "red", "2"]);
+    assert.deepEqual([broken.getAttribute("data-cpa-style-crop"), foreign.getAttribute("data-cpa-style-rotate")], [null, null]);
+  });
+
+  it("回転の残りを戻してから、拡大の目印を外して通知する", () => {
+    const document = createDocument();
+    const el = element(document, { rotate: "90deg" }, {
+      "data-cpa-game-crop": "",
+      "data-cpa-style-rotate": JSON.stringify({ rotate: ["", "", "90deg", "important"] }),
+    });
+    const seen = [];
+    el.dispatchEvent = (event) => seen.push([event.type, value(el, "rotate"), el.hasAttribute("data-cpa-game-crop")]);
+    reload(document);
+    assert.deepEqual(seen, [["__cpa-game-crop-hold", "", false]]);
+  });
+});
 
 describe("resizeRegion", () => {
   it("a corner handle moves its two edges and keeps the opposite corner", () => {
@@ -91,7 +134,6 @@ describe("hitTest", () => {
 });
 
 describe("videoBox（offsetParent が無い動画）", () => {
-  // 1280x720 の動画を 90 度回すと、見かけの矩形は中心を保ったまま 720x1280 になる。
   const seen = { left: 280, top: -280, width: 720, height: 1280, right: 1000, bottom: 1000 };
   const video = ({ position = "fixed", width = 1280 } = {}) => ({
     offsetParent: null, offsetWidth: width, offsetHeight: 720, position, hasAttribute: () => false, getBoundingClientRect: () => seen,

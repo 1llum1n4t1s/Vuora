@@ -1,34 +1,3 @@
-// YouTube → NotebookLM 送信
-//
-// 視聴中の動画 / 検索結果 / プレイリスト / チャンネルの動画を、ユーザー自身の Google アカウントの
-// NotebookLM にソースとして追加する。`*://*.youtube.com/*` の top frame のみで動作する。
-//
-// 有効化は YouTube 機能拡張のサブ機能として制御する: master `searchFixerEnabled` AND
-// `searchFixerFeatures.notebookLmSend` の両方 true で activate（独立 storage key は持たず、
-// APPLY_SEARCH_FIXER_CS を search-fixer.js / youtube-shorts.js /
-// youtube-broadcast-clock.js と共に購読する）。
-//
-// UI: **YouTube のページ内**にボタンを挿し込む（参考にした拡張機能と同じ配置に合わせてある）。
-//   - /watch          … 高評価 / 共有の行（`#actions`）の先頭、右寄せ
-//   - /results        … 検索フィルタボタンの隣、左寄せ
-//   - /playlist       … 「すべて再生」の行の直後に 1 行で置く
-//   - チャンネル      … 「チャンネル登録」ボタンの直後
-// アンカーは `BUTTON_ANCHORS` に集約し、上から順に試して最初に見つかったものの直前へ挿入する。
-// アンカーが未描画なら挿さずに待ち、MutationObserver の次の走査で再試行する。
-// ノートブック選択ポップオーバーは祖先の overflow で切れないよう body 直下の `position: fixed`
-// に置き、ボタンの実座標から位置を計算する。
-//
-// 通信: NotebookLM の RPC は cross-origin のため background が担当する（本 cs は
-// NOTEBOOK_LM_LIST / NOTEBOOK_LM_SEND を投げるだけ）。**送信はユーザーがボタンを押した
-// ときだけ**で、バックグラウンド送信や視聴履歴の収集は行わない。
-//
-// 設計上の不変条件（youtube-broadcast-clock.js PATTERN SYNC）:
-//   - master OFF / サブ機能 OFF / 非対象ページ / SPA 離脱時は UI・listener を撤去
-//   - top frame 限定、`window.__cpaNotebookLmRunning` で二重実行防止
-//   - context invalidation 後は MutationObserver / listener を必ず解除
-//   - CleanerCore.subscribeStored が保存値の再取得を直列化（activate/deactivate の race 防止）
-//   - DOM 構築は createElement ベース（YouTube の Trusted Types 対応）
-
 (() => {
   if (window.__cpaNotebookLmRunning) return;
   window.__cpaNotebookLmRunning = true;
@@ -36,16 +5,17 @@
   if (window !== window.top) return;
   if (!chrome?.runtime?.id) return;
 
-  // ---------- 定数 ----------
   const ROOT_CLASS = "__cpa-nlm-root";
   const BTN_CLASS = "__cpa-nlm-btn";
   const PANEL_CLASS = "__cpa-nlm-panel";
+
+  for (const name of [ROOT_CLASS, PANEL_CLASS]) document.querySelectorAll("." + name).forEach((node) => node.remove());
+
   /** DOM 再スキャンの rAF coalesce 間隔を超えて連打しないための最小間隔（件数ラベル更新用）。 */
   const COUNT_REFRESH_MS = 800;
   /** rAF が発火しない環境（バックグラウンドタブ）で走査を保証するフォールバック間隔。 */
   const RESCAN_FALLBACK_MS = 250;
 
-  // ---------- 状態 ----------
   /** @type {HTMLElement | null} */ let rootEl = null;
   /** @type {HTMLButtonElement | null} */ let btnEl = null;
   /** @type {HTMLElement | null} */ let panelEl = null;
@@ -69,22 +39,16 @@
   /** @type {Array<{index: number, email: string}> | null} ログイン中アカウント（取得できるまで null） */
   let accounts = null;
   let accountsAt = 0;
-  // 通信失敗で欠けた一覧は表示だけに使い、次の読込で取り直す。
   let accountsPartial = false;
   let accountsExpiryTimer = null;
   let accountsLoading = null;
-  // 送信先の選び直しを案内している間の文言。利用者が選び直すか開き直すまで、自動の読み込みで消さない。
   let accountNotice = "";
-  // 応答順序の逆転と OFF→ON をまたぐ旧応答から、現在の送信先候補を守る。
   let notebooksRequestId = 0;
   let accountsRequestId = 0;
   /** @type {"loading"|"list"|"error"} パネルの表示状態（後から届いたデータで誤って上書きしないため） */
   let panelState = "loading";
   /** ボタンを実際に置けたときに 1 回だけ走る送信先の事前取得（初回クリックの待ちを消す） */
   let prefetchStarted = false;
-
-  // ---------- ユーティリティ ----------
-
 
   /** chrome.i18n.getMessage の薄いラッパ（orphan 化後も throw しない） */
   function i18n(key, fallback) {
@@ -97,7 +61,6 @@
     return fallback ?? "";
   }
 
-  // ---------- 対象ページ判定と URL 収集 ----------
 
   /**
    * 現在のページがどの送信パターンに当たるかを返す。
@@ -108,7 +71,6 @@
     if (path === "/watch") return "watch";
     if (path === "/results") return "results";
     if (path === "/playlist") return "playlist";
-    // チャンネルの動画一覧（/@handle/videos, /channel/UC.../streams など）
     if (/^\/(?:@[^/]+|channel\/UC[\w-]+|c\/[^/]+|user\/[^/]+)\/(?:videos|streams)$/.test(path)) {
       return "channel";
     }
@@ -130,9 +92,6 @@
       const url = NotebookLm.normalizeWatchUrl(location.href);
       return url ? [url] : [];
     }
-    // 検索結果 / チャンネル (ytd-browse, ytd-search) の本文カラムのみを対象にする。
-    // 視聴ページの関連動画 (ytd-watch-next-secondary-results-renderer) は kind !== "watch" では
-    // そもそも描画されないが、スコープを絞って将来のレイアウト変更にも巻き込まれないようにする。
     const anchors = document.querySelectorAll(
       'ytd-search #contents a[href*="/watch?v="], ' +
       'ytd-browse #contents a[href*="/watch?v="], ' +
@@ -141,9 +100,7 @@
     const out = [];
     const seen = new Set();
     for (const a of anchors) {
-      // SPA 遷移後も残る非表示の前ページの動画は送らない
       if (SearchFixer.isInHiddenPage(a)) continue;
-      // NG ワードで隠した動画は、画面に見えていないので送らない
       if (SearchFixer.isNgWordHidden(a)) continue;
       const url = NotebookLm.normalizeWatchUrl(a.getAttribute("href"));
       if (!url || seen.has(url)) continue;
@@ -176,13 +133,11 @@
    */
   function buildButtonLabel(kind, count) {
     const label = i18n("nlmSendLabel", "Gemini Notebook");
-    // 一括系は「描画済みカードのうち何件が対象か」を示す（0 件でもボタン自体は出す設計）
     return kind === "watch" ? label : `${label} (${count})`;
   }
 
   const sendingLabel = () => `📓 ${i18n("nlmSending", "Sending…")}`;
 
-  // ---------- UI ----------
 
   /**
    * ページ種別ごとのボタン挿入位置。
@@ -211,9 +166,6 @@
       ]),
       float: "left",
     }),
-    // プレイリストは「すべて再生」の行（yt-flexible-actions-view-model）の**直後**に、
-    // 1 行分の幅で置く（実機で位置決め / 2026-07-26）。タイトル見出しの隣に入れると
-    // 幅の狭いサイドパネルでタイトルが折り返されて読みづらくなるため。
     playlist: Object.freeze({
       selectors: Object.freeze([
         Object.freeze({ selector: '[role="main"] yt-flexible-actions-view-model', insert: "after", row: true }),
@@ -223,9 +175,6 @@
       ]),
       float: "right",
     }),
-    // チャンネルは「チャンネル登録」ボタンの直後に置く（実機で位置決め / 2026-07-27）。
-    // タイトル見出しの隣（旧実装）は、ワイド画面だとヘッダー右端まで飛んでチャンネル名から
-    // 1000px 以上離れ、描画されていても見つけられない。登録ボタンの並びなら視線の通り道に入る。
     channel: Object.freeze({
       selectors: Object.freeze([
         Object.freeze({
@@ -272,8 +221,6 @@
 
   function ensureUi() {
     if (rootEl) return;
-    // ページ内へ挿し込む host。fixed ではなくアンカーの兄弟として置くので、
-    // YouTube 側のレイアウト（flex 行 / 見出し行）にそのまま馴染む。
     rootEl = document.createElement("div");
     rootEl.className = ROOT_CLASS;
 
@@ -284,7 +231,6 @@
     btnEl.addEventListener("click", onButtonClick);
 
     rootEl.appendChild(btnEl);
-    // document への挿入は syncButton がアンカーを見つけた時点で行う
   }
 
   function removeUi() {
@@ -307,17 +253,10 @@
     }
     const anchor = findAnchor(kind);
     if (!anchor) {
-      // まだ描画されていないだけなので取り外して待つ（次の走査で再試行）
       detachButton();
       return;
     }
-    // 件数 0 でもボタンは出す（実機で確定した不具合の修正 / 2026-07-26）。
-    // 旧実装は「送信対象が 0 件なら出さない」としていたが、一括系ページでは activate 時点
-    // （document_idle）にカードが未描画で必ず 0 件になり、その後の再走査が届かないと
-    // ボタンが永久に出なかった。/watch だけ動いていたのは件数を常に 1 と決め打ちしていたため。
-    // 参考にした拡張機能も件数に関係なくボタンを出し、押した時点で対象を集める挙動。
     const count = kind === "watch" ? 1 : collectUrls(kind).length;
-    // 既に正しい位置にあるなら DOM を触らない（Polymer の再描画を誘発しない）
     const placed = anchor.insert === "after"
       ? anchor.el.nextElementSibling === rootEl
       : anchor.el.previousElementSibling === rootEl;
@@ -326,22 +265,17 @@
         if (anchor.insert === "after") anchor.el.after(rootEl);
         else anchor.el.before(rootEl);
       } catch {
-        return; // アンカーが直前に外れた場合は次回の走査に任せる
+        return;
       }
     }
-    // row = アンカーの下に 1 行として置くレイアウト（プレイリストの「すべて再生」直下）
     rootEl.classList.toggle("__cpa-nlm-root--row", anchor.row);
     rootEl.style.float = anchor.row ? "none" : BUTTON_ANCHORS[kind].float;
-    // 結果表示の保持中はラベルだけ触らない（書いた結果を observer が拾って直後に消さないため）
     if (!sending && resultHoldTimer === null) {
       const label = `📓 ${buildButtonLabel(kind, count)}`;
       if (btnEl.textContent !== label) btnEl.textContent = label;
     } else if (sending && btnEl.textContent === "") {
-      // 送信中に OFF→ON で作り直したボタンは文字を持たない
       btnEl.textContent = sendingLabel();
     }
-    // ボタンが実際に置けた = このページで送信しうる状態。ここで送信先候補を取りに行き、
-    // 初回クリック時にアカウントセレクタが番号表示のまま待たされるのを消す。
     void prefetchDestinations();
   }
 
@@ -365,7 +299,6 @@
   }
 
   function onButtonClick(ev) {
-    // 送信と送信先の保存はユーザー操作だけで起こす（ページ側の合成イベントは無視する）
     if (!ev.isTrusted) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -390,11 +323,9 @@
     expireAccounts();
     panelEl = document.createElement("div");
     panelEl.className = PANEL_CLASS;
-    // 通常のフォームを含むポップオーバー。menu の項目・キー操作契約を宣言しない。
     panelEl.id = PANEL_CLASS;
     panelEl.setAttribute("role", "group");
     panelEl.setAttribute("aria-label", i18n("nlmPickNotebook", "Destination notebook"));
-    // 取得済みならそのまま出す（2 回目以降は待たされない）。裏で最新化して差分だけ反映する。
     if (notebooks) renderPanelList(); else renderPanelLoading();
     document.body.appendChild(panelEl);
     positionPanel();
@@ -402,7 +333,6 @@
     btnEl.setAttribute("aria-controls", panelEl.id);
     document.addEventListener("click", onOutsideClick, true);
     document.addEventListener("keydown", onPanelKeydown, true);
-    // スクロール / リサイズでアンカーがずれるため、追従させずに閉じる（YouTube のメニューと同じ挙動）
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", closePanel, true);
     if (accountNotice) {
@@ -420,7 +350,6 @@
     const width = panelEl.offsetWidth || 320;
     const height = panelEl.offsetHeight || 200;
     const margin = 8;
-    // 既定はボタンの下・右揃え。下に入らなければ上に出す。
     let top = rect.bottom + 6;
     if (top + height > window.innerHeight - margin) {
       top = Math.max(margin, rect.top - height - 6);
@@ -445,14 +374,12 @@
   }
 
   function onScroll(ev) {
-    // パネル自身のスクロール（長い一覧）ではアンカーがずれないので閉じない
     if (ev.target === panelEl) return;
     closePanel();
   }
 
   function onOutsideClick(ev) {
     if (!panelEl) return;
-    // パネルは body 直下（fixed）なので、ボタン側とパネル側の両方を「内側」として扱う
     if (rootEl?.contains(ev.target) || panelEl.contains(ev.target)) return;
     closePanel();
   }
@@ -509,7 +436,6 @@
 
     for (const el of buildBody()) panelEl.appendChild(el);
     positionPanel();
-    // 今回の置換で失われたフォーカスだけを同じ操作へ戻す。外側への移動は奪わない。
     if (focusKey !== undefined && panelEl.isConnected && document.activeElement === document.body) {
       (findByFocusKey(focusKey) || create || btnEl)?.focus({ preventScroll: true });
     }
@@ -528,9 +454,7 @@
     msg.className = "__cpa-nlm-msg __cpa-nlm-msg--error";
     msg.textContent = text;
     panelEl.appendChild(msg);
-    // 選んだアカウントが原因の失敗でも、別のアカウントを選び直せるようにする。
     panelEl.appendChild(renderAccountRow());
-    // 未ログイン等はユーザー側の操作で解決するため、NotebookLM を開く導線を添える。
     const open = document.createElement("button");
     open.type = "button";
     open.className = "__cpa-nlm-item";
@@ -541,7 +465,6 @@
     });
     panelEl.appendChild(open);
     positionPanel();
-    // 非同期の失敗表示で消えた操作から、既存の復旧導線へ戻す。
     if (hadFocus && panelEl.isConnected && document.activeElement === document.body) {
       ((accountFocused && findByFocusKey("account")) || open).focus({ preventScroll: true });
     }
@@ -568,8 +491,6 @@
     select.dataset.nlmFocusKey = "account";
     select.className = "__cpa-nlm-account-select";
     select.setAttribute("aria-label", i18n("nlmAccount", "Google account"));
-    // メールアドレスが分かる番号はメールアドレスで、分からない番号は番号で並べる。
-    // 一覧は欠けることがあるので、載っていない番号も選べるようにする（実在するかは background が確かめる）。
     const numberedLabel = (i) => (i === 0
       ? i18n("nlmAccountDefault", "Default (0)")
       : i18n("nlmAccountNth", "Account {0}").replace("{0}", String(i)));
@@ -600,7 +521,6 @@
     try {
       chrome.runtime.sendMessage({ action: "SAVE_NOTEBOOK_ACCOUNT", accountIndex: value }).catch(() => {});
     } catch {
-      // storage 書き込み失敗は次回既定値に戻るだけなので、動作は継続する
     }
   }
 
@@ -609,8 +529,6 @@
     panelState = "list";
     const displayedNotebooks = notebooks;
     renderPanelShell(() => {
-      // 0 件は正常状態（まだノートブックを作っていない）。何も出さないと「取得に失敗した」と
-      // 読めてしまうので、空であることを明示する（故障と正常を UI でも区別する / RC-J と同趣旨）。
       if (!notebooks || notebooks.length === 0) {
         const empty = document.createElement("div");
         empty.className = "__cpa-nlm-msg";
@@ -631,7 +549,6 @@
         count.className = "__cpa-nlm-count";
         count.textContent = String(nb.sources);
         item.append(name, count);
-        // 既存ソース数を渡して background 側で残容量を差し引かせる（/rere RC-O）
         item.addEventListener("click", (ev) => {
           if (!ev.isTrusted) return;
           if (displayedNotebooks === notebooks) void send(nb.id, nb.sources);
@@ -684,12 +601,10 @@
           expireAccounts();
           if (rootEl?.isConnected) void loadNotebooks();
         }, Math.max(1, accountsAt + NotebookLm.ACCOUNTS_CACHE_TTL_MS - Date.now()));
-        // エラー表示は上書きしない。読み込み中／一覧のどちらでもセレクタだけ実名に差し替わる。
         if (!panelEl || panelState === "error") return;
         if (panelState === "list") renderPanelList();
         else renderPanelLoading();
       } catch {
-        // 番号表示のまま続行
       }
     })();
     accountsLoading = loading;
@@ -727,7 +642,6 @@
       msg.textContent = text;
       return [msg];
     });
-    // 描き換えで失われたフォーカスは、選び直す操作（アカウント欄）へ移す。
     if (hadFocus && document.activeElement === document.body) {
       findByFocusKey("account")?.focus({ preventScroll: true });
     }
@@ -745,7 +659,6 @@
     const isCurrent = () => active && chrome?.runtime?.id
       && requestId === notebooksRequestId && requestedAccount === accountIndex;
     try {
-      // authuser とメールの対応を更新してから、その世代の候補を取得する。
       await loadAccounts();
       if (!isCurrent()) return;
       const res = await chrome.runtime.sendMessage({ action: Actions.NOTEBOOK_LM_LIST, data: { accountIndex: requestedAccount, ...shownAccount() } });
@@ -757,11 +670,9 @@
         return;
       }
       if (!res?.ok) {
-        // 表示済みの一覧を一時的な失敗で消さない（キャッシュのまま操作を続けられる）
         if (panelEl && !notebooks) renderPanelError(formatError(res?.error));
         return;
       }
-      // 事前取得（パネルを開く前）でも結果は保持する。描画はパネルが開いているときだけ。
       notebooks = res.notebooks ?? [];
       if (panelEl) renderPanelList();
     } catch {
@@ -807,10 +718,8 @@
    */
   async function send(notebookId, existingSources = 0) {
     if (!active || sending || !chrome?.runtime?.id) return;
-    // スリープやバックグラウンドで期限タイマーが遅れても、古い候補から送信しない。
     const expired = expireAccounts();
     accountNotice = "";
-    // 一覧の取り直し中でも、表示中のメールがあれば送る（background が照合する）。
     if (expired || (accountsLoading && !shownAccount().accountEmail)) {
       if (!expired) {
         notebooks = null;
@@ -838,25 +747,20 @@
       });
       if (!chrome?.runtime?.id) return;
       if (res?.ok || res?.url) {
-        // ノートブックの中身（件数・新規作成）が変わったので、一覧は次回取り直し、取得中の古い応答も捨てる。
         notebooksRequestId++;
         notebooks = null;
       }
       if (res?.ok) {
-        // 上限で溢れた分があれば件数を伝えてから開く（黙って捨てない）。
         if (res.skipped > 0 && btnEl) {
           resultShown = true;
           btnEl.textContent = `📓 ${i18n("nlmSkipped", "{0} item(s) skipped (source limit)").replace("{0}", String(res.skipped))}`;
         }
-        // 送信先は background が開く。開けなかったときだけリンクに退避する。
-        if (!res.opened) openNotebook(res.url);
+        if (!res.opened && res.url) showNotebookLink(res.url);
       } else if (btnEl) {
         resultShown = true;
         btnEl.textContent = `⚠ ${formatError(res?.error)}`;
-        // 作成済みノートブックがあるなら、そこへ辿り着く導線を残す（/rere RC-E）
         if (res?.url) showNotebookLink(res.url);
         if (res?.error === "account-changed") {
-          // ボタンの表示は数秒で戻るので、案内はパネルに残す。
           forgetAccounts();
           accountNotice = formatError(res.error);
           if (btnEl.isConnected) openPanel({ keepNotice: true });
@@ -870,7 +774,6 @@
       }
     } finally {
       sending = false;
-      // 失敗・スキップの表示をしばらく残してから通常ラベルに戻す
       if (resultShown) holdResult();
       else setTimeout(syncButton, RESULT_HOLD_MS);
     }
@@ -887,24 +790,6 @@
   function clearResultHold() {
     clearTimeout(resultHoldTimer);
     resultHoldTimer = null;
-  }
-
-  /**
-   * 送信先ノートブックを新しいタブで開く。
-   *
-   * `window.open` は await 越しだと transient user activation（約 5 秒）が切れて popup blocker に
-   * 黙って弾かれる（/rere RC-L）。戻り値を確認し、弾かれたときは代わりにリンクを出して
-   * ユーザーが自分で開けるようにする（旧実装は「送信成功なのに何も起きない」に見えていた）。
-   */
-  function openNotebook(url) {
-    if (!url) return;
-    let win = null;
-    try {
-      win = window.open(url, "_blank", "noopener");
-    } catch {
-      win = null;
-    }
-    if (!win) showNotebookLink(url);
   }
 
   /** ボタンの上に「ノートブックを開く」リンクを出す（新しいタブが開けなかったときの受け皿）。 */
@@ -929,14 +814,10 @@
     window.addEventListener("resize", closePanel, true);
   }
 
-  // ---------- ライフサイクル ----------
 
   function scheduleRescan() {
     if (rescanScheduled) return;
     rescanScheduled = true;
-    // rAF は **バックグラウンドタブでは発火しない**。別タブで YouTube を開いた場合、
-    // 走査が 1 度も届かずボタンが出ないままになるため、タイマー側でも必ず 1 回走らせる
-    // （どちらが先に来ても rescanScheduled フラグで 1 回に収束する）。
     requestAnimationFrame(runRescan);
     rescanFallbackTimer = setTimeout(runRescan, RESCAN_FALLBACK_MS);
   }
@@ -949,9 +830,6 @@
       rescanFallbackTimer = null;
     }
     if (!active) return;
-    // 件数ラベルのためだけに毎 mutation で全 anchor を走査すると重いので間引く。
-    // ただし**捨てずに末尾で 1 回実行する**（/rere RC-M）。単純に return すると、
-    // 遅延読み込みの最後の一群が窓に収まったときラベルだけ古い件数で固定される。
     const now = Date.now();
     const wait = COUNT_REFRESH_MS - (now - lastCountAt);
     if (wait > 0) {
@@ -1021,9 +899,7 @@
 
   function onYtNavigateFinish() {
     if (!active) return;
-    // 前のページの送信結果は残さない
     clearResultHold();
-    // SPA 遷移直後はまだ旧ページの DOM が残っていることがあるので次フレームで評価する
     requestAnimationFrame(() => {
       if (!active) return;
       lastCountAt = 0;
@@ -1056,7 +932,6 @@
       if (computeActive(stored[StorageKeys.SEARCH_FIXER_ENABLED], stored[StorageKeys.SEARCH_FIXER_FEATURES])) {
         const wasActive = active;
         activate();
-        // 別タブでのアカウント変更も、既に表示・先読みした候補へ反映する。
         if (accountChanged && wasActive) {
           if (panelEl) renderPanelLoading();
           if (panelEl || prefetchStarted) void loadNotebooks();
@@ -1067,7 +942,6 @@
     },
   });
 
-  // bfcache 凍結（persisted=true）は温存し、実ドキュメント破棄のときだけフル解放する
   window.addEventListener("pagehide", (ev) => {
     if (ev.persisted) return;
     deactivate();

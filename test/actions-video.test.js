@@ -2,7 +2,7 @@
 
 /**
  * src/lib/actions-video.js の黒帯除去 (VideoFill) の cognitive complexity が高い純粋関数のテスト。
- * targetAspect と computeTransform が対象（その他は cccc 基準以下のため書かない）。
+ * targetAspect と computeScale が対象（その他は cccc 基準以下のため書かない）。
  * 1 例 1 テスト。
  *
  * 実行: `bun test ./test/actions-video.test.js`
@@ -35,38 +35,41 @@ describe("VideoFill.targetAspect", () => {
   });
 });
 
-describe("VideoFill.computeTransform", () => {
-  const transform = (target, width, height, mode) => G.VideoFill.computeTransform(target, width, height, mode);
+describe("VideoFill.computeScale", () => {
+  const scaleOf = (target, width, height, mode) => {
+    const scale = G.VideoFill.computeScale(target, width, height, mode);
+    return scale && [...scale];
+  };
 
   describe("zoom", () => {
-    it("16:9 動画を 21:9 モニターへ（一様に拡大）", () => { assert.equal(transform(2560 / 1080, 1920, 1080, "zoom"), "scale(1.333)"); });
-    it("21:9 動画を 16:9 モニターへ（動画の方がワイド）", () => { assert.equal(transform(16 / 9, 2560, 1080, "zoom"), "scale(1.333)"); });
-    it("縦横比が一致した動画", () => { assert.equal(transform(16 / 9, 1920, 1080, "zoom"), ""); });
-    it("誤差 0.5% 以内の縦横比（補正しない縁）", () => { assert.equal(transform(1.78, 1920, 1080, "zoom"), ""); });
-    it("極端に縦長の動画は MAX_SCALE で頭打ち", () => { assert.equal(transform(32 / 9, 900, 1600, "zoom"), "scale(4)"); });
-    it("未知のモードは zoom として扱う", () => { assert.equal(transform(2560 / 1080, 1920, 1080, "bogus"), "scale(1.333)"); });
-    it("モード未指定は zoom として扱う", () => { assert.equal(transform(2560 / 1080, 1920, 1080, undefined), "scale(1.333)"); });
+    it("16:9 動画を 21:9 モニターへ（一様に拡大）", () => { assert.deepEqual(scaleOf(2560 / 1080, 1920, 1080, "zoom"), [1.333, 1.333]); });
+    it("21:9 動画を 16:9 モニターへ（動画の方がワイド）", () => { assert.deepEqual(scaleOf(16 / 9, 2560, 1080, "zoom"), [1.333, 1.333]); });
+    it("縦横比が一致した動画", () => { assert.deepEqual(scaleOf(16 / 9, 1920, 1080, "zoom"), null); });
+    it("誤差 0.5% 以内の縦横比（補正しない縁）", () => { assert.deepEqual(scaleOf(1.78, 1920, 1080, "zoom"), null); });
+    it("極端に縦長の動画は MAX_SCALE で頭打ち", () => { assert.deepEqual(scaleOf(32 / 9, 900, 1600, "zoom"), [4, 4]); });
+    it("未知のモードは zoom として扱う", () => { assert.deepEqual(scaleOf(2560 / 1080, 1920, 1080, "bogus"), [1.333, 1.333]); });
+    it("モード未指定は zoom として扱う", () => { assert.deepEqual(scaleOf(2560 / 1080, 1920, 1080, undefined), [1.333, 1.333]); });
   });
 
   describe("stretch", () => {
-    it("横が不足（16:9 動画を 21:9 モニターへ）", () => { assert.equal(transform(2560 / 1080, 1920, 1080, "stretch"), "scaleX(1.333)"); });
-    it("縦が不足（21:9 動画を 16:9 モニターへ）", () => { assert.equal(transform(16 / 9, 2560, 1080, "stretch"), "scaleY(1.333)"); });
-    it("縦横比が一致した動画", () => { assert.equal(transform(16 / 9, 1920, 1080, "stretch"), ""); });
-    it("誤差 0.01 以内の縦横比（補正しない縁）", () => { assert.equal(transform(1.78, 1920, 1080, "stretch"), ""); });
-    it("横が極端に不足した動画は MAX_SCALE で頭打ち", () => { assert.equal(transform(32 / 9, 900, 1600, "stretch"), "scaleX(4)"); });
-    it("縦が極端に不足した動画は MAX_SCALE で頭打ち", () => { assert.equal(transform(9 / 16, 3200, 900, "stretch"), "scaleY(4)"); });
+    it("横が不足（16:9 動画を 21:9 モニターへ）", () => { assert.deepEqual(scaleOf(2560 / 1080, 1920, 1080, "stretch"), [1.333, 1]); });
+    it("縦が不足（21:9 動画を 16:9 モニターへ）", () => { assert.deepEqual(scaleOf(16 / 9, 2560, 1080, "stretch"), [1, 1.333]); });
+    it("縦横比が一致した動画", () => { assert.deepEqual(scaleOf(16 / 9, 1920, 1080, "stretch"), null); });
+    it("誤差 0.01 以内の縦横比（補正しない縁）", () => { assert.deepEqual(scaleOf(1.78, 1920, 1080, "stretch"), null); });
+    it("横が極端に不足した動画は MAX_SCALE で頭打ち", () => { assert.deepEqual(scaleOf(32 / 9, 900, 1600, "stretch"), [4, 1]); });
+    it("縦が極端に不足した動画は MAX_SCALE で頭打ち", () => { assert.deepEqual(scaleOf(9 / 16, 3200, 900, "stretch"), [1, 4]); });
   });
 
   describe("不正な寸法", () => {
-    it("動画の幅が 0（zoom）", () => { assert.equal(transform(2560 / 1080, 0, 1080, "zoom"), ""); });
-    it("動画の高さが 0（zoom）", () => { assert.equal(transform(2560 / 1080, 1920, 0, "zoom"), ""); });
-    it("動画の寸法が metadata 未確定（0 x 0）（zoom）", () => { assert.equal(transform(2560 / 1080, 0, 0, "zoom"), ""); });
-    it("動画の幅が負（zoom）", () => { assert.equal(transform(2560 / 1080, -1920, 1080, "zoom"), ""); });
-    it("目標の比が NaN（zoom）", () => { assert.equal(transform(NaN, 1920, 1080, "zoom"), ""); });
-    it("目標の比が 0（zoom）", () => { assert.equal(transform(0, 1920, 1080, "zoom"), ""); });
-    it("目標の比が負（zoom）", () => { assert.equal(transform(-1, 1920, 1080, "zoom"), ""); });
-    it("目標の比が数値でない文字列（zoom）", () => { assert.equal(transform("abc", 1920, 1080, "zoom"), ""); });
-    it("不正な寸法は stretch でも空文字", () => { assert.equal(transform(2560 / 1080, 0, 0, "stretch"), ""); });
+    it("動画の幅が 0（zoom）", () => { assert.deepEqual(scaleOf(2560 / 1080, 0, 1080, "zoom"), null); });
+    it("動画の高さが 0（zoom）", () => { assert.deepEqual(scaleOf(2560 / 1080, 1920, 0, "zoom"), null); });
+    it("動画の寸法が metadata 未確定（0 x 0）（zoom）", () => { assert.deepEqual(scaleOf(2560 / 1080, 0, 0, "zoom"), null); });
+    it("動画の幅が負（zoom）", () => { assert.deepEqual(scaleOf(2560 / 1080, -1920, 1080, "zoom"), null); });
+    it("目標の比が NaN（zoom）", () => { assert.deepEqual(scaleOf(NaN, 1920, 1080, "zoom"), null); });
+    it("目標の比が 0（zoom）", () => { assert.deepEqual(scaleOf(0, 1920, 1080, "zoom"), null); });
+    it("目標の比が負（zoom）", () => { assert.deepEqual(scaleOf(-1, 1920, 1080, "zoom"), null); });
+    it("目標の比が数値でない文字列（zoom）", () => { assert.deepEqual(scaleOf("abc", 1920, 1080, "zoom"), null); });
+    it("不正な寸法は stretch でもnull", () => { assert.deepEqual(scaleOf(2560 / 1080, 0, 0, "stretch"), null); });
   });
 });
 
@@ -98,7 +101,6 @@ describe("VideoRotate.fitScale", () => {
 describe("VideoRotate.cropTransform", () => {
   const crop = (clipPath) => G.VideoRotate.cropTransform({ boxW: 800, boxH: 450, cropScale: "2", clipPath, frameW: 800, frameH: 450, angle: 90 });
 
-  // Chrome は同じ余白を省略した形で返す（上下左右の中央の範囲などで 1〜3 値になる）。
   for (const [short, full] of [
     ["inset(100px 200px 150px)", "inset(100px 200px 150px 200px)"],
     ["inset(112.5px 200px)", "inset(112.5px 200px 112.5px 200px)"],

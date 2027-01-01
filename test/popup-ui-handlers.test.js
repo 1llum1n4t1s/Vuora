@@ -1,12 +1,9 @@
 "use strict";
-// popup.js の DOMContentLoaded の中に直接書かれたイベントハンドラを、原文のまま切り出して確かめる:
-//   - カテゴリのアイコンレールの keydown（矢印・Home/End で隣へ切り替える）
-//   - chrome.storage.onChanged（別 popup・background による保存を画面へ反映する）
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
 const { loadPopupFunctions } = require("./_popup-source");
-const { createPopupDocument, loadPopupCallback } = require("./_popup-ui-env");
+const { createPopupDocument, loadPopupCallback, runPopup } = require("./_popup-ui-env");
 
 const K = G.StorageKeys;
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -98,7 +95,6 @@ describe("the storage change listener", () => {
   const setup = (state = {}) => {
     const calls = [];
     const spy = (name) => (...args) => { calls.push([name, ...args.map(copy)]); };
-    // カテゴリ一覧の稼働表示の更新は、他の呼び出し記録と分けて回数だけ数える。
     const refreshes = { count: 0 };
     const { sanitizeHistory } = loadPopupFunctions(["sanitizeHistory", "normalizeHex"], { ColorPicker: G.ColorPicker });
     const document = createPopupDocument();
@@ -287,5 +283,46 @@ describe("the storage change listener", () => {
     const s = setup();
     s.change({ somethingElse: { newValue: 1 } });
     assert.deepEqual(s.calls, []);
+  });
+});
+
+describe("the number key category shortcut", () => {
+  const open = async () => {
+    const popup = await runPopup();
+    const $ = (id) => popup.document.getElementById(id);
+    const rail = $("categoryRail");
+    rail.append($("tabYoutube"), $("tabX"), $("tabPicker"));
+    const button = (parent) => {
+      const element = popup.document.createElement("button");
+      parent.append(element);
+      element.focus();
+      return element;
+    };
+    const press = (key) => {
+      for (const l of popup.document.listeners.filter((l) => l.type === "keydown")) l.fn({ key, preventDefault() {} });
+    };
+    press("1");
+    return { document: popup.document, $, rail, button, press };
+  };
+
+  it("moves the focus to the new tab when it was inside the panel being hidden", async () => {
+    const s = await open();
+    s.button(s.$("panelYoutube"));
+    s.press("2");
+    assert.equal(s.document.activeElement.id, "tabX");
+  });
+
+  it("moves the focus to the new tab when it was on the rail", async () => {
+    const s = await open();
+    s.$("tabYoutube").focus();
+    s.press("2");
+    assert.equal(s.document.activeElement.id, "tabX");
+  });
+
+  it("leaves a focus outside the rail and the panel where it is", async () => {
+    const s = await open();
+    const outside = s.button(s.$("statusMsg"));
+    s.press("2");
+    assert.equal(s.document.activeElement, outside);
   });
 });

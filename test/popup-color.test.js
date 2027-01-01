@@ -1,5 +1,4 @@
 "use strict";
-// popup.js のカラーピッカー部分: 色変換・履歴の整形・採取・コピーの分岐を、偽の DOM と API で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");

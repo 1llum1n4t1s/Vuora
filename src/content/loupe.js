@@ -28,13 +28,10 @@
  *   - window.__cpaLoupeRunning: 同一フレーム二重実行防止
  */
 (() => {
-  // top frame 限定。manifest の all_frames:false で物理的に iframe には注入されないが
-  // 防御的に二重ガード（CLAUDE.md の iframe 多重対策パターンに準拠）。
   if (window !== window.top) return;
   if (window.__cpaLoupeRunning === true) return;
   window.__cpaLoupeRunning = true;
-
-  // ========== 状態変数（IIFE クロージャ内のみ）==========
+  document.getElementById(Loupe.LENS_ID)?.remove();
 
   /** ルーペが現在 active かどうか */
   let isActive = false;
@@ -87,8 +84,6 @@
   /** MutationObserver インスタンス */
   let domObserver = null;
 
-  // ========== LensView: DOM 構築 / 更新 / 破棄 ==========
-
   /**
    * レンズ DOM を構築して <body> に append。
    * 初期位置は画面外 (-9999) で、mousemove が来てから可視位置に更新される。
@@ -99,12 +94,9 @@
     lensHostEl = document.createElement("div");
     lensHostEl.id = Loupe.LENS_ID;
     lensHostEl.className = Loupe.CLASS_LENS;
-    // 初期位置は画面外。mousemove で更新される。
     lensHostEl.style.left = "-9999px";
     lensHostEl.style.top = "-9999px";
 
-    // captureVisibleTab の Blob URL は closed Shadow DOM 内の要素にだけ設定する。
-    // ページ JS から取得できる host の属性 / inline style には画像 URL を一切置かない。
     const shadow = lensHostEl.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
     style.textContent = `
@@ -130,12 +122,10 @@
     lensEl = document.createElement("div");
     lensEl.className = "surface";
 
-    // クロスヘア（中央 +字）
     const crosshair = document.createElement("div");
     crosshair.className = Loupe.CLASS_CROSSHAIR;
     crosshair.setAttribute("aria-hidden", "true");
 
-    // 倍率バッジ（右下に「2.5×」を表示）
     badgeEl = document.createElement("div");
     badgeEl.className = Loupe.CLASS_BADGE;
     badgeEl.setAttribute("aria-hidden", "true");
@@ -149,7 +139,39 @@
     applyBackgroundImage();
     applyBadgeText();
 
+    lensHostEl.setAttribute("popover", "manual");
     document.body.appendChild(lensHostEl);
+    showOnTop();
+  }
+
+  /** top layer の一番上へ出し直す。popover が使えなければ属性を外し、z-index だけの表示にする。 */
+  function showOnTop() {
+    if (!lensHostEl) return;
+    try { lensHostEl.hidePopover?.(); } catch { }
+    try {
+      lensHostEl.showPopover();
+    } catch {
+      lensHostEl.removeAttribute("popover");
+    }
+  }
+
+  /** 出し直しの最短間隔（ミリ秒）。ページ側にも最前面へ出し直す処理があると、互いの通知で終わらなくなる。 */
+  const RAISE_INTERVAL_MS = 250;
+  let raisedAt = 0;
+  let raiseTimer = 0;
+
+  /** レンズより後に開いたモーダル・全画面は上に出るので出し直す（自分の通知と閉じる通知は無視する）。 */
+  function onTopLayerChange(event) {
+    if (event.target === lensHostEl || event.newState === "closed" || raiseTimer) return;
+    const wait = raisedAt + RAISE_INTERVAL_MS - Date.now();
+    if (wait > 0) raiseTimer = setTimeout(raise, wait);
+    else raise();
+  }
+
+  function raise() {
+    raiseTimer = 0;
+    raisedAt = Date.now();
+    if (lensHostEl?.getAttribute("popover") === "manual") showOnTop();
   }
 
   /**
@@ -170,7 +192,6 @@
       lensEl.style.backgroundImage = `url("${currentBlobURL}")`;
       lensEl.style.backgroundSize = `${window.innerWidth * currentZoom}px ${window.innerHeight * currentZoom}px`;
     } else {
-      // キャプチャ未取得 / 失敗時: 半透明黒で「読み込み中」の視覚的ヒント
       lensEl.style.backgroundImage = "none";
       lensEl.style.backgroundColor = "rgba(0,0,0,0.2)";
     }
@@ -179,7 +200,6 @@
   /** 倍率バッジテキスト更新（例: "2.5×"） */
   function applyBadgeText() {
     if (!badgeEl) return;
-    // 倍率は数値 + × 記号でロケール非依存
     badgeEl.textContent = `${currentZoom}×`;
   }
 
@@ -206,6 +226,7 @@
     if (!document.body) return;
     domObserver?.disconnect();
     document.body.appendChild(lensHostEl);
+    if (lensHostEl.getAttribute("popover") === "manual") showOnTop();
     observeBody();
     scheduleRecapture();
   }
@@ -219,8 +240,6 @@
     }
   }
 
-  // ========== CaptureCoordinator: background との通信 + Blob URL 管理 ==========
-
   /**
    * background に LOUPE_REQUEST_CAPTURE を送って DataURL を取得し、
    * Blob URL に変換して currentBlobURL に保持する。古い Blob URL は revoke する。
@@ -231,9 +250,6 @@
    * @returns {Promise<boolean>} 成功なら true（lens 更新が完了）、失敗なら false
    */
   async function requestCaptureAndUpdate() {
-    // zombie guard (/rere レビュー B1-D3 / D-4 横展開 PATTERN SYNC):
-    // orphan content script では sendMessage が "Extension context invalidated" で reject する。
-    // catch で silent fail はするが、lens DOM が残置されるので deactivate でクリーンアップする。
     if (!chrome.runtime?.id) {
       deactivate();
       return false;
@@ -243,14 +259,10 @@
       return false;
     }
     captureInFlight = true;
-    // 自分が開始したリクエストの epoch を記録。await から戻った時点で captureSeq が進んでいれば
-    // 「ON→OFF→ON 等で別セッションに切り替わった」ことを意味するため、結果を破棄する。
     const mySeq = captureSeq;
     let success = false;
     let showLens = null;
     try {
-      // 撮影の間だけレンズを隠す（拡大画像にレンズ自身が写り込むのを防ぐ）。起動直後は画面外にあるが、
-      // 撮影中のマウス移動で画面内へ入るので同じく隠す。描画待ちは、いま画面内に見えているときだけ要る。
       const wasOnScreen = isLensOnScreen();
       showLens = hideLens();
       if (wasOnScreen) {
@@ -261,24 +273,18 @@
         action: Actions.LOUPE_REQUEST_CAPTURE,
       });
       showLens?.();
-      // epoch ガード: 自分の世代と現在の世代が一致しないなら、deactivate / 別 activate が走った後。
-      // isActive が再 true に戻っているケース (stale 表示) も含めて確実に弾ける。
       if (!isActive || mySeq !== captureSeq) return false;
       if (res?.ok && typeof res.dataUrl === "string") {
         const newBlobURL = await dataUrlToBlobURL(res.dataUrl);
         if (!isActive || mySeq !== captureSeq) {
-          // dataUrlToBlobURL の await 中に OFF / 世代切替された場合は新 Blob URL を破棄して leak 防止
           URL.revokeObjectURL(newBlobURL);
           return false;
         }
-        // 古い Blob URL を解放してから新しいものに切替
         revokeCurrentBlobURL();
         currentBlobURL = newBlobURL;
         applyBackgroundImage();
         success = true;
       } else {
-        // sendResponse がエラー: silent fail（lens は古い画像のまま）
-        // 詳細は console.warn で開発者向けに残す
         console.warn("[Vuora] loupe capture failed:", res?.error);
       }
     } catch (err) {
@@ -286,8 +292,6 @@
     } finally {
       showLens?.();
       captureInFlight = false;
-      // 進行中に scheduleRecapture が積み上がっていたら 1 回だけ後追い実行
-      // deactivate は保留を消す。復帰後に新たに保留された要求は、旧撮影の終了後に実行する。
       if (pendingRecapture && isActive) {
         pendingRecapture = false;
         scheduleRecapture();
@@ -329,16 +333,10 @@
 
   /** DataURL を Blob URL に変換（メモリ管理を revokeObjectURL で明示制御可能にする） */
   async function dataUrlToBlobURL(dataUrl) {
-    // 旧実装は `fetch(dataUrl)` 経由で Blob 変換していたが、内部的に network stack + URL parse を
-    // 通るため 100ms オーダーのオーバーヘッドがある (/rere レビュー C-#P3-A)。
-    // data URL を atob で直接 decode して Uint8Array → Blob に変換することで同等の結果を得る。
-    // 失敗時は旧来の fetch fallback に戻す (data URL 形式が想定外でも安全に degrade)。
     try {
-      // MIME の画像ホワイトリスト検証（/rere B1-009）と復号は Loupe.decodeDataUrl が行う。
       const decoded = Loupe.decodeDataUrl(dataUrl);
       if (decoded) return URL.createObjectURL(new Blob([decoded.bytes], { type: decoded.mime }));
     } catch {
-      // Blob 生成の失敗時は fetch fallback へ
     }
     const res = await fetch(dataUrl);
     const blob = await res.blob();
@@ -363,8 +361,6 @@
     }, Loupe.RECAPTURE_DEBOUNCE_MS);
   }
 
-  // ========== EventHandler: ユーザー入力 + 環境変化 ==========
-
   function onMouseMove(e) {
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -378,7 +374,6 @@
   }
 
   function onResize() {
-    // viewport サイズが変わると background-size の計算が変わるため再キャプチャ + 再描画
     scheduleRecapture();
     applyBackgroundImage();
   }
@@ -389,8 +384,7 @@
    * 左クリック (button === 0) のみで OFF（中クリック / 右クリックは無視してサイト側に渡す）。
    */
   function onClickOff(e) {
-    if (e.button !== 0) return; // 左クリック以外は無視
-    // OFF 実行: cleanup() + storage 書き戻し
+    if (!e.isTrusted || e.detail === 0 || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     deactivate();
@@ -398,15 +392,10 @@
   }
 
   function onVisibilityChange() {
-    // タブが background に隠れた瞬間に cleanup（古い画面が新タブで残らない、過剰なキャプチャ抑制）
     if (document.hidden && isActive) {
       deactivate();
-      // storage は触らない（master トグル状態は維持）。
       return;
     }
-    // フォアグラウンド復帰時の自動再 activate (/rere レビュー D-1 採用: ユーザー UX 確認済み 2026-05-13)。
-    // 音量ブースターと UX を揃え、popup 再操作を不要にする。storage の loupeEnabled が true のままなら
-    // 自動でレンズを復帰させる。captureVisibleTab の 2fps quota は通常のタブ切替間隔 (500ms+) で当たらない。
     if (!document.hidden && !isActive) {
       readSettingsAndApply();
     }
@@ -421,9 +410,9 @@
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     window.addEventListener("resize", onResize, { passive: true });
     document.addEventListener("click", onClickOff, { capture: true });
+    document.addEventListener("toggle", onTopLayerChange, true);
+    document.addEventListener("fullscreenchange", onTopLayerChange, true);
 
-    // body 直下の childList 変化のみ監視（subtree:true は SPA で過剰発火するため避ける）。
-    // SPA top-level navigation / モーダル追加等の「大きな構造変化」を捉えるのに十分。
     observeBody();
   }
 
@@ -438,14 +427,16 @@
     window.removeEventListener("scroll", onScroll, { capture: true });
     window.removeEventListener("resize", onResize);
     document.removeEventListener("click", onClickOff, { capture: true });
+    document.removeEventListener("toggle", onTopLayerChange, true);
+    document.removeEventListener("fullscreenchange", onTopLayerChange, true);
+    clearTimeout(raiseTimer);
+    raiseTimer = 0;
 
     if (domObserver) {
       domObserver.disconnect();
       domObserver = null;
     }
   }
-
-  // ========== ライフサイクル: activate / deactivate ==========
 
   /**
    * ルーペを有効化する。
@@ -461,10 +452,6 @@
     const newSize = Loupe.clampSize(size);
 
     if (isActive) {
-      // zoom/size のみ変更されたケース: 既存レンズを更新するだけ。
-      // - サイズ変更時はレンズの DOM 寸法を更新 → 同時に background-size の基準矩形も変わるため
-      //   `applyBackgroundImage()` を再実行して `background-size` を再計算する。
-      // - 倍率変更時はバッジ文字と background-size の両方が変わる。
       const sizeChanged = newSize !== currentSize;
       const zoomChanged = newZoom !== currentZoom;
       currentZoom = newZoom;
@@ -480,10 +467,6 @@
       return;
     }
 
-    // 単体表示の SVG / XML 文書など <body> を持たない文書では、レンズ（HTML 要素 + closed Shadow DOM）の
-    // 置き場がなく buildLensDOM の appendChild が例外になる。isActive を立てた後に落ちると true のまま
-    // 固着し、後続の通知が「更新のみ」経路に流れて二度と起動できないため、状態を変える前に見送る。
-    // body が後から得られた場合は、次の設定通知・可視化復帰の readSettingsAndApply で通常どおり起動する。
     if (!document.body) return;
 
     isActive = true;
@@ -499,27 +482,20 @@
     if (!isActive) return;
     isActive = false;
 
-    // captureSeq を進めて in-flight な requestCaptureAndUpdate の結果を無効化する。
-    // captureInFlight / pendingRecapture フラグは触らない（async 関数の finally に後始末を委譲）。
-    // finally 側では mySeq !== captureSeq で stale を弾くため安全。
     captureSeq++;
 
-    // タイマーは即座にキャンセル（debounce 中の再キャプチャを止める）
     clearTimeout(recaptureTimer);
     recaptureTimer = null;
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    // pendingRecapture も明示的にリセット（次回 activate 時に古いフラグが残らないように）
     pendingRecapture = false;
 
     detachEventListeners();
     destroyLensDOM();
     revokeCurrentBlobURL();
   }
-
-  // ========== 設定読込・購読 ==========
 
   /**
    * storage から最新値を読んで isActive と同期。
@@ -549,27 +525,21 @@
         deactivate();
       }
     } catch {
-      // storage 障害時は silent fail（次回 onChanged で再試行される）
     } finally {
       applyInFlight = false;
       if (applyQueued) {
         applyQueued = false;
-        // setTimeout 0 で stack を解いてから再実行 (再帰 await の深さ爆発防止)
         setTimeout(() => readSettingsAndApply(), 0);
       }
     }
   }
 
-  // background からの即時通知（APPLY_LOUPE_CS）
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;
     if (req?.action !== Actions.APPLY_LOUPE_CS) return;
-    // enabled フラグのみ message で受け取り、zoom/size は storage から直接読む
-    // （popup → storage 直書きで normalizeSettings を経由しないため）
     readSettingsAndApply();
   });
 
-  // 非 active タブ / popup 直書き経路の同期は storage.onChanged で
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (
@@ -581,19 +551,13 @@
     }
   });
 
-  // ページ破棄時の後始末（bfcache 凍結 persisted=true は温存）。タブ閉じは通常
-  // visibilitychange(hidden) で deactivate されるが、それを経由しない直接破棄の保険として
-  // pagehide でも deactivate（Blob URL revoke + listener detach + observer disconnect）する。
-  // /rere C2-2 PATTERN SYNC（video-fill.js と同型）。deactivate は冪等（!isActive で no-op）。
   window.addEventListener("pagehide", (e) => {
     if (e.persisted) return;
     document.removeEventListener("visibilitychange", onVisibilityChange);
     deactivate();
   });
 
-  // 非表示時の deactivate 後も、表示復帰を受け取れるようページ単位で購読する。
   document.addEventListener("visibilitychange", onVisibilityChange);
 
-  // 初期評価（content script ロード時に storage 状態に従って activate or 待機）
   readSettingsAndApply();
 })();

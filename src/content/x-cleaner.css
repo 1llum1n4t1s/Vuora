@@ -1,36 +1,7 @@
-/*
- * X（旧 Twitter）クリーナー
- *
- * `<html>` に付くクラス（`XCleaner.BODY_CLASS`）が付いているときだけ有効になる。クラスが
- * 無ければルールは 1 つもマッチせず、X の UI は素のまま。
- *
- * **セレクタ方針: `data-testid` + `:has()` の構造マッチ。`aria-label` の翻訳される文言に依存しない（製品名「Grok」のみ例外）。**
- * X の aria-label は UI 言語でローカライズされる（実機で「トレンド」「プレミアムプラスに
- * アップグレード」を確認済み）ため、文言マッチは日本語環境でしか動かない。難読化 class
- * (`css-146c3p1` など) はビルドごとに変わるので当然使わない。
- *
- * 実機確認済みの構造（2026-07-28 / ログイン状態の x.com/home、3 ペイン幅 659 + 600 + 350）:
- *   - 右ペイン全体     … [data-testid="sidebarColumn"]
- *   - トレンド         … 右ペイン内の section:has([data-testid="trend"])
- *   - おすすめユーザー … 右ペイン内の aside:has([data-testid="UserCell"])
- *   - プレミアム勧誘   … 右ペイン内の aside:not(:has([data-testid="UserCell"]))
- *   - 広告投稿         … article の外側に [data-testid="placementTracking"] を持つ [data-testid="cellInnerDiv"]
- *   - Grok             … [data-testid="GrokDrawer"] / 左ナビ a[href^="/i/grok"]
- *   - チャットドック   … [data-testid="chat-drawer-root"]（旧 DMDrawer も併記）
- *
- * 対象は twitter.com / x.com の top frame のみ。セレクタは完全名前空間化（__cpa-x-）してある。
- */
-
-/* ---------- 右ペイン（3 ペインのうち一番右）を丸ごと非表示 ---------- */
 html.__cpa-x-right-pane [data-testid="sidebarColumn"] {
   display: none !important;
 }
 
-/* 空いた右ペインぶんまでタイムラインを広げる（実機で幅の出どころを確認 / 2026-07-28）。
-   X は幅を **2 段階**で止めている: ①primaryColumn 自体の max-width: 600px、
-   ②その内側でタイムライン section を包む div の max-width: 600px（auto マージンで中央寄せ）。
-   ①だけ外すと列は広がるのに投稿セルが 600px のまま中央に残るので、両方を外す必要がある。
-   内側の div は位置ではなく「section を直接子に持つ」構造で特定する（クラス名は難読化されるため）。 */
 html.__cpa-x-right-pane [data-testid="primaryColumn"] {
   max-width: none !important;
   width: 100% !important;
@@ -40,37 +11,18 @@ html.__cpa-x-right-pane [data-testid="primaryColumn"] div:has(> section) {
   max-width: none !important;
 }
 
-/* ---------- モジュールは「中身」ではなく「枠ごと」消す ----------
-   右ペインの各モジュールは `枠 div（border + 角丸 + 背景）> 中身` の入れ子で、
-   中身（aside / section）だけ display:none にすると **空の枠が残る**（実機で確認 / 2026-07-29）。
-   そのため枠側の div を `:has()` で特定して消す。深さは実機で確認した固定段数で書く。
-
-   **`:has()` は入れ子にできない**（`div:has(> aside:has(...))` は無効セレクタで丸ごと効かない）。
-   条件を重ねたいときは `div:has(...)` + `:not(:has(...))` の形にする（この組み合わせは有効）。 */
-
-/* ---------- トレンドだけ非表示（右ペインは残す） ----------
-   「トレンド」ブロックに加えて「本日のニュース」も同じ扱いにする。どちらも“いま話題”の枠で、
-   片方だけ残ると隠した意味が薄いため。ニュースは `news_sidebar` を持たない別インスタンスが
-   描画されることがあるので、記事側の `news_sidebar_article_*` からも枠を特定する。
-   検索ボックスは別モジュールなので残る。 */
 html.__cpa-x-trends [data-testid="sidebarColumn"] section:has([data-testid="trend"]),
 html.__cpa-x-trends [data-testid="sidebarColumn"] [data-testid="news_sidebar"],
 html.__cpa-x-trends [data-testid="sidebarColumn"] div:has(> div > div > [data-testid^="news_sidebar_article_"]) {
   display: none !important;
 }
 
-/* ---------- 「おすすめユーザー / フォローする候補」だけ非表示 ----------
-   aside 本体に加えて、それを包む枠 div（2 段）も消す。 */
 html.__cpa-x-who-to-follow [data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]),
 html.__cpa-x-who-to-follow [data-testid="sidebarColumn"] div:has(> aside [data-testid="UserCell"]),
 html.__cpa-x-who-to-follow [data-testid="sidebarColumn"] div:has(> div > aside [data-testid="UserCell"]) {
   display: none !important;
 }
 
-/* ---------- プレミアム（サブスク）の勧誘 ----------
-   右ペインの aside のうち UserCell を含まない方が勧誘カード。こちらも枠 div（2 段）ごと消す。
-   `:not(:has(...))` で「おすすめユーザー側の枠」を巻き込まないようにする（実機で切り分け確認済み）。
-   左ナビの Premium 項目も併せて隠す。 */
 html.__cpa-x-premium [data-testid="sidebarColumn"] div:has(> aside):not(:has([data-testid="UserCell"])),
 html.__cpa-x-premium [data-testid="sidebarColumn"] div:has(> div > aside):not(:has([data-testid="UserCell"])),
 html.__cpa-x-premium [data-testid="sidebarColumn"] aside:not(:has([data-testid="UserCell"])),
@@ -80,9 +32,6 @@ html.__cpa-x-premium [data-testid="super-upsell-UpsellCardRenderer"] {
   display: none !important;
 }
 
-/* ---------- Grok（左ナビ項目 / 右下ドロワー / 投稿内の Grok ボタン） ----------
-   投稿内のボタンだけは構造の目印が無いので、翻訳されない製品名を aria-label から拾う（大文字小文字を区別）。
-   `@` を含むラベルはユーザー名入りの別のボタン（"Follow @GrokFan" 等）なので除く。 */
 html.__cpa-x-grok [data-testid="GrokDrawer"],
 html.__cpa-x-grok header[role="banner"] a[href^="/i/grok"],
 html.__cpa-x-grok [data-testid="grokImgGen"],
@@ -90,16 +39,10 @@ html.__cpa-x-grok article button[aria-label*="Grok"]:not([aria-label*="@"]) {
   display: none !important;
 }
 
-/* ---------- プロモーション（広告）投稿 ----------
-   広告は article の外側に placementTracking が付く。投稿内の動画や UserCell のフォローボタンも
-   同じ印を持つので、その中の印は数えない。セル単位で消さないと余白が残る。 */
 html.__cpa-x-promoted [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]:not(article *, [data-testid="UserCell"] *)) {
   display: none !important;
 }
 
-/* ---------- 返信 / リポスト / いいね / 表示回数の数値 ----------
-   ボタン自体は残し、カウンタ（app-text-transition-container）だけ消す。
-   数字が見えないと「伸びているか」が気にならなくなる、いわゆる vanity metrics 隠し。 */
 html.__cpa-x-counts [data-testid="reply"] [data-testid="app-text-transition-container"],
 html.__cpa-x-counts [data-testid="retweet"] [data-testid="app-text-transition-container"],
 html.__cpa-x-counts [data-testid="unretweet"] [data-testid="app-text-transition-container"],
@@ -109,13 +52,6 @@ html.__cpa-x-counts a[href$="/analytics"] [data-testid="app-text-transition-cont
   display: none !important;
 }
 
-/* ---------- 投稿の返信（投稿ページと画像の拡大表示） ----------
-   開いている投稿の article だけ tabindex="-1" になる。それより後ろのセルを隠し、投稿者本人の連投は
-   x-cleaner.js が付ける "keep" で残す（JS の判定前に返信が一瞬見えないよう、隠す側は CSS だけでも効く）。
-
-   **display: none にしない**: X の仮想リストはセルの高さから次に読み込む量を決めるため、高さが 0 になると
-   返信を全部読み込み続ける（実機で確認 / 2026-12-28）。高さは保ったまま一覧の上側へ退避させ
-   （上方向のはみ出しはスクロール範囲に入らない）、一覧の高さは残すセルの分だけにする。 */
 html.__cpa-x-replies [data-testid="cellInnerDiv"][data-cpa-x-reply="hide"],
 html.__cpa-x-replies [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"][tabindex="-1"]) ~ [data-testid="cellInnerDiv"]:not([data-cpa-x-reply="keep"]) {
   visibility: hidden !important;
@@ -127,10 +63,6 @@ html.__cpa-x-replies [data-cpa-x-reply-list] {
   min-height: var(--cpa-x-reply-list-height, 0) !important;
 }
 
-/* ---------- プロフィールのメディア欄（元の縦横比で表示・複数枚の投稿を全部並べる） ----------
-   x-cleaner.js が、並べ方の決まった行に data-cpa-x-media-row、各画像に data-cpa-x-media と変数を付け、
-   2 枚目以降を data-cpa-x-media-extra の li として 1 枚目の直後へ足す。
-   端数で 1 枚が次の段へ落ちないよう、幅を 0.1px だけ狭める。 */
 [data-cpa-x-media-row] {
   flex-wrap: wrap !important;
   gap: 4px !important;
@@ -138,18 +70,15 @@ html.__cpa-x-replies [data-cpa-x-reply-list] {
 
 [data-cpa-x-media-row] > li[data-cpa-x-media] {
   flex: 0 0 calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-share) - 0.1px) !important;
-  /* 段の右側を空けるときに、次の画像が上がってこないようにする */
   margin-inline-end: calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-rest)) !important;
   width: auto !important;
   min-width: 0 !important;
 }
 
-/* 正方形は X が置く padding-bottom: 100% の要素で作られている */
 [data-cpa-x-media-row] > li[data-cpa-x-media] a [style*="padding-bottom: 100%"] {
   padding-bottom: calc(100% / var(--cpa-x-media-ratio)) !important;
 }
 
-/* 複数枚の印は、全部見えている行では要らない */
 [data-cpa-x-media-expanded] a > svg {
   display: none !important;
 }
@@ -183,7 +112,6 @@ li[data-cpa-x-media-extra] > a:focus-visible {
   outline-offset: -2px;
 }
 
-/* ---------- 右下のメッセージ / チャットドック ---------- */
 html.__cpa-x-dock [data-testid="chat-drawer-root"],
 html.__cpa-x-dock [data-testid="DMDrawer"] {
   display: none !important;

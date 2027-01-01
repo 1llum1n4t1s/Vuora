@@ -1,5 +1,4 @@
 "use strict";
-// popup の設定同期欄（src/popup/settings-sync.js）が storage 変更通知をどう扱うかを、偽の DOM と chrome で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -26,7 +25,7 @@ const setup = async ({ stored = {}, importing = false, readFails = false, locali
     StorageKeys: K, settingsImportInProgress: importing,
     ...(localizer ? { Localizer: localizer } : {}),
     document: { getElementById: (id) => elements[id] },
-    location: { reload: () => { log.reloads++; } },
+    reloadPopup: () => { log.reloads++; },
     chrome: {
       i18n: { getMessage: (key) => key },
       storage: {
@@ -95,16 +94,6 @@ describe("a storage change notification", () => {
 
     assert.equal(log.reloads, 1);
     assert.equal(log.reads, 0);
-  });
-
-  it("a failed draft copy does not stop the reload", async () => {
-    const { log, context, emit } = await setup();
-    let copies = 0;
-    context.keepNgWordsDraft = () => { copies++; throw new Error("denied"); };
-
-    await emit({ [K.SETTINGS_SYNC_APPLIED]: { newValue: "remote" } });
-
-    assert.deepEqual([copies, log.reloads], [1, 1]);
   });
 
   it("an applied generation during this popup's own import", async () => {

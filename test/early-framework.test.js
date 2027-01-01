@@ -1,7 +1,4 @@
 "use strict";
-// early-framework.js の setup（style 注入・storage 取得と通知の合流・context 失効時の撤去）。
-// storage と chrome.runtime.id だけを差し替えた vm で、onEvaluate に渡る値と pre クラスを確かめる。
-// DOM の復帰イベント（visibilitychange / focus / pageshow）での撤去は early-orphan.test.js が見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -170,7 +167,6 @@ describe("early-framework setup", () => {
     });
   });
 
-  // 凍結中に変わった値は通知されない（Firefox の bfcache）。後の通知の追い読みで最新の保存値に追いつくか。
   describe("通知されなかった変更の追い読み", () => {
     const start = async (saved) => {
       const h = setupFramework();
@@ -187,7 +183,6 @@ describe("early-framework setup", () => {
       h.changed({ master: { newValue: false } });
       h.gets[1].resolve({ master: false, feature: false });
       await settle();
-      // ここで凍結中にマスターが ON（通知なし）。
       h.changed({ feature: { newValue: true } });
       h.gets[2].resolve({ master: true, feature: true });
       await settle();
@@ -199,7 +194,6 @@ describe("early-framework setup", () => {
       h.changed({ feature: { newValue: true } });
       h.gets[1].resolve({ master: false, feature: true });
       await settle();
-      // ここで凍結中に機能が OFF（通知なし）。
       h.changed({ master: { newValue: true } });
       h.gets[2].resolve({ master: true, feature: false });
       await settle();

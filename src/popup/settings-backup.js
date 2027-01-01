@@ -10,7 +10,6 @@
     exportButton.disabled = value;
     importButton.disabled = value;
   };
-  // フラグは popup.js が初期化中に消すので同期で読み、通知は表示言語の読み込みを待ってから出す。
   if (sessionStorage.getItem("settingsImportSuccess")) {
     Promise.resolve(globalThis.Localizer?.ready).catch(() => {}).then(() => say("settingsImportSuccess"));
   }
@@ -23,7 +22,6 @@
       url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
       const a = document.createElement("a");
       a.href = url;
-      // toISOString は UTC なので、日本では朝 9 時まで前日の日付になる
       const now = new Date();
       const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
       a.download = `vuora-settings-${date}.json`;
@@ -33,16 +31,12 @@
       say("settingsExportSuccess");
     } catch { say("settingsExportError"); }
     finally {
-      // ダウンロードが Blob を取得するまで URL を維持する。
       if (url) setTimeout(() => URL.revokeObjectURL(url), 10000);
       busy(false);
     }
   });
   importButton.addEventListener("click", () => input.click());
 
-  // ファイルを選んだ後に上書きの確認を出す（選ぶ前には出せない）。確認を通るまで何も保存しない。
-  // Firefox では、popup からファイル選択ダイアログを開くと popup が閉じる場合がある。その場合は
-  // この確認に進まず、設定は何も上書きされない（安全側）。別タブ・別ウィンドウで開く仕組みは設けない。
   const confirmBox = document.getElementById("settingsImportConfirm");
   const confirmText = document.getElementById("settingsImportConfirmText");
   const confirmButton = document.getElementById("settingsImportConfirmBtn");
@@ -83,7 +77,6 @@
       confirmBox.hidden = false;
       cancelButton.focus();
     } catch {
-      // 失敗の種類を分けて伝える（JSON でない / 版が違う / その他）。
       say(errorKey[body === null ? "" : backup.diagnose(body)] ?? "settingsImportError");
     }
     finally {
@@ -93,7 +86,6 @@
   });
   cancelButton.addEventListener("click", () => { closeConfirm(); importButton.focus(); });
   confirmButton.addEventListener("click", async () => {
-    // 連打で IMPORT_SETTINGS を二重に送らない。
     if (importing || pendingText === null) return;
     importing = true;
     const body = pendingText;
@@ -104,7 +96,11 @@
       const result = await chrome.runtime.sendMessage({ action: Actions.IMPORT_SETTINGS, data: body });
       if (!result?.ok) throw new Error("import-failed");
       sessionStorage.setItem("settingsImportSuccess", "1");
-      location.reload();
+      closeConfirm();
+      if (globalThis.reloadPopup({ keepDraft: false })) {
+        sessionStorage.removeItem("settingsImportSuccess");
+        say("settingsImportSuccess");
+      }
     } catch {
       closeConfirm();
       say("settingsImportError");

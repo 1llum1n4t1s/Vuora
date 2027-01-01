@@ -1,7 +1,4 @@
 "use strict";
-// 表示言語の切り替え（Localizer。共通モジュール src/shared/ui-localizer.js）。chrome.i18n を差し替え、選んだ言語を優先し、無ければ標準へ戻すことを検証する。
-// 純粋関数（LANGUAGES / normalizeCode / toTag / compact / format）は直接、差し替え（install・apply・load）は chrome.i18n / storage の偽物越しに見る。
-// t / save / clear / onChange / 文書への反映は localizer-document.test.js が見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

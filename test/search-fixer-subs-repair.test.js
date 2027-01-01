@@ -1,7 +1,4 @@
 "use strict";
-// search-fixer.js の startSubsSortLabelRepair のうち、search-fixer-subs.test.js が持たない内側の分岐を確かめる:
-// 別 section のメニューが開いたときの旧 group の扱い、切断済みの見出し文字ノードの復元、/feed/channels を離れた後の補正の停止。
-// 並べ替えメニューの共通の流れ（押下 → 開く → 項目選択 → 応答 → 完了通知）の各結果は search-fixer-subs.test.js が持つ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, trackingObserverClass } = require("./_search-fixer-harness");

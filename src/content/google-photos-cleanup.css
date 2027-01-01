@@ -1,13 +1,3 @@
-/*
- * Google フォトの整理画面。
- *
- * 右下の起動ボタンと、showModal() で開く <dialog> だけを対象にする。クラスは __cpa-gphotos で名前空間化し、
- * Google フォト側の要素には触れない。配色は端末の明暗設定に合わせる（light-dark()）。
- *
- * 見た目は popup に揃える。色・角丸・部品の形は src/popup/popup.css の :root と同じ値（ライト, ダーク）で、
- * popup 側を変えたらここも変える。書体は google-photos-cleanup.js が同梱の IBM Plex Sans JP を読み込む。
- */
-
 .__cpa-gphotos-launcher,
 .__cpa-gphotos {
   --gp-bg: light-dark(#f6f3ee, #241d22);
@@ -23,7 +13,7 @@
   --gp-accent-soft: color-mix(in srgb, var(--gp-accent) 9%, var(--gp-card));
   --gp-on-accent: light-dark(#fffaf7, #292118);
   --gp-warn: light-dark(#a13c35, #e3a29b);
-  --gp-control: light-dark(#857873, #8f7d86); /* 入力欄・選択肢・OFF のスイッチの境界。面に対し 3:1 以上 */
+  --gp-control: light-dark(#857873, #8f7d86);
   --gp-switch-off: light-dark(#857873, #8f7d86);
   --gp-focus: 0 0 0 2px var(--gp-accent);
   --gp-font: "__cpa-gphotos-plex", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, sans-serif;
@@ -34,7 +24,6 @@
   color: var(--gp-text);
 }
 
-/* 表示言語に合う書体を先頭にする（popup と同じ）。lang は表示言語に合わせて付けている。 */
 :is(.__cpa-gphotos-launcher, .__cpa-gphotos):lang(zh-CN) { --gp-font: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif; }
 :is(.__cpa-gphotos-launcher, .__cpa-gphotos):lang(zh-TW) { --gp-font: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Segoe UI", system-ui, sans-serif; }
 :is(.__cpa-gphotos-launcher, .__cpa-gphotos):lang(ko) { --gp-font: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Segoe UI", system-ui, sans-serif; }
@@ -61,7 +50,6 @@
 .__cpa-gphotos-launcher[hidden],
 .__cpa-gphotos [hidden] { display: none; }
 
-/* popup のヘッダーと同じ「V」の印。読み上げには出さない。 */
 .__cpa-gphotos-launcher::before,
 .__cpa-gphotos__title::before {
   content: "V";
@@ -98,7 +86,6 @@
   overscroll-behavior: contain;
 }
 
-/* 候補を見比べる画面は、画面いっぱいに使う。 */
 .__cpa-gphotos[data-screen="confirm"] { width: min(1200px, calc(100vw - 32px)); }
 .__cpa-gphotos[data-screen="list"] { width: min(1600px, calc(100vw - 32px)); }
 .__cpa-gphotos[data-screen="viewer"] { width: calc(100vw - 32px); height: calc(100dvh - 32px); }
@@ -112,7 +99,6 @@
 .__cpa-gphotos *,
 .__cpa-gphotos *::before { box-sizing: border-box; }
 
-/* 見出しと道具・本文・操作の 3 段。スクロールするのは本文だけなので、フォーカス中の部品が上下の段に隠れない。 */
 .__cpa-gphotos__head { flex: none; padding: 16px 16px 0; }
 .__cpa-gphotos__body {
   flex: 1 1 auto;
@@ -157,7 +143,6 @@
 .__cpa-gphotos__progress-label { min-height: 1.55em; white-space: pre-line; font-variant-numeric: tabular-nums; }
 .__cpa-gphotos__summary { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* 注意と通知は popup の通知帯と同じ、状態色の淡い面で示す。 */
 .__cpa-gphotos__warning {
   padding: 12px;
   border-radius: 8px;
@@ -169,7 +154,6 @@
 .__cpa-gphotos__live { margin: 0; padding: 0 16px; font-weight: 600; }
 .__cpa-gphotos__live:not(:empty) { padding-block: 12px; border-top: 1px solid var(--gp-rule); background: var(--gp-accent-soft); }
 
-/* 拡大表示では、通知が出ても画像の枠が縮まないよう、1 行ぶんの場所を空けておく。 */
 .__cpa-gphotos[data-screen="viewer"] .__cpa-gphotos__live { min-height: calc(1.55em + 9px); padding-block: 4px; }
 
 .__cpa-gphotos__progress { display: block; width: 100%; height: 12px; margin: 0 0 16px; accent-color: var(--gp-accent); }
@@ -197,7 +181,6 @@
 .__cpa-gphotos__btn:hover:not(:disabled) { border-color: var(--gp-accent-strong); background: var(--gp-accent); color: var(--gp-on-accent); }
 .__cpa-gphotos__btn--danger:hover:not(:disabled) { border-color: var(--gp-warn); background: var(--gp-warn); color: var(--gp-card); }
 
-/* 無効は透かさず、点線枠と淡い文字色で示す。 */
 .__cpa-gphotos__btn:disabled { border-style: dashed; border-color: var(--gp-rule-disabled); background: var(--gp-elev); color: var(--gp-sub); cursor: not-allowed; }
 
 .__cpa-gphotos__btn--close {
@@ -214,7 +197,6 @@
 a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-inline-start: 4px; }
 .__cpa-gphotos__key { margin-inline-start: 8px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font: 600 12px/1.4 var(--gp-font); }
 
-/* 読み上げだけに出す進み具合。 */
 .__cpa-gphotos__spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .__cpa-gphotos-launcher:focus-visible,
@@ -226,7 +208,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__panel > summary:focus-visible,
 .__cpa-gphotos__segment input:focus-visible + span { outline: 2px solid transparent; box-shadow: var(--gp-focus); }
 
-/* 一覧の道具。絞り込みと一括の選択は折りたためる。 */
 .__cpa-gphotos__tools { display: grid; gap: 8px; padding: 0 0 12px; border-bottom: 1px solid var(--gp-rule); }
 .__cpa-gphotos[data-screen="list"] .__cpa-gphotos__title { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 0; }
 .__cpa-gphotos[data-screen="list"] .__cpa-gphotos__body { padding-top: 12px; }
@@ -237,7 +218,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__tools .__cpa-gphotos__fieldset { align-items: center; margin: 4px 0 0; }
 .__cpa-gphotos__tools .__cpa-gphotos__fieldset legend { float: left; margin: 0 8px 0 0; }
 .__cpa-gphotos__tools .__cpa-gphotos__segment { flex: none; }
-/* 低い画面では、開いた欄だけを中でスクロールさせ、一覧の見える高さを残す。 */
 @media (max-height: 700px) { .__cpa-gphotos__tools .__cpa-gphotos__panel[open] { max-height: max(64px, min(30dvh, 100dvh - 336px)); overflow-y: auto; } }
 .__cpa-gphotos__tools .__cpa-gphotos__check { flex: none; padding: 4px 12px; }
 
@@ -254,7 +234,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid var(--gp-accent); border-radius: 999px; background: var(--gp-accent-soft); color: var(--gp-accent); font-size: 12px; font-weight: 600; }
 .__cpa-gphotos__group-title:focus-visible { box-shadow: var(--gp-focus); border-radius: 4px; }
 
-/* 大きな組をスクロールしても、どの組かが分かるように題名を留める。高さの変わる操作ボタンは留めない（下の部品を隠すため）。 */
 .__cpa-gphotos[data-screen="list"] .__cpa-gphotos__body { scroll-padding-top: 48px; }
 .__cpa-gphotos__group { scroll-margin-top: -40px; }
 .__cpa-gphotos__group-head { display: contents; }
@@ -262,7 +241,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__group-head .__cpa-gphotos__actions { margin: 4px 0 8px; }
 .__cpa-gphotos__badge { margin-inline-start: 8px; }
 
-/* 2〜3 件の組は 2 列に並べ、広い画面を余らせない。 */
 @media (min-width: 1100px) {
   .__cpa-gphotos__group:is([data-count="2"], [data-count="3"]) { grid-column: auto; }
 }
@@ -296,13 +274,10 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 
 .__cpa-gphotos__photo:hover { border-color: var(--gp-control); }
 
-/* ゴミ箱へ移す写真は「ゴミ箱へ移動」のボタンと同じ警告色にして、残す写真と見分ける。 */
-/* 見比べる絵は薄めず、太い枠・面の色・印で示す。 */
 .__cpa-gphotos__photo[aria-pressed="true"] { border-color: var(--gp-warn); outline: 1px solid var(--gp-warn); background: color-mix(in srgb, var(--gp-warn) 14%, var(--gp-card)); }
 
 .__cpa-gphotos__thumb { display: block; width: 100%; height: 190px; object-fit: contain; }
 .__cpa-gphotos__state { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-/* 選択の印: 空の四角か、チェックの入った四角。 */
 .__cpa-gphotos__mark { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1px solid var(--gp-control); border-radius: 4px; background: var(--gp-card); color: transparent; }
 :is([aria-pressed="true"], [data-trash="true"]) > .__cpa-gphotos__state .__cpa-gphotos__mark { border-color: var(--gp-warn); background: var(--gp-warn); color: var(--gp-card); }
 .__cpa-gphotos__suggested { color: var(--gp-accent); font-weight: 600; }
@@ -323,7 +298,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
   background: var(--gp-bg);
 }
 
-/* 件数の表示が長くなって折り返しても、ボタンの左右の位置を変えない。 */
 .__cpa-gphotos__footer .__cpa-gphotos__actions { margin: 0 0 0 auto; }
 .__cpa-gphotos__tally { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .__cpa-gphotos__body .__cpa-gphotos__tally { margin: 0 0 12px; }
@@ -357,7 +331,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 
 .__cpa-gphotos__fieldset legend { margin: 0 0 8px; padding: 0; color: var(--gp-sub); font-size: 12px; font-weight: 600; }
 
-/* 種類の選択（ラジオ）は popup のセグメント、残す写真（チェックボックス）はスイッチの行にする。 */
 .__cpa-gphotos__segment { position: relative; flex: 1 1 auto; cursor: pointer; }
 .__cpa-gphotos__segment input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
 .__cpa-gphotos__segment span {
@@ -419,7 +392,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__switch input:checked + span::before { transform: translateX(16px); }
 .__cpa-gphotos__switch input:focus-visible + span { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
 
-/* 拡大表示: 左右の枠が残りの高さを使い切る。見出し・画像・操作・説明の高さは左右でそろえる。 */
 .__cpa-gphotos[data-screen="viewer"] .__cpa-gphotos__body { display: flex; flex-direction: column; }
 .__cpa-gphotos[data-screen="viewer"] .__cpa-gphotos__title { margin-bottom: 8px; padding-bottom: 8px; }
 .__cpa-gphotos__viewer { display: flex; flex: 1 0 auto; flex-direction: column; gap: 8px; min-width: 0; }
@@ -453,7 +425,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__level { min-width: 48px; align-self: center; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .__cpa-gphotos__viewer .__cpa-gphotos__help { margin: 0; }
 
-/* 狭い画面では左右を上下に並べ、倍率の操作を 1 行に収める。 */
 @media (max-width: 720px) {
   .__cpa-gphotos__viewer > .__cpa-gphotos__panes { grid-template-rows: repeat(2, auto minmax(200px, 1fr) auto auto); grid-template-columns: minmax(0, 1fr); }
   .__cpa-gphotos__pans:has(:disabled) { display: none; }
@@ -466,7 +437,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
   .__cpa-gphotos[data-screen="viewer"] .__cpa-gphotos__footer .__cpa-gphotos__btn { padding: 4px 8px; min-height: 32px; }
 }
 
-/* 低い画面（拡大表示を含む）では、枠と余白を詰めて本文の高さを確保する。 */
 @media (max-height: 500px) {
   .__cpa-gphotos[open] { max-height: 100dvh; }
   .__cpa-gphotos[data-screen="viewer"] { height: 100dvh; }
@@ -478,14 +448,12 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
   .__cpa-gphotos__footer { padding-block: 4px; }
 }
 
-/* 重複の確認: 残すものと移すものを 1 組ずつ並べる。 */
 .__cpa-gphotos__samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .__cpa-gphotos__samples li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid var(--gp-rule); border-radius: 8px; background: var(--gp-card); }
 .__cpa-gphotos__figure { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
 .__cpa-gphotos__figure[data-trash="true"] .__cpa-gphotos__state { color: var(--gp-warn); }
 .__cpa-gphotos__sample { display: block; width: 100%; height: 160px; object-fit: contain; }
 
-/* 期間の確認: 月ごとの全件。外したものだけを淡くする。 */
 .__cpa-gphotos__month { margin: 0 0 8px; padding: 8px; border: 1px solid var(--gp-rule); border-radius: 8px; background: var(--gp-card); }
 .__cpa-gphotos__month > summary { width: auto; color: var(--gp-text); font-variant-numeric: tabular-nums; }
 .__cpa-gphotos__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
@@ -496,7 +464,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
 .__cpa-gphotos__tile[aria-pressed="false"] { border-style: dashed; }
 .__cpa-gphotos__tile[aria-pressed="false"] .__cpa-gphotos__tile-image { opacity: 0.45; }
 
-/* 指で操作する端末では、押す場所を 44px 以上にする。 */
 @media (pointer: coarse) {
   .__cpa-gphotos .__cpa-gphotos__btn:is(button, a),
   .__cpa-gphotos[data-screen] .__cpa-gphotos__footer .__cpa-gphotos__btn,
@@ -513,7 +480,6 @@ a.__cpa-gphotos__btn > .__cpa-gphotos__icon { width: 12px; height: 12px; margin-
   .__cpa-gphotos *::before { transition: none; }
 }
 
-/* 強制配色では面の色が消えるので、選択の状態をシステム色で描き直す。 */
 @media (forced-colors: active) {
   .__cpa-gphotos__photo[aria-pressed="true"],
   .__cpa-gphotos__tile[aria-pressed="true"] { border: 3px solid Highlight; }

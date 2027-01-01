@@ -1,6 +1,4 @@
 "use strict";
-// background.js の音量ブースター制御（popup からの SET_GAIN、offscreen document の生成・破棄、
-// 自動再適用、全解放、タブ閉鎖）を検証する。offscreen 側は runtime.sendMessage の fake で代用する。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { G, loadBackground, senders, settle } = require("./_background-harness");
@@ -375,8 +373,6 @@ describe("VOLUME_BOOSTER_SET_GAIN", () => {
       h.listeners.tabsOnRemoved[0](7);
       gate.resolve({ ok: true, gain: 150 });
       assert.deepStrictEqual((await pending).responses, [{ ok: false, error: "tab-closed-during-init" }]);
-      // 意図どおりの二重解放: onRemoved のキュー済み解放（src/background/background.js:915）と、
-      // SET 完了後に閉じられたタブを検出した markVolumeBoosterTabActive の解放（同:1393-1396）の2通。offscreen 側は冪等。
       assert.deepStrictEqual(sentOf(h, O.ACTION_VOLUME_RELEASE_TAB).map((message) => message.tabId), [7, 7]);
     });
 
@@ -390,7 +386,6 @@ describe("VOLUME_BOOSTER_SET_GAIN", () => {
       gate.resolve({ ok: true, gain: 150 });
       const result = await pending;
       assert.deepStrictEqual(result.responses, [{ ok: true, gain: 150 }]);
-      // 意図どおりの二重解放（根拠は上のテストと同じ: background.js:915 と :1393-1396）。
       assert.deepStrictEqual(sentOf(h, O.ACTION_VOLUME_RELEASE_TAB).map((message) => message.tabId), [7, 7]);
     });
   });
@@ -736,7 +731,6 @@ describe("ensureOffscreenDocument", () => {
 });
 
 describe("automatic reapplication on tab activation", () => {
-  // tabs.onActivated にはルーペ用のリスナーも登録されているため、全部へ流す。
   const activateNow = (h, tabId = 7) => h.listeners.tabsOnActivated.forEach((listener) => listener({ tabId, windowId: 3 }));
   const activate = async (h, tabId = 7) => {
     activateNow(h, tabId);
@@ -756,7 +750,6 @@ describe("automatic reapplication on tab activation", () => {
   it("a tab that is not boosted is left alone", async () => {
     const h = await load({ data: volumeSettings(), runtimeSend: offscreenFake().runtimeSend });
     await activate(h);
-    // 送るのは復元のための一覧の問合せだけ。
     assert.deepStrictEqual(h.calls.runtimeSend.map((message) => message.action), [O.ACTION_VOLUME_QUERY_ACTIVE]);
   });
 
@@ -803,8 +796,6 @@ describe("automatic reapplication on tab activation", () => {
     h.changed({ [K.VOLUME_BOOSTER_LAST_GAIN]: { oldValue: 150, newValue: 250 } });
     await settle();
     await activate(h);
-    // 意図どおりの二重送信: 設定変更で onChanged が boost 中の全タブへ再適用（src/background/background.js:986-988）し、
-    // その後のタブ切替でも autoApplyVolumeBooster が再適用する（同:937-940）。どちらも 250 で冪等。
     assert.deepStrictEqual(gainsSent(h), [250, 250]);
   });
 
@@ -814,8 +805,6 @@ describe("automatic reapplication on tab activation", () => {
     h.data[K.VOLUME_BOOSTER_LAST_GAIN] = 250;
     h.changed({ [K.VOLUME_BOOSTER_LAST_GAIN]: { oldValue: 150, newValue: 250 } });
     await settle();
-    // 意図どおりの二重送信: 古い読み取りは破棄されて再取得し（src/background/background.js:964-966）、
-    // onChanged 側の再適用（同:986-988）も走るため 250 が2通。どちらも最新値で冪等。
     assert.deepStrictEqual(gainsSent(h), [250, 250]);
   });
 
@@ -837,7 +826,6 @@ describe("automatic reapplication on tab activation", () => {
 });
 
 describe("boosted tabs restored after a service worker restart", () => {
-  // offscreen には 7 と 8 の AudioContext が残り、再起動した background はそれを知らない状態から始まる。
   const restarted = async (overrides = {}, data = volumeSettings()) => {
     const fake = offscreenFake({ 7: 150, 8: 150 }, overrides);
     const h = await load({ data, runtimeSend: fake.runtimeSend });
@@ -1025,7 +1013,6 @@ describe("storage.onChanged for the volume booster", () => {
     const h = await load({ data: volumeSettings(), runtimeSend: offscreenFake().runtimeSend });
     h.changed({ [K.VOLUME_BOOSTER_LAST_GAIN]: { oldValue: 150, newValue: 250 } });
     await settle();
-    // 送るのは復元のための一覧の問合せだけで、音量は送らない。
     assert.deepStrictEqual(h.calls.runtimeSend.map((message) => message.action), [O.ACTION_VOLUME_QUERY_ACTIVE]);
   });
 

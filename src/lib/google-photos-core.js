@@ -21,8 +21,6 @@
 (() => {
   if (globalThis.__cpaGooglePhotos) return;
 
-  // ---------- 応答の読み取り ----------
-
   const list = (value) => (Array.isArray(value) ? value : []);
   const text = (value) => (typeof value === "string" ? value : "");
   const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -93,7 +91,6 @@
     if (!Array.isArray(payload) || (payload[rowsIndex] != null && !Array.isArray(payload[rowsIndex]))) {
       throw new FormatError(name + ": unexpected shape");
     }
-    // 続きの印が読めないまま最後のページとみなすと、残りの保護が抜ける。
     const token = payload[tokenIndex] ?? "";
     if (typeof token !== "string") throw new FormatError(name + ": unexpected page token");
     return { rows: list(payload[rowsIndex]), next: token || null };
@@ -102,7 +99,6 @@
   function parseLibraryPage(payload) {
     const { rows, next } = parsePage(payload, 0, 1, "library");
     const items = rows.map(parseItem).filter(Boolean);
-    // 行はあるのに 1 件も読めないのは形式変更。空のライブラリと区別する。
     if (rows.length > 0 && items.length === 0) throw new FormatError("library: unreadable rows");
     return { items, next, skipped: rows.length - items.length };
   }
@@ -148,8 +144,6 @@
     return used > 0 ? { used, total, photos: known ? photos : null } : null;
   }
 
-  // ---------- 一覧の整理 ----------
-
   /**
    * 同じ dedupKey の行を 1 件にまとめる。お気に入りはどれか 1 つでも付いていれば付いている扱い、
    * 自分の写真でない行は除く。アルバム内かどうかは albumKeys（dedupKey の Set）で付ける。
@@ -159,12 +153,9 @@
     for (const item of items) {
       if (!item.owned) continue;
       const known = byKey.get(item.dedupKey);
-      // 届く順は読むたびに変わるので、代表はいつも同じ行に決める（読み直しで別の写真に見えないようにする）。
       const main = known && known.mediaKey < item.mediaKey ? known : item;
-      // 1 行でも表示中なら、ふだん見えている写真として扱う。
       byKey.set(item.dedupKey, { ...main, favorite: item.favorite || Boolean(known?.favorite), archived: item.archived && (known?.archived ?? true), inAlbum: albumKeys.has(item.dedupKey) });
     }
-    // 一覧は並行して読むので、届いた順ではなく新しい順にそろえる。
     return [...byKey.values()].sort((a, b) => b.takenAt - a.takenAt);
   }
 
@@ -191,8 +182,6 @@
       && (kind === "all" || item.video === (kind === "video"))
       && !(keepFavorites && item.favorite) && !(keepAlbums && item.inAlbum));
   }
-
-  // ---------- 見た目の指紋 ----------
 
   const SIDE = 32;
   const WORDS = 6;
@@ -240,16 +229,13 @@
   }
 
   function hashInto(target, offset, gray) {
-    // 平均: 4×4 の区画の明るさが全体の平均より明るいか
     const cells = new Float64Array(64);
     for (let y = 0; y < SIDE; y++) {
       for (let x = 0; x < SIDE; x++) cells[(y >> 2) * 8 + (x >> 2)] += gray[y * SIDE + x] / 16;
     }
     const mean = cells.reduce((sum, value) => sum + value, 0) / 64;
     setBits(target, offset, (i) => cells[i] > mean);
-    // 差分: 隣の区画（右端は左端）より明るいか
     setBits(target, offset + 2, (i) => cells[i] > cells[(i & ~7) + ((i + 1) & 7)]);
-    // 周波数: 低い周波数成分が中央値より大きいか（直流は使わない）
     const rows = new Float64Array(8 * SIDE);
     for (let y = 0; y < SIDE; y++) {
       for (let k = 0; k < 8; k++) {
@@ -380,13 +366,11 @@
     const tables = [];
     for (let turn = 0; turn < ROTATIONS; turn++) {
       for (let slot = 0; slot < 4; slot++) {
-        // starts[値] から starts[値 + 1] の手前までが、その値を持つ写真の番号（昇順）。
         const starts = new Uint32Array(0x10001);
         for (let i = 0; i < size; i++) starts[part(prints[i], turn, slot) + 1]++;
         for (let value = 0; value < 0x10000; value++) starts[value + 1] += starts[value];
         const filled = starts.slice();
         const members = new Uint32Array(size);
-        // 比べる 2 語も同じ順に並べておくと、メモリを続けて読めるので速い。
         const words = new Int32Array(size * 2);
         for (let i = 0; i < size; i++) {
           const at = filled[part(prints[i], turn, slot)]++;
@@ -408,7 +392,6 @@
           for (let at = starts[(value ^ flip) + 1] - 1; at >= start; at--) {
             const j = members[at];
             if (j <= i) break;
-            // 同じ相手は別の並びからも出てくるので、1 回だけ比べる。
             if (checked[j] === i) continue;
             if (popcount(print[4] ^ words[at * 2]) + popcount(print[5] ^ words[at * 2 + 1]) > MATCH_FREQUENCY) continue;
             checked[j] = i;
@@ -442,7 +425,6 @@
     const bases = [baseOf(a), baseOf(b)];
     if (bases[0] === bases[1]) return true;
     if (bases.every((base) => DATE_MARK.test(base))) return false;
-    // 「(1) (日時)」「(1) - Copy」のように印が重なるので、番号より後ろの印を外してから番号を見る。
     const numbered = bases.map((base) => base.replace(OTHER_MARKS, ""));
     if (numbered[0] === numbered[1]) return true;
     if (numbered.some((base) => SERIES_NAME.test(base) || /^(?:img_|mvimg_|pxl_)?\d{8}_\d{6}\(\d+\)$/.test(base))) return false;
@@ -574,18 +556,13 @@
    */
   function isNearlySame(keep, item, printKeep, printItem) {
     if (keep.video !== item.video) return false;
-    // アーカイブ側を残して、ふだん表示されている写真を消すことはしない。
     if (keep.archived && !item.archived) return false;
-    // 圧縮し直した動画は小さい方だけを選ぶ。残す側が圧縮版（お気に入り・アルバム内）なら、大きい方は元かもしれない。
     if (keep.video && isSameVideo(keep, item, printKeep, printItem)) return sameStream(keep, item) || item.size <= keep.size;
     if (!printKeep || !printItem) return false;
-    // 動きの付いた写真を消して静止画だけを残すと、動きが失われる。
     if (item.motion && !keep.motion) return false;
-    // 残す側が圧縮版（お気に入り・アルバム内）なら、大きい方は元かもしれない。
     if (!keep.video && item.size > keep.size && !nearSize(keep.size, item.size)) return false;
     const shrunk = !keep.video && isStorageSaverCopy(keep, item);
     if (keep.video) {
-      // 名前が違う・片方だけ縮小後の寸法が返る動画は、容量がほぼ同じときだけ。
       if (!(keep.duration > 0 && item.duration > 0) || Math.abs(keep.duration - item.duration) > MAX_COPY_LENGTH_GAP
         || !nearSize(keep.size, item.size) || !sameRatio(keep.width, keep.height, item.width, item.height)) return false;
     } else if (!shrunk && (keep.width !== item.width || keep.height !== item.height)) return false;
@@ -727,7 +704,6 @@
       if (group.items.some((keep) => !selected.has(keep.mediaKey)
         && group.items.some((item) => selected.has(item.mediaKey) && newlyHides(keep, item)))) group.items.forEach(drop);
       const copies = trimCopies(group, edited);
-      // 選び直しの候補からも、残す側（候補でないもの）だけがアーカイブになる組み合わせを外す。
       for (const [name, keys] of Object.entries(copies)) {
         const candidates = new Set(group[name]);
         const kept = group.items.filter((item) => !candidates.has(item.mediaKey));

@@ -18,12 +18,9 @@
 
   const HIDDEN_CLASS = SearchFixer.NG_WORD_HIDDEN_CLASS;
   const SCAN_DEBOUNCE_MS = 150;
-  // Shorts で URL が変わってから、前の動画と同じ表示を新しい動画の値とみなすまでの時間
   const SHORTS_SETTLE_MS = 1500;
   const SHORTS_SKIP_LIMIT = 20;
-  // 送ってから、動画が変わらなければ失敗とみなすまでの時間
   const SHORTS_RETRY_MS = 2000;
-  // 再生終了後は表示切替が属性変化だけのことがあるため、回数を決めて見直す
   const ENDED_RESCAN_MS = [0, 300, 1000];
 
   const LOCKUP_ROW = "yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow";
@@ -47,10 +44,6 @@
     return (link ?? row).textContent.trim();
   }
 
-  /*
-   * 面ごとの定義。title / channel は [セレクタ, 属性名] の候補順（属性名なしは textContent）。
-   * unit は隠す単位（祖先に無ければカード自身）、keep に当たるカードは隠さない。
-   */
   const SURFACES = [
     { card: "yt-lockup-view-model", unit: "ytd-rich-item-renderer",
       title: [["h3.ytLockupMetadataViewModelHeadingReset", "title"], ["a.ytLockupMetadataViewModelTitle"]],
@@ -77,7 +70,6 @@
     { card: "div.ytp-ce-element.ytp-ce-video",
       title: [[".ytp-ce-video-title"]],
       channel: [] },
-    // 検索結果の右側の公式パネル。見出し（ゲーム名・アーティスト名）が一致したら丸ごと隠す
     { card: "ytd-universal-watch-card-renderer",
       title: [["ytd-watch-card-rich-header-renderer ytd-channel-name yt-formatted-string#text"]],
       channel: [] },
@@ -90,7 +82,6 @@
   ];
 
   const AUTONAV = {
-    // overlay とボタンは同じプレーヤー内から取る（別のプレーヤーの組み合わせで取り消さない）
     player: "#movie_player",
     overlay: ".ytp-autonav-endscreen-countdown-overlay",
     title: [[".ytp-autonav-endscreen-upnext-title"]],
@@ -100,7 +91,6 @@
   };
 
   const SHORTS = {
-    // 枠は先の分まで並ぶので、再生中の描画部品を持つ枠だけを選ぶ（id が何本目かを表す）
     sequence: "ytd-shorts div.reel-video-in-sequence-new:has(ytd-reel-video-renderer)",
     title: [["yt-shorts-video-title-view-model h1.ytShortsVideoTitleViewModelShortsVideoTitle"]],
     channel: [["span.ytReelChannelBarViewModelChannelName > a"]],
@@ -123,14 +113,13 @@
   const rescanTimers = new Set();
   let cancelledKey = "";
 
-  // Shorts の状態
-  let lastShort = null; // 直近に判定した動画 { id, index, title, channel, up }
-  let pendingShort = null; // URL は変わったが表示の確定待ち { id, since }
-  let sentId = ""; // 送った動画（同じ動画で連打しない）
+  let lastShort = null;
+  let pendingShort = null;
+  let sentId = "";
   let sentAt = 0;
-  let sentUp = false; // 上へ送り、下への送り直しがまだ
+  let sentUp = false;
   let skipStreak = 0;
-  let mutedVideo = null; // 自分で消音した video
+  let mutedVideo = null;
   let wordsKey = "";
 
   function readText(root, candidates) {
@@ -143,8 +132,6 @@
   }
 
   const matches = (text) => text !== "" && SearchFixer.matchesNgWords(compiled, text);
-
-  // ---------- カード ----------
 
   function scanCards() {
     const hide = new Set();
@@ -165,7 +152,6 @@
       }
     }
     let changed = false;
-    // 差し替わった枠にクラスが残らないよう、今回の対象以外からは外す
     for (const node of document.querySelectorAll(`.${HIDDEN_CLASS}`)) {
       if (hide.has(node)) continue;
       node.classList.remove(HIDDEN_CLASS);
@@ -184,13 +170,10 @@
     document.dispatchEvent(new Event(SearchFixer.NG_WORD_HIDDEN_EVENT));
   }
 
-  // ---------- 自動再生 ----------
-
   function checkAutonav() {
     const player = document.querySelector(AUTONAV.player);
     const overlay = player?.querySelector(AUTONAV.overlay);
     const button = player?.querySelector(AUTONAV.cancel);
-    // 非表示の間は前の動画の文言が残るので、画面に出ているときだけ扱う
     if (!overlay || !button || button.getClientRects().length === 0 || button.closest(`.${AUTONAV.cancelledClass}`)) {
       cancelledKey = "";
       return;
@@ -204,11 +187,8 @@
     button.click();
   }
 
-  // ---------- Shorts の再生画面 ----------
-
   function muteShort() {
     const video = document.querySelector(SHORTS.video);
-    // 利用者が消音している video には触れない（戻すときに勝手に解除しないため）
     if (!video || video.muted) return;
     video.muted = true;
     mutedVideo = video;
@@ -242,7 +222,6 @@
    */
   function judgeShort(id, index, title, channel) {
     if (lastShort?.id === id) {
-      // 表示だけ先に次の動画へ変わった場合は URL の更新を待つ
       if (index !== lastShort.index) return null;
       lastShort.title = title;
       lastShort.channel = channel;
@@ -258,7 +237,7 @@
     const channelHit = matches(channel);
     const hit = titleHit || channelHit;
     if (hit && !((titleHit && fresh("title", title)) || (channelHit && fresh("channel", channel)))) {
-      muteShort(); // 一致の疑いがある間は音だけ止めて確定を待つ
+      muteShort();
       return null;
     }
     if (!hit && !fresh("title", title)) return null;
@@ -297,7 +276,6 @@
         muteShort();
         return;
       }
-      // 上へ抜けられなかった場合だけ、下へ 1 回送り直す
       if (sentUp) button = pickShortsButton(false);
     } else if (skipStreak < SHORTS_SKIP_LIMIT) {
       button = pickShortsButton(lastShort.up);
@@ -314,8 +292,6 @@
     rescanLater(SHORTS_RETRY_MS);
     button.click();
   }
-
-  // ---------- 走査の予約 ----------
 
   function scan() {
     clearTimeout(debounceTimer);
@@ -361,8 +337,6 @@
   function onMutations(mutations) {
     if (mutations.some(isRelevantMutation)) scheduleScan();
   }
-
-  // ---------- activate / deactivate ----------
 
   function activate() {
     if (active) return;
@@ -411,7 +385,6 @@
         deactivate();
         return;
       }
-      // 他の設定の保存でも呼ばれるため、語が同じなら Shorts の送り状態を保つ
       const key = JSON.stringify([words.plain, words.regex.map(String)]);
       if (active && key === wordsKey) return;
       wordsKey = key;
@@ -423,7 +396,6 @@
     },
   });
 
-  // bfcache 凍結は状態を残し、実際の破棄だけ解放する（youtube-playlist-reverse.js と同じ）。
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) deactivate();
   });

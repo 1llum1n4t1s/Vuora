@@ -1,13 +1,3 @@
-/*
- * Popup — 生成り × 葡萄酒。低彩度の面、薄い境界線、揃った角丸で構成する。
- * ライトは生成りに葡萄酒、ダークは落ち着いた葡萄酒に金を差し色として使う。
- * 選択状態は淡い面色と境界線で示す。カード8px、入力・ボタン4px、スイッチは丸型。
- * 文字は 12/13/14/16px、余白は 4px 単位、大文字化と字間は使わない。
- * 動きは操作時の短い色変化とフェードだけ。減らす設定ではすべて停止する。
- * 採色した色と色相・彩度のグラデーションは実際の値を保持する。
- * フォントは同梱の IBM Plex Sans JP、数値はシステムの等幅フォントを使う。
- */
-
 @font-face {
   font-family: "IBM Plex Sans JP";
   font-style: normal;
@@ -29,7 +19,6 @@
   box-sizing: border-box;
 }
 
-/* テーマの色はここで管理する。文字色は各背景で読みやすい明度差を保つ。 */
 :root {
   --bg-deep: #ece7e1;
   --bg: #f6f3ee;
@@ -38,47 +27,38 @@
   --rule: #ddd5cf;
   --rule-soft: #e9e2dc;
   --rule-strong: #b6a8a1;
-  --rule-disabled: #857873; /* 無効表現の点線枠専用。背景 --bg-elev / --bg-card に対し 3:1 以上 */
+  --rule-disabled: #857873;
   --accent: #805160;
   --accent-strong: #693e4c;
-  --accent-deep: var(--accent-strong);
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--bg-card));
   --on-accent: #fffaf7;
-  --gold: #a58a58;
   --ink: #302a2c;
   --ink-soft: #68605e;
   --ink-faint: #70655f;
   --pigment: #805160;
   --neutral-plate: #efefef;
   --neutral-plate-rule: #cccccc;
-  --control: #857873; /* 入力欄・選択肢・スイッチの境界。面に対し 3:1 以上 */
+  --control: #857873;
   --switch-off: #857873;
   --focus-ring: 0 0 0 2px var(--accent);
   --ok: #386943;
   --warn: #a13c35;
   --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  /* 遷移の長さ。用途ごとの値を保つため 3 段のまま（統合しない）。 */
   --dur-fast: 120ms;
   --dur-base: 140ms;
   --dur-slow: 160ms;
-  /* 角丸。円（50%）は値のまま使う。 */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-pill: 999px;
-  /* 1.5px のフォーカス枠（outline ショートハンド用）。2px 系・box-shadow 系は別の見た目なので統合しない。 */
   --focus-outline: 1.5px solid var(--accent);
   --focus-offset: 1px;
-  /* スイッチのつまみ。ライト・ダークとも同じ色（--on-accent はダークで色が変わるため使わない）。 */
   --switch-knob: #fffaf7;
-  /* サポート欄（問い合わせフォーム）へ渡す値。ボタンの文字は白固定なので、白が読める濃さの面を使う。 */
   --support-accent: var(--accent);
   --support-scheme: light;
   --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, sans-serif;
   --font-mono: "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
 }
-/* 表示言語に合う書体を先頭にする。日本語書体（IBM Plex Sans JP）を先頭のままだと、中国語で漢字の字形が日本語のものになり、
-   同梱サブセットに無い字は別書体で描かれて同じ文の中で混ざる。韓国語もシステムの韓国語書体を明示する。 */
 :root:lang(zh-CN) { --font-sans: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif; }
 :root:lang(zh-TW) { --font-sans: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Segoe UI", system-ui, sans-serif; }
 :root:lang(ko) { --font-sans: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Segoe UI", system-ui, sans-serif; }
@@ -98,7 +78,6 @@
     --accent: #c8ae7b;
     --accent-strong: #d7bf90;
     --on-accent: #292118;
-    --gold: #c8ae7b;
     --ink: #f0e9e5;
     --ink-soft: #c2b5b9;
     --ink-faint: #b4a5ac;
@@ -112,17 +91,14 @@
   }
 }
 
-/* 内容が短い画面でも、.popup-shell（--bg）の下に別色の帯が出ないよう、html と body は同じ地色にする。 */
 html, body {
   background: var(--bg);
 }
 
-/* 通知（下端に貼り付く）が出ているあいだ、フォーカス移動などで内容が通知の下に潜らないよう余白を取る。 */
-html:has(.undo-toast:not([hidden]), .footer-status.ok, .footer-status.error) {
+html:has(.undo-toast:not([hidden]), .footer-status.ok, .footer-status.error, .reload-note:not(:empty)) {
   scroll-padding-bottom: 112px;
 }
 
-/* ネイティブのチェックボックス・ラジオもブランド色に揃える（スイッチ型は独自描画）。 */
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: var(--accent);
@@ -137,18 +113,14 @@ body {
   overflow-x: hidden;
 }
 
-/* 拡大表示では popup の幅上限が 496px を下回るので、表示幅まで縮めて右端の切れを防ぐ。
-   無条件に適用するとスクロールバー表示時に通常表示の幅まで縮むため、表示幅 495px 以下に限定する。 */
 @media (max-width: 495px) {
   body { max-width: 100%; }
 }
 
-/* popup-shell: 地はグラデーションなしの単色面。 */
 .popup-shell {
   position: relative;
   padding: 16px 16px 12px;
   background: var(--bg);
-  /* 左はカテゴリのアイコンレール、右が本文。ヘッダーだけ全幅を使う（本文の幅は 460px 時代と同じ 428px）。 */
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: 12px;
@@ -157,9 +129,6 @@ body {
 .popup-shell > * { grid-column: 2; min-width: 0; }
 .popup-shell > .hdr { grid-column: 1 / -1; }
 
-/* ============================================================
- * Header
- * ============================================================ */
 .hdr {
   display: flex;
   gap: 12px;
@@ -194,7 +163,6 @@ body {
   min-width: 0;
 }
 
-/* 表示言語の選択: タイトルの横に置く小さな選択欄。枠と配色は他の入力欄と揃える。 */
 .hdr-lang {
   flex: none;
   max-width: 184px;
@@ -234,9 +202,7 @@ body {
   font-size: 12px;
 }
 
-/* 旧・LED 風の点滅インジケータ (● PWR_ON) は廃止。点滅は落ち着きを削ぐため置かない。 */
 
-/* カテゴリのアイコンレール: 1 クリックで切り替える縦のバー（本文をスクロールしても残る）。名前と稼働状況は隠し文字とツールチップで示す。 */
 .popup-shell > .category-rail {
   grid-column: 1;
   grid-row: 2 / span 30;
@@ -279,7 +245,6 @@ body {
 .category-rail-btn:hover { background: var(--bg-elev); color: var(--ink); }
 .category-rail-btn:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); }
 .category-rail-btn.is-active { background: var(--accent-soft); color: var(--accent); }
-/* 選択中は枠と色付きの面、稼働中のカテゴリは右上に小さな点（区切り線は ::before、点は ::after）。 */
 .category-rail-btn.is-active { border-color: var(--accent); }
 .category-rail-btn.has-status::after {
   content: "";
@@ -291,12 +256,8 @@ body {
   border-radius: 50%;
   background: var(--accent);
 }
-/* 音量ブースターが OFF のときに、畳んだ詳細設定の代わりに出す 1 行。 */
 .volume-off-note { margin: 8px 0 0; }
 .volume-off-note[hidden] { display: none; }
-/* ============================================================
- * Panel
- * ============================================================ */
 .panel { display: block; position: relative; }
 .panel[hidden] { display: none; }
 
@@ -310,9 +271,6 @@ body {
   }
 }
 
-/* ============================================================
- * Group (セクション)
- * ============================================================ */
 .grp {
   margin-bottom: 16px;
   position: relative;
@@ -356,7 +314,6 @@ body {
   border: 0;
   font-size: 12px;
 }
-/* マスターは ON なのに有効なサブ機能が 0 件。色だけでなく、枠と文言（「0 件 — 下から選ぶ」）でも示す。 */
 .grp-pill.is-warn {
   color: var(--warn);
   border: 1px solid var(--warn);
@@ -393,7 +350,6 @@ body {
   background: var(--bg-elev);
 }
 
-/* ON: 左に差し色の帯。線ではなく面の縁として入れることで、装飾ではなく状態表示になる。 */
 .toggle-row:has(input:checked) {
   box-shadow: none;
 
@@ -401,12 +357,6 @@ body {
   border-color: color-mix(in srgb, var(--accent) 36%, var(--rule));
 }
 
-/* ============================================================
- * Icons — 単色線画スプライト
- * popup.html の <symbol id="ic-*"> を <use> で参照する。塗りは持たず線だけで描き、
- * 色は currentColor を継ぐのでテーマ切替にそのまま追従する（絵文字を使わない理由は
- * popup.html のスプライト冒頭コメントを参照）。
- * ============================================================ */
 .icon-sprite {
   position: absolute;
   width: 0;
@@ -424,11 +374,9 @@ body {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  /* 線画は面積が小さく沈みやすいので、文字より一段だけ濃く出す */
   color: var(--ink-soft);
 }
 
-/* 文字の隣に置く小さいアイコン（ラベル行など）はベースラインに合わせる */
 .ic--inline {
   display: inline-block;
   width: 13px;
@@ -441,7 +389,6 @@ body {
   height: 16px;
 }
 
-/* ON の行だけアイコンも差し色に寄せ、状態が行全体で揃って読めるようにする */
 .toggle-row:has(input:checked) .tr-icon {
   color: var(--accent);
 }
@@ -519,14 +466,11 @@ body {
   background: var(--switch-knob);
 }
 
-/* ON の溝は accent なので、枠を 2px 離して溝の色と見分けられるようにする。 */
 .switch input:focus-visible + .switch-track {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* 無効のスイッチ。通常の OFF（実線の縁・濃い溝）と見分けられるよう、縁を点線・溝を面の色にし、操作不可のカーソルを出す。
- * ON のまま無効なものは、差し色を薄めた溝とつまみの右寄せで「ON だが今は効かない」と示す。 */
 .switch input:disabled {
   cursor: not-allowed;
 }
@@ -552,10 +496,6 @@ body {
   border-color: var(--rule);
 }
 
-/* ============================================================
- * Sub block (slider / segment / sub-toggle コンテナ)
- * ============================================================ */
-/* 親トグルに属する設定は淡い背景の面へまとめる。 */
 .sub-block {
   border: 1px solid var(--rule);
   position: relative;
@@ -629,7 +569,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 現在値の右に添える上限（"/ 300%"）。現在値より弱く見せる。 */
 .sub-value-group { display: inline-flex; align-items: baseline; gap: 4px; }
 .sub-value-max {
   font-family: var(--font-mono);
@@ -640,9 +579,6 @@ body {
 }
 .sub-value-max:empty { display: none; }
 
-/* ============================================================
- * Segment control (ルーペ倍率 / 動画黒帯モード)
- * ============================================================ */
 .loupe-zoom-segment,
 .fill-mode-segment {
   display: flex;
@@ -688,9 +624,6 @@ body {
   outline-offset: var(--focus-offset);
 }
 
-/* ============================================================
- * Volume mute + range row
- * ============================================================ */
 .volume-slider-row {
   display: flex;
   align-items: center;
@@ -731,8 +664,6 @@ body {
   transform: none;
 }
 
-/* ± ボタン: 記号を等幅・中央寄せで見せる。押しっぱなしでの連続増減は
-   `.range` のキー操作（← →）に任せる方針なので、リピート実装は持たない。 */
 .volume-step-btn {
   width: 28px;
   font-size: 14px;
@@ -741,8 +672,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 上限 / 下限に達したボタンは押せないことを見た目でも示す */
-.volume-step-btn:disabled {
+.volume-step-btn:disabled,
+.volume-step-btn[aria-disabled="true"] {
   opacity: 1;
   cursor: not-allowed;
   background: var(--bg-elev);
@@ -780,13 +711,11 @@ body {
   cursor: pointer;
   box-shadow: none;
 
-  /* 操作領域は 24px。見た目の溝は背景で 4px だけ描く。 */
   height: 24px;
   background: linear-gradient(var(--switch-off), var(--switch-off)) center / 100% 4px no-repeat;
   border: 0;
 }
 
-/* つまみは見た目 16px の円。透明の縁 4px を足してヒット領域を 24px にする。 */
 .range::-webkit-slider-thumb {
   appearance: none;
   box-sizing: border-box;
@@ -802,7 +731,6 @@ body {
   height: 24px;
 }
 
-/* つまみは拡大せず、周囲に淡い輪を出して状態を示す */
 .range::-webkit-slider-thumb:hover,
 .range::-webkit-slider-thumb:active {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
@@ -821,15 +749,12 @@ body {
   height: 24px;
 }
 
-/* スライダー中央位置マーカー。行全体ではなく、スライダーを直接包む行の疑似要素に付ける
- * （行全体の中央・下端だと、ボタンや他の行を含むときにスライダーの中央と合わない）。 */
 .volume-slider-row {
   position: relative;
 }
 .volume-slider-row::after {
   content: "";
   position: absolute;
-  /* 左はミュート・− ボタンと間隔（32+8+32+8）、右は間隔と + ボタン（8+32）。つまみの幅はスライダーの両端で打ち消し合う。 */
   left: calc(80px + (100% - 120px) * 0.5);
   bottom: 0;
   width: 1px;
@@ -838,9 +763,6 @@ body {
   pointer-events: none;
 }
 
-/* ============================================================
- * Volume actions row
- * ============================================================ */
 .volume-actions {
   display: flex;
   align-items: center;
@@ -863,19 +785,19 @@ body {
   box-shadow: none;
 }
 
-.ghost-btn:hover:not(:disabled) {
+.ghost-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent);
   border-color: var(--accent-strong);
   color: var(--on-accent);
 }
 
-.ghost-btn:active:not(:disabled) {
+.ghost-btn:active:not(:disabled):not([aria-disabled="true"]) {
   transform: none;
   box-shadow: none;
 }
 
-/* 無効は透かさず、点線枠と --ink-soft の文字色で示す（文字のコントラスト 4.5:1 以上を保つ）。 */
 .ghost-btn:disabled,
+.ghost-btn[aria-disabled="true"],
 .ghost-btn--danger:disabled {
   opacity: 1;
   cursor: not-allowed;
@@ -891,7 +813,6 @@ body {
   box-shadow: var(--focus-ring);
 }
 
-/* 見た目をボタンにしたリンク（別のタブで開く先）。 */
 .ghost-btn--link {
   display: block;
   width: fit-content;
@@ -899,19 +820,16 @@ body {
   text-decoration: none;
 }
 
-/* 取り消しにくい操作（全削除・調整のやり直し）。文字色と枠を警告色にして、通常のボタンと見分ける。 */
 .ghost-btn--danger {
   color: var(--warn);
   border-color: var(--warn);
 }
-.ghost-btn--danger:hover:not(:disabled) {
+.ghost-btn--danger:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--warn);
   border-color: var(--warn);
   color: var(--bg-card);
 }
 
-/* 通知の置き場。Undo 帯と #statusMsg を縦に並べて下端に貼り付ける（帯の高さが変わっても重ならない）。
- * 箱そのものは操作を受けず、Undo ボタンだけが受ける。 */
 .toast-dock {
   position: sticky;
   bottom: 0;
@@ -922,7 +840,6 @@ body {
   pointer-events: none;
 }
 
-/* 空の #statusMsg（ライブ領域として残す）は高さも間隔も持たない。Undo 帯の下に 36px の空き（gap 8 + 最小高 28）が残らないようにする。 */
 .toast-dock .footer-status:not(.ok, .error) {
   min-height: 0;
   padding: 0;
@@ -931,7 +848,17 @@ body {
   margin-top: 8px;
 }
 
-/* 取り消し付きの通知。 */
+.reload-note { margin: 0; }
+.reload-note:not(:empty) {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .undo-toast {
   display: flex;
   align-items: center;
@@ -963,9 +890,6 @@ body {
   color: var(--warn);
 }
 
-/* ============================================================
- * Cleaner detail
- * ============================================================ */
 .cleaner-detail {
   margin-top: 8px;
 }
@@ -982,9 +906,6 @@ body {
   color: var(--ink-soft);
 }
 
-/* ============================================================
- * Category sub-tabs
- * ============================================================ */
 .cat-subtabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1058,9 +979,6 @@ body {
   display: none;
 }
 
-/* ============================================================
- * Feature category
- * ============================================================ */
 .cat {
   margin-bottom: 12px;
 }
@@ -1086,7 +1004,6 @@ body {
   color: inherit;
 }
 
-/* 開閉できる群の見出し（YouTube）。ボタン型で、右端に ON 数と開閉の向きを出す。 */
 .cat-head--toggle {
   width: 100%;
   min-height: 32px;
@@ -1205,8 +1122,6 @@ body {
   height: 24px;
 }
 
-/* マスター OFF の一覧。全体を透かさず（文字のコントラストを保つ）、面と文字色の段階で「いまは効かない」を示す。
- * 子機能が親に含まれて操作できない行（下の :has(input:disabled)）も同じ表現にそろえる。 */
 .cleaner-disabled .cat-list {
   background: var(--bg-elev);
   border-style: dashed;
@@ -1216,7 +1131,6 @@ body {
 .feature-row:has(input:disabled) .fr-desc {
   color: var(--ink-faint);
 }
-/* 依存の注記は理由を伝える文なので、名前と同じ濃さにする（.fr-desc も併せ持つため、後に書いて勝たせる）。 */
 .cleaner-disabled .feature-row .fr-name,
 .feature-row:has(input:disabled) .fr-name,
 .cleaner-disabled .feature-row .fr-dep-note,
@@ -1224,20 +1138,14 @@ body {
   color: var(--ink-soft);
 }
 
-/* サブ機能も主スイッチと同じ丸型に揃える。 */
 .feature-row .switch-track { border-radius: var(--radius-pill); }
 .feature-row .switch-track::before { width: 18px; height: 18px; top: 2px; left: 2px; border-radius: 50%; }
 .feature-row .switch input:checked + .switch-track::before { transform: translateX(12px); }
 
-/* switch の代わりに <select> を持つ feature 行（ホーム列数）。
-   他のサブ機能行と同じ 1 行レイアウトのまま、右側コントロールだけ差し替える。 */
 .feature-row--select > .select {
   margin-top: 0;
 }
 
-/* ============================================================
- * Select
- * ============================================================ */
 .select {
   font-family: var(--font-sans);
   font-size: 12px;
@@ -1271,11 +1179,7 @@ body {
   font-size: 12px;
 }
 
-/* ============================================================
- * Footer (status + version)
- * ============================================================ */
-/* 通知も Undo 帯も出ていないときは余白だけ消す。display: none にするとライブ領域がアクセシビリティツリーから消え、読み上げられない。 */
-.toast-dock:not(:has(.undo-toast:not([hidden]), .footer-status.ok, .footer-status.error)) {
+.toast-dock:not(:has(.undo-toast:not([hidden]), .footer-status.ok, .footer-status.error, .reload-note:not(:empty))) {
   margin-top: 0;
 }
 
@@ -1288,15 +1192,12 @@ body {
   text-align: center;
   color: transparent;
   transition: color var(--dur-slow) var(--ease);
-  /* 下端への貼り付けは .toast-dock が担う。帯そのものは操作を受けない（下端の操作部品を覆わない）。 */
   pointer-events: none;
 
   font-weight: 400;
   border-top: 0;
 }
 
-/* 通知が出ているあいだだけ、下の内容と重なっても読めるよう面を持たせる。 */
-/* 通知は枠線を持たず、状態色の淡い面とアイコンで示す（下端のボタン型の部品と見分ける）。面は不透明にして下の内容を透かさない。 */
 .footer-status.ok,
 .footer-status.error {
   display: flex;
@@ -1357,7 +1258,6 @@ body {
   font-weight: 400;
 }
 
-/* 旧・"FW//" プレフィクスは廃止。バージョン番号だけを静かに置く。 */
 
 .pick-stage {
   margin: 0 0 16px;
@@ -1409,7 +1309,6 @@ body {
   outline-offset: 3px;
 }
 
-/* 旧・斜めスラッシュ装飾は廃止。押す面そのものの陰影だけで見せる。 */
 
 .pick-btn-icon {
   width: 32px;
@@ -1465,7 +1364,6 @@ body {
   color: var(--warn);
 }
 
-/* ---------- Specimen Card ---------- */
 .specimen-card {
   background: var(--bg-card);
   border: 1px solid var(--rule);
@@ -1489,8 +1387,6 @@ body {
   width: 100%;
   height: 72px;
   background: var(--pigment);
-  /* 拾った色は無彩色の台の上に置く。ダークの葡萄酒地では、周囲の赤に順応した目が
-     色を実際より緑寄りに見てしまうため、この 6px の縁だけ中立色で挟む。 */
   border: 6px solid var(--neutral-plate);
   box-shadow: inset 0 0 0 1px var(--neutral-plate-rule);
 
@@ -1536,7 +1432,6 @@ body {
   color: var(--ink-soft);
 }
 
-/* ---------- Value List ---------- */
 .value-list {
   display: flex;
   flex-direction: column;
@@ -1591,8 +1486,6 @@ body {
   min-width: 0;
 }
 
-/* 値欄は <input>。貼り付けた色をその場でプレビューできるよう編集可能にしているが、
-   既定の見た目は「表示テキスト」に寄せ、hover / focus でだけ入力欄らしさを出す。 */
 .value-text {
   font-family: var(--font-mono);
   font-size: 13px;
@@ -1612,7 +1505,6 @@ body {
   transition: border-color var(--dur-slow) var(--ease), background var(--dur-slow) var(--ease), color var(--dur-slow) var(--ease);
 }
 
-/* 入力形式の例（#RRGGBB など）。実際の値（太字・濃い色）と取り違えないよう、細字・斜体・薄い色にする。 */
 .value-text::placeholder {
   color: var(--ink-faint);
   font-weight: 400;
@@ -1631,7 +1523,6 @@ body {
   color: var(--ink);
 }
 
-/* 入力途中 / 読み取れない値。値は消さず枠だけ警告色にして、blur で現在色へ戻す。 */
 .value-text.is-invalid,
 .value-text.is-invalid:focus {
   border-color: var(--warn);
@@ -1645,10 +1536,6 @@ body {
   color: var(--ink-faint);
 }
 
-/* ---------- Palette 色を調整 ----------
-   彩度×明度の 2D エリアは canvas ではなく CSS グラデ 2 枚重ね
-   （白→純色の横グラデ ＋ 透明→黒の縦グラデ）。描画コストゼロで
-   テーマ切替にも影響されない。純色は JS が --palette-hue に流し込む。 */
 .palette {
   display: flex;
   flex-direction: column;
@@ -1673,7 +1560,6 @@ body {
   box-shadow: var(--focus-ring);
 }
 
-/* つまみの中心が動く範囲を、つまみの半径ぶん内側へ寄せる。端の値でも円が枠からはみ出さない。 */
 .palette-thumb-track {
   position: absolute;
   inset: 6px;
@@ -1691,7 +1577,6 @@ body {
   pointer-events: none;
 }
 
-/* 色相トラックは値の進捗ではなく色相環そのものを示すので .range の赤→灰を上書きする */
 .palette-hue {
   background:
     linear-gradient(
@@ -1701,7 +1586,6 @@ body {
     ) center / 100% 4px no-repeat;
 }
 
-/* 現在値の数値表示。桁が変わっても幅が動かないよう右寄せで幅を固定する。 */
 .palette-value {
   flex: 0 0 auto;
   min-width: 4ch;
@@ -1712,7 +1596,6 @@ body {
   color: var(--ink-soft);
 }
 
-/* 2D エリアの縦横が何を表すかは見た目だけでは伝わらないので必ず文字で添える */
 .palette-axis {
   margin: 0;
   font-size: 12px;
@@ -1721,7 +1604,6 @@ body {
   text-align: center;
 }
 
-/* ラベル列を固定幅にして、3 本のスライダーの開始位置と値表示の位置をそろえる。 */
 .palette-hue-row {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) 5ch;
@@ -1748,8 +1630,6 @@ body {
   flex: 1;
 }
 
-/* コピーボタンは必ず文字を出す（旧「写」1 文字アイコンは何のボタンか伝わらなかった）。
-   日本語 3 文字 / 英語 "Copy" のどちらでも収まる幅を min-width で確保する。 */
 .copy-btn {
   min-width: 56px;
   height: 28px;
@@ -1805,7 +1685,6 @@ body {
   filter: none;
 }
 
-/* ---------- Format Chips ---------- */
 .fmt-fieldset {
   border: 0;
   margin: 0;
@@ -1903,9 +1782,6 @@ body {
   color: var(--ink-soft);
 }
 
-/* セクション見出しの直下に置く「ここで何ができるか」の 1 行説明。
-   旧 .fmt-note（mono・大文字・中央寄せ）は装飾優先で読みづらかったので、
-   本文と同じ書体・左寄せの読ませる文にそろえた。 */
 .section-hint {
   margin: 0 0 12px;
   font-size: 12px;
@@ -1913,9 +1789,6 @@ body {
   color: var(--ink-faint);
 }
 
-/* ---------- History Grid (履歴) ----------
-   保存した色を並べる台。ここも拾った色を歪ませないよう無彩色に固定する
-   （ダークの葡萄酒地では、赤の上に色見本を並べると全体が緑寄りに見えるため）。 */
 .history-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -1990,9 +1863,6 @@ body {
   justify-content: flex-end;
 }
 
-/* ============================================================
- * Accessibility utilities
- * ============================================================ */
 .visually-hidden {
   position: absolute !important;
   width: 1px;
@@ -2014,9 +1884,6 @@ body {
   }
 }
 
-/* ===== イコライザ (10 バンドグラフィック EQ) =====
- * 音量ブースターのサブ機能。プリアンプ + 10 バンドの縦スライダーを横並びに配置する。
- * 縦スライダーは writing-mode: vertical-lr + direction: rtl (上端が +12dB)。 */
 .eq-block {
   margin-top: 8px;
 }
@@ -2073,9 +1940,6 @@ body {
   flex: 1 1 0;
   min-width: 0;
 }
-/* プリアンプ列は周波数バンドより長いラベル ("プリアンプ" / "Preamp") を持つので
- * 列幅を 2.8× に広げてラベル ellipsis を回避 (12px 文字で en "Overall level"・de "Gesamtpegel" が収まる幅)。Foobar/Winamp 系 EQ と同じく
- * バンド列との視覚的分離も入れる (右側に細い区切り線 + 余白)。 */
 .eq-col--preamp {
   flex: 2.8 2.8 0;
   padding-right: 8px;
@@ -2085,8 +1949,6 @@ body {
 .eq-slider {
   writing-mode: vertical-lr;
   direction: rtl;
-  /* 操作領域は 24px 幅。溝は背景で 4px だけ描く。つまみは 24x24 の箱に透明の縁を足し、
-   見た目 16x8 のまま。つまみの分だけ可動域が縮むので高さを 96px にしている。 */
   width: 24px;
   height: 96px;
   appearance: none;
@@ -2133,11 +1995,8 @@ body {
 .eq-col-label {
   font-size: 12px;
   color: var(--ink-soft);
-  /* プリアンプ列のラベル ("プリアンプ") が周波数バンドラベル ("32"/"1K" など) より長いため、
-   * 列幅 (flex:1 配分の ~36-40px) を超えた場合は ellipsis で省略してレイアウト崩れを防ぐ。 */
   width: 100%;
   text-align: center;
-  /* fr の "Niveau global" などが省略されないよう、折り返し可（2行まで）にする。 */
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.2;
@@ -2147,11 +2006,7 @@ body {
   -webkit-box-orient: vertical;
 }
 
-/* ---------- チャンネルブロックリスト管理（「チャンネルブロックリスト」のトグル行の直下） ---------- */
-/* 検索結果の 🚫 ボタンで登録したチャンネルの一覧 + 個別解除。行構造は feature-row に寄せた密度。 */
-/* .blocked-box は NG ワードの入力欄と共用。上は行に密着させ、下だけ空けて次のトグルと区切る。 */
 .blocked-box {
-  /* .cat-list の grid が長いチャンネル名の幅まで広がらないようにする（名前は省略表示）。 */
   min-width: 0;
   margin: 0 0 12px;
   padding: 8px 12px;
@@ -2230,7 +2085,6 @@ body {
   border-color: var(--accent);
 }
 
-/* ---------- NG ワードの入力欄（「NG ワード」のトグル行の直下） ---------- */
 .ng-words-input {
   display: block;
   box-sizing: border-box;
@@ -2289,9 +2143,6 @@ body {
   cursor: default;
 }
 
-/* ── お問い合わせ / 評価 ──────────────────────────────────────────
-   Kagayoi.Support の共通部品 <kagayoi-support-footer> が描画する。
-   ここは置き場所と配色の受け渡しだけを持つ。 */
 .support-footer { margin-top: 12px; }
 
 kagayoi-support-footer {
@@ -2305,7 +2156,6 @@ kagayoi-support-footer {
   --kgs-radius: var(--radius-md);
   --kgs-color-scheme: var(--support-scheme);
 }
-/* 同期とファイル操作は設定タブにまとめる。 */
 .settings-sync-label {
   display: flex;
   align-items: center;
@@ -2321,7 +2171,6 @@ kagayoi-support-footer {
   line-height: 1.7;
   font-size: 12px;
 }
-/* 空の状態表示（ライブ領域として残す）は上下の余白を持たず、カード下端の余白を左右・上と揃える。 */
 .settings-sync-note:empty,
 .memo-note:empty { margin: 0; }
 .settings-sync input { accent-color: var(--accent); }
@@ -2336,7 +2185,6 @@ kagayoi-support-footer {
 }
 
 .settings-backup-buttons { display: flex; gap: 8px; }
-/* 上書きの確認。取り込み前の最後の確認なので、面と枠で通常の説明文と区別する。 */
 .settings-import-confirm { margin-top: 12px; padding: 12px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: var(--bg); }
 .settings-import-confirm[hidden] { display: none; }
 .settings-import-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -2354,7 +2202,6 @@ kagayoi-support-footer {
 .eq-slider:focus-visible,
 .volume-step-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/* メモ帳タブ。 */
 .memo { padding: 16px; background: var(--bg-card); border: 1px solid var(--rule); border-radius: var(--radius-md); }
 .memo-text {
   box-sizing: border-box;
@@ -2369,9 +2216,7 @@ kagayoi-support-footer {
   border-radius: var(--radius-sm);
 }
 .memo-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 読み込み中は読み取り専用。無効化の見た目にはせず、待てば使えることをカーソルで示す。 */
 .memo-text[aria-busy="true"] { cursor: progress; }
-/* カード上端の余白は .memo の padding だけにする（他のカードと同じ上余白）。 */
 .memo > .memo-note:first-child { margin-top: 0; }
 .memo-meta { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 12px; color: var(--ink-soft); }
 .memo-meta .is-over, .memo-meta .is-error { color: var(--warn); font-weight: 600; }
@@ -2395,9 +2240,7 @@ kagayoi-support-footer {
 
 .player-settings { padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 12px; }
 .player-settings summary { cursor: pointer; }
-/* 長い説明を 1 行に縮め、残りを開いて読む詳細。機能行の直後に置き、行どうしの区切り線を引き継ぐ。 */
 .fr-more { padding: 0 0 8px; border-bottom: 0; font-size: 12px; color: var(--ink-soft); }
-/* フォーカス枠（外側 2px）が文字に接しないよう、左右 8px の余白を summary 自身に持たせ、同じだけ負のマージンで文字位置は動かさない。 */
 .fr-more summary { padding: 4px 8px; margin: 0 -8px; border-radius: var(--radius-sm); color: var(--ink-soft); }
 .fr-more summary:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); }
 .fr-more + .feature-row { border-top: 1px solid var(--rule-soft); }
@@ -2407,17 +2250,13 @@ kagayoi-support-footer {
 .fr-more-strong { font-weight: 600; color: var(--ink); }
 .settings-sync > .fr-more,
 .settings-backup > .fr-more { padding: 0 0 4px; }
-/* 親に含まれるため操作できない子機能（保存値は変えない）。 */
 .feature-row:has(input:disabled) { cursor: not-allowed; }
 .feature-row:has(input:disabled):hover { background: transparent; }
-/* 無効行の文字色は、マスター OFF 時と同じ規則（.cleaner-disabled 付近）で扱う。透かしは使わない。 */
 .fr-dep-note { color: var(--ink); }
 
-/* Wikipedia の外観設定を文字・レイアウト・表示にまとめる。 */
 .wikipedia-options { border: 1px solid transparent; border-radius: var(--radius-md); padding: 0; margin: 12px 0 0; min-width: 0; }
 .wikipedia-options:disabled { opacity: 1; border: 1px dashed var(--rule-disabled); border-radius: var(--radius-md); color: var(--ink-soft); }
 .wikipedia-options:disabled :is(label, span, output, small, p, button, input, select) { color: var(--ink-soft); }
-/* 他タブの .cat-list と同じカード型（枠・面・角丸・内側余白）にそろえる。 */
 .wikipedia-group { margin-top: 12px; padding: 4px 12px; background: var(--bg-card); border: 1px solid var(--rule); border-radius: var(--radius-md); }
 .wikipedia-group-title { margin: 8px 0 0; font-size: 12px; font-weight: 600; color: var(--ink); }
 .wikipedia-option { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
@@ -2427,22 +2266,18 @@ kagayoi-support-footer {
 .wikipedia-option select { width: 230px; max-width: 100%; padding: 8px; border: 1px solid var(--control); border-radius: var(--radius-sm); font: inherit; background: var(--bg-elev); color: var(--ink); }
 .wikipedia-option input[type="range"] { width: 150px; height: 24px; accent-color: var(--accent); }
 .wikipedia-option output { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
-/* S/M/L は .wikipedia-segment と同じ塗り・文字色・太さ・高さにそろえる（aria-pressed の意味は変えない）。 */
 .wikipedia-presets { display: flex; gap: 4px; }
 .wikipedia-presets button { box-sizing: border-box; min-height: 32px; padding: 8px 12px; border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .wikipedia-presets button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .wikipedia-presets button[aria-pressed="false"]:hover { border-color: var(--ink-soft); color: var(--ink); }
-/* 選択中の見た目は、他タブの .seg-btn.is-active と同じ（背景 accent-soft・文字と枠 accent）。意味は radio のまま。 */
 .wikipedia-segment input:checked + span { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .wikipedia-segment input:not(:checked):not(:disabled) + span:hover { border-color: var(--ink-soft); color: var(--ink); }
 .wikipedia-presets button:focus-visible, .wikipedia-option input:focus-visible, .wikipedia-option select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* ラベルが長い言語（es の「Solo texto」など）でも 1 行に収め、幅が足りないときははみ出さず折り返す。 */
 .wikipedia-segments { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; }
 .wikipedia-segments > label.wikipedia-segment { position: relative; flex: 1 0 auto; min-width: max-content; cursor: pointer; }
 .wikipedia-segments > label.wikipedia-segment span { white-space: nowrap; }
 .wikipedia-segment input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .wikipedia-segment span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100%; min-height: 32px; padding: 8px; border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--ink-soft); text-align: center; font-size: 12px; font-weight: 600; line-height: 1.4; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
-/* セグメント行は固定幅をやめ、見出しと並ばない言語（es など）ではコントロール枠を見出しの下へ落として全幅を使わせる。 */
 .wikipedia-option:has(> .wikipedia-segments) { flex-wrap: wrap; }
 .wikipedia-option:has(> .wikipedia-segments) > label:first-child { flex: 1 1 auto; }
 .wikipedia-option > .wikipedia-segments { width: auto; flex: 1 1 272px; min-width: max-content; }
@@ -2459,8 +2294,6 @@ kagayoi-support-footer {
 .wikipedia-segment input:disabled + span,
 .wikipedia-presets button:disabled { border: 1px dashed var(--rule-disabled); color: var(--ink-soft); cursor: default; }
 
-/* 説明・ヒント文の末尾 1 語（1 文字）だけが次の行に回らないようにする。非対応のブラウザーでは無視される。
- * 日本語は auto-phrase で文節単位に折る。 */
 .feature-row .fr-desc,
 .fr-dep-note,
 .tr-desc,
@@ -2477,11 +2310,7 @@ kagayoi-support-footer {
   word-break: auto-phrase;
 }
 
-/* ============================================================
- * 強制配色（ハイコントラスト）。背景色と box-shadow は消されるので、状態をシステム色で描き直す。
- * ============================================================ */
 @media (forced-colors: active) {
-  /* スライダーの溝（背景のグラデーション）とつまみ（背景色）は消されるので、システム色で描き直す。色相の溝は色そのものを残す。 */
   .range, .eq-slider { forced-color-adjust: none; }
   .range:not(.palette-hue), .eq-slider { background-image: linear-gradient(CanvasText, CanvasText); }
   .range::-webkit-slider-thumb { background-color: Highlight; }
@@ -2504,16 +2333,13 @@ kagayoi-support-footer {
   .switch input:disabled:checked + .switch-track::before,
   .cleaner-disabled .switch input:checked + .switch-track::before { background: Canvas; }
 
-  /* 色そのものを見せる部品は、背景色を残す。 */
   .specimen-swatch, .history-chip { forced-color-adjust: none; }
   .history-chip:focus-visible { outline: 2px solid CanvasText; }
-  /* 稼働中の点と既定形式の帯（背景色だけの印）。 */
   .category-rail-btn.has-status::after { forced-color-adjust: none; background: CanvasText; }
   .category-rail-btn.is-active.has-status::after { background: HighlightText; }
   .category-rail-btn.is-active::before { forced-color-adjust: auto; }
   .value-row[data-default="true"]::before { forced-color-adjust: none; background: Highlight; }
 
-  /* 選択中の部品。文字の下敷きで読めなくならないよう自動調整を切り、子の色も揃える。 */
   .loupe-zoom-segment .seg-btn.is-active,
   .fill-mode-segment .seg-btn.is-active,
   .cat-subtab.is-active,
@@ -2532,7 +2358,6 @@ kagayoi-support-footer {
   .category-rail-btn.is-active *,
   .fmt-chip input:checked + .fmt-chip-text *,
   .fmt-chip input:checked + .fmt-chip-text .fmt-chip-name { color: inherit; }
-  /* 自動調整を切った部品は透明の outline が置き換わらないので、フォーカス色を明示する。 */
   .loupe-zoom-segment .seg-btn:focus-visible,
   .fill-mode-segment .seg-btn:focus-visible,
   .cat-subtab:focus-visible,

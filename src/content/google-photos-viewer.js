@@ -29,7 +29,7 @@
    * @param {string} [key] 最初に見る写真（省略すると組の先頭と 2 枚目）
    */
   function create(ui, groups, start, key) {
-    const { el, cls, button, iconButton, msg, count } = ui;
+    const { el, cls, button, iconButton, msg, count, locale } = ui;
     let index = start;
     let left;
     let right;
@@ -64,8 +64,6 @@
       return pane;
     }
 
-    // ---------- 画像 ----------
-
     function setItem(pane, item, other) {
       if (pane.item !== item) {
         Object.assign(pane, { item, level: 0, wanted: 0 });
@@ -78,7 +76,6 @@
       }
       const { items } = groups[index];
       pane.title.textContent = pane.side + " · " + count(items.indexOf(item) + 1) + " / " + count(items.length);
-      // 左右に同じ名前の部品が並ぶので、読み上げでは側・番号・ファイル名を添える。
       const named = ": " + pane.side + " " + count(items.indexOf(item) + 1) + ", " + item.fileName;
       pane.input.setAttribute("aria-label", msg("gphotosStateDelete", "To be moved") + named);
       ui.setLink(pane.open, item.video ? msg("gphotosOpenVideo", "Open to play") : msg("gphotosOpen", "Open"), named);
@@ -92,7 +89,6 @@
         for (const pane of panes) void sharpen(pane);
         if (preloaded === index) return;
         preloaded = index;
-        // 続けて見ていく次の組を先に読んでおく。
         for (const item of groups[index + 1]?.items.slice(0, 2) ?? []) {
           const size = Math.min(FIT_SIZE, Math.max(item.width, item.height) || FIT_SIZE);
           el("img", { src: item.thumb + "=w" + size + "-h" + size });
@@ -118,13 +114,10 @@
         pane.note.textContent = "";
       } catch {
         if (!current()) return;
-        // 次に倍率を変えたとき、もう一度試せるようにする。
         pane.wanted = pane.level;
         pane.note.textContent = msg("gphotosImageFailed", "Couldn't load the larger picture. A smaller one is shown.");
       }
     }
-
-    // ---------- 倍率と位置 ----------
 
     /** 画像の 1 画素を画面の 1 画素に合わせる倍率。 */
     function actualScale() {
@@ -149,10 +142,9 @@
         pane.img.style.transform = "translate(" + view.x * 100 + "%, " + view.y * 100 + "%) scale(" + scale + ")";
         pane.frame.dataset.zoomed = String(scale > 1);
       }
-      level.textContent = scale.toLocaleString(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "×";
+      level.textContent = scale.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "×";
       const focused = [...pans.children].includes(document.activeElement);
       for (const node of pans.children) node.disabled = scale === 1;
-      // 押せなくなったボタンにフォーカスが残ると、キー操作の位置が失われる。
       if (focused && scale === 1) fit.focus();
       loadSoon();
     }
@@ -168,7 +160,6 @@
       };
       frame.addEventListener("wheel", (event) => {
         event.preventDefault();
-        // 細かく動くトラックパッドでも行き過ぎないよう、回した量に合わせる（行単位なら px に直す）。
         const turned = event.deltaY * (event.deltaMode === 0 ? 1 : 33) / 100;
         zoom(view.scale * STEP ** -Math.min(1, Math.max(-1, turned)), point(event));
       });
@@ -192,8 +183,6 @@
       });
       frame.addEventListener("pointercancel", () => { drag = null; });
     }
-
-    // ---------- 組と写真の切り替え ----------
 
     function openGroup(next, itemKey) {
       index = next;
@@ -266,9 +255,7 @@
       const focused = document.activeElement;
       previous.disabled = index === 0;
       next.disabled = isLast;
-      // 確認へ進むボタンは出し入れしない（並びがずれると、続けて押したときに隣のボタンを押してしまう）。
       review.disabled = !ui.canReview();
-      // 押せなくなったボタンにフォーカスが残ると、キー操作の位置が失われる。
       if (focused?.disabled && [previous, next, review].includes(focused)) (focused === previous ? [next, review, leave] : [review, next, previous, leave]).find((node) => !node.disabled).focus();
       ui.refresh();
     }

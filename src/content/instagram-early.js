@@ -1,16 +1,5 @@
 "use strict";
 
-// ⚠️ 既知のリスク（rere レビュー D-1）: 本ファイルは `ul._a9ym` という Instagram 固有の
-// 難読化クラスに依存している。CLAUDE.md 原則「難読化 class 依存を避ける」と矛盾するが、
-// document_start で同期実行可能な代替セレクタが現状見つかっていないため許容している。
-// `_a9ym` が Instagram のリブランドでリネームされた場合、FOUC 防止の効果が消失して
-// 数百 ms コメント欄が見える状態になる（instagram-cleaner.js の triple-gate fallback で
-// 最終的には隠れるため機能停止にはならない）。リネームを検知したら以下のいずれかで対応:
-//   - 新しいクラス名に追従する（短期）
-//   - early の inline force-hide を削除して triple-gate fallback に一本化（中期、FOUC は許容）
-//   - aria-label / role / data-pagelet ベースの意味論セレクタを再調査して移行（長期）
-
-
 /**
  * Instagram コメント欄非表示の document_start 注入。flash 体感ラグ消滅用。
  *
@@ -53,39 +42,13 @@
   const FORCE_HIDE_ATTR = "data-cpa-ig-force-hide";
   const forcedWrappers = new Map();
 
-  // -----------------------------------------------------------------
-  // (0) URL リダイレクトの document_start 先制実行
-  //
-  // 通常 reels/explore/stories の URL リダイレクトは instagram-cleaner.js が document_idle で
-  // 行うが、Reels ページは Instagram 自身の React bundle が CPU を独占して document_idle が
-  // 到達しないケースがある (実機 Edge で確認、Trace で Instagram 本体が 41 秒占有 / 我々の
-  // content script は 0.14ms のみ)。その結果、ユーザーが reels リダイレクトを ON にしていても
-  // ホームに飛ばされず、タブがフリーズする。
-  //
-  // document_start で先制 redirect することで、Instagram の重い JS bundle が実行を始める前に
-  // location.replace でページを離脱できる。`chrome.storage.local.get` の async 応答 (数 ms) を
-  // 待つ必要があるが、document_idle までの待ち (数百 ms 〜 freeze) より遥かに早い。
-  //
-  // 設計判断:
-  //   - `location.replace` を使用 (history に残さない: ユーザーが「戻る」で再度 freeze 経路に
-  //     入らないようにする)
-  //   - storage 未設定 / catch は何もしない (= 後段の instagram-cleaner.js に任せる)
-  //   - actions.js はロードしないので生の storage key string と path 正規表現を直書きする
-  //     (instagram-cleaner.js の checkUrlRedirect と同じ regex に揃える)
-  // -----------------------------------------------------------------
   const path = location.pathname;
-  // ⚠️ MUST SYNC with `src/content/instagram-cleaner.js` checkUrlRedirect の REELS_RE / EXPLORE_RE / STORIES_RE:
-  // 同じ regex を使って document_start と document_idle の両経路で同じ URL を判定する。
-  // 片方だけ書き換えると「early では redirect されたが cleaner では戻る」など整合性が崩れる。
-  // 対象は Reels のフィード本体（`/reels/`）と Explore のトップ（`/explore/`）だけ。個別リール・タグ・場所・検索は飛ばさない。
   const REELS_RE = /^\/reels\/?$/i;
   const EXPLORE_RE = /^\/explore\/?$/i;
   const STORIES_RE = /^\/stories(\/|$)/i;
   const redirectFeature = REELS_RE.test(path) ? "reels"
     : EXPLORE_RE.test(path) ? "explore"
     : STORIES_RE.test(path) ? "storiesAll" : null;
-  // 「今回だけ開く」で許可された間（sessionStorage の機能名 → 期限 ms）はその機能を飛ばさない。
-  // キー名と形式は actions.js の InstagramCleaner.REDIRECT_ALLOW_KEY / REDIRECT_FLAG_KEY と同じ。
   const isRedirectAllowed = (feature) => {
     try {
       const map = JSON.parse(sessionStorage.getItem("__cpaIgRedirectAllow"));
@@ -115,9 +78,7 @@
         const latestFeats = latest.instagramCleanerFeatures;
         const stillEnabled = latest.instagramCleanerEnabled === true && !!latestFeats &&
           latestFeats[redirectFeature] === true;
-        // 初回に有効だった遷移だけを実行し、後から届いた OFF / 削除を優先する。
         if (shouldRedirect && stillEnabled && !isRedirectAllowed(redirectFeature)) {
-          // 着地後に理由を通知するため、機能名と元のパスだけを保存する（失敗しても飛ばす）。
           try {
             sessionStorage.setItem(
               "__cpaIgRedirect",
@@ -134,8 +95,6 @@
       });
   }
 
-  // サイト固有: MutationObserver で `_a9ym` UL 出現を監視 → その **親 div** に inline 強制 hide。
-  // `_a9z6` (外側 UL) には post caption が含まれるため触らない（caption 巻き込み防止）。
   const forceHideParent = (ymUl) => {
     const wrapper = ymUl?.parentElement;
     if (!wrapper || forcedWrappers.has(wrapper)) return;
@@ -157,10 +116,6 @@
     forcedWrappers.delete(el);
   };
 
-  // observer 制御: 旧実装は常時稼働で OFF 時もコールバック先頭で早期 return する設計だったが、
-  // Instagram は React で document subtree に対して秒間数十〜数百件の mutation を発火するため、
-  // OFF ユーザーでも MO callback が高頻度起動し CPU を浪費する問題があった (/rere レビュー C-#3)。
-  // ON/OFF で observe/disconnect を切り替えて、OFF 中はコールバックを完全停止する。
   let observerActive = false;
   const ensureObserverActive = () => {
     if (observerActive) return;
@@ -174,17 +129,13 @@
   };
 
   const observer = new MutationObserver((mutations) => {
-    // zombie guard (PATTERN SYNC): orphan content script で observer が永久発火するのを停止
     if (!chrome.runtime?.id) {
       offRevert();
       return;
     }
+    let removed = false;
     for (const m of mutations) {
-      if (m.removedNodes.length) {
-        for (const [el, original] of forcedWrappers) {
-          if (!el.isConnected || !el.querySelector(":scope > ul._a9ym")) restoreWrapper(el, original);
-        }
-      }
+      if (m.removedNodes.length) removed = true;
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1) continue;
         if (node.tagName === "UL" && node.classList.contains("_a9ym")) {
@@ -194,10 +145,14 @@
         }
       }
     }
+    if (removed) {
+      for (const [el, original] of forcedWrappers) {
+        if (!el.isConnected || !el.querySelector(":scope > ul._a9ym")) restoreWrapper(el, original);
+      }
+    }
   });
   const offRevert = () => {
     document.documentElement.classList.remove(PRE_CLASS);
-    // サイトが後から設定した display は所有しない。
     for (const [el, original] of forcedWrappers) restoreWrapper(el, original);
     disconnectObserver();
   };
@@ -205,11 +160,9 @@
   const onApply = () => {
     document.documentElement.classList.add(PRE_CLASS);
     ensureObserverActive();
-    // 再 ON 時に既存 _a9ym があれば即 force-hide
     document.querySelectorAll("ul._a9ym").forEach(forceHideParent);
   };
 
-  // 設定で ON と判明してから pre クラス・observer・inline 非表示を適用する。
   __cpaEarlyFramework.setup({
     styleId: STYLE_ID,
     cssText:

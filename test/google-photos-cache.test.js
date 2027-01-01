@@ -1,6 +1,4 @@
 "use strict";
-// 指紋の保存。IndexedDB は最小の偽物に置き換え、キーと値の扱い・後始末を確かめる。
-// 本物の IndexedDB での保存・再利用・削除は scripts/verify-google-photos.js が見る。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadContentScript } = require("./_content-harness");

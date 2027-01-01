@@ -1,22 +1,7 @@
-/*
- * YouTube 機能拡張用 CSS。
- *
- * search-fixer.js が要素に付けるクラスへスタイルを当てる責務。
- * 機能 OFF 時は JS 側がクラスを外すため、ここの定義は active 時のみ作用する。
- *
- * クラス命名:
- *   __cpa-sfx-thumb-{dark,light}  サムネ枠装飾（ダーク/ライト両対応）
- *   __cpa-sfx-hide-comments       動画ページのコメント欄非表示（`<html>` 駆動）
- *   __cpa-sfx-hide-live-chat-pre  ライブチャット先制非表示（`<html>` 駆動、youtube-early.js が付与）
- *   cpa-sfx-demoted               キーワード非マッチ動画（デモート）— JS 側で動的注入する CSS と二段構え
- */
-
-/* 登録チャンネルの「関連が強い」欄（見出し・動画・もっと見る・区切り線をまとめて隠す）。 */
 ytd-rich-section-renderer.__cpa-sfx-hide-subs-relevant {
   display: none !important;
 }
 
-/* ---------- サムネ枠装飾（検索結果） ---------- */
 .__cpa-sfx-thumb-dark {
   background: #272727;
   padding: 5px;
@@ -28,8 +13,6 @@ ytd-rich-section-renderer.__cpa-sfx-hide-subs-relevant {
   border-radius: 17px;
 }
 
-/* ---------- 動画ページ: コメント欄非表示 ---------- */
-/* `<html>` クラス駆動 — 詳細は search-fixer.js の applyWatchPageClasses 参照 */
 html.__cpa-sfx-hide-comments ytd-comments#comments {
   display: none !important;
 }
@@ -54,57 +37,11 @@ button.__cpa-sfx-comments-toggle:focus-visible {
   outline-offset: 2px;
 }
 
-/* hideLiveChat の挙動本体（公式 close button click）は search-fixer.js
- * (collapseLiveChatIfNeeded) で実装。CSS は **click が完了するまでの間だけ**
- * frame を `display: none` で先制非表示にする補助に絞る。
- *
- * `__cpa-sfx-hide-live-chat-pre` は以下の経路で `<html>` に立つ:
- *   - 初回直アクセス: youtube-early.js (document_start) が master と hideLiveChat の明示的な ON 確認後に付与
- *   - SPA 遷移後: search-fixer.js の syncLiveChatCollapse が付与
- *
- * click 成功 / リトライ上限到達 / detach (OFF・別ページ遷移) の 3 経路で必ず剥がす:
- *   - click 成功 → YouTube 公式 collapsed bar が表示されて player 右に空白なし
- *   - リトライ上限到達 → fail-safe で frame が見える状態に復元
- *   - detach → 機能 OFF / 別ページ遷移時の cleanup
- *
- * `visibility: hidden` から `display: none` に変更した経緯:
- *   - 旧 `visibility: hidden` は layout 領域 (402×964 px) を確保したまま約 2 秒間
- *     空白の枠を右側に表示してしまい、ゆろさんから「一瞬コメント欄が見える」と報告された
- *   - 「動画を処理しています」エラーは YouTube 側のタイミング bug で CSS 介入とは無関係
- *     と判明したため `display: none` を採用
- *   - 過去 NG だった `__cpa-sfx-live-chat-force-hide` は **永続的に** display:none を
- *     当てる設計で「collapsed view ヘッダー (「パネルを開く」) まで消す」副作用があった
- *     が、新方式は **数秒間のみ** の display:none で必ず剥がすため副作用は出ない
- *
- * display:none に visibility:hidden を **併用** する理由 (SPA 遷移チラつき対策):
- *   - SPA 遷移で YouTube が frame を再利用して一瞬 expand (display:flex を inline で付与)
- *     する 1 フレームがあり、その瞬間 class セレクタの display:none は inline に負けて
- *     コメント本体が見えてしまう (ゆろさん報告「コメント本体が一瞬チラっと見える」)。
- *   - YouTube は expand 時に display は inline で触るが **visibility は触らない**ため、
- *     visibility:hidden (class !important) はその 1 フレームでも勝ち、コメント本体を隠せる。
- *     visibility は子孫 (iframe = コメント本体) に継承されるので確実に効く。
- *   - 旧「visibility:hidden 単独」で空白枠が 2 秒残った問題は、display:none が主で効いて
- *     いる限り layout 領域が出ないため再発しない (expand される 1 フレームだけ visibility が
- *     前面に出るが、即 collapse / 先制非表示の維持で空白枠も一瞬)。
- *   - frame レベルの操作に留め、#chat-container / iframe 属性 / sidebar-width には触らない
- *     (CLAUDE.md の player 副作用パターンを回避)。visibility は Polymer state に非介入で安全。 */
 html.__cpa-sfx-hide-live-chat-pre ytd-live-chat-frame {
   display: none !important;
   visibility: hidden !important;
 }
 
-/* ==========================================================================
- * 登録チャンネル拡張（subsLeftnavInjectAll / subsAllShortcut / subsChannelsGrid）
- *
- * テーマ追従戦略:
- *   YouTube は最新版で `--yt-spec-text-secondary` 等のテーマ変数を空文字で返すように
- *   なったため、`var()` ベースの追従が機能しない。代わりに `<html dark>` 属性だけを基準にする。
- *   YouTube は「デバイスのモードを使用」でも OS がダークなら `<html dark>` を付ける（実機確認）。
- *   `@media (prefers-color-scheme: dark)` を併用すると、YouTube を明示的にライトにして OS が
- *   ダークのとき白背景に淡色文字（コントラスト 1.13）になるため使わない。
- * ========================================================================== */
-
-/* ライトテーマ用の色定数（CSS 変数で集約してダークセクションで上書き） */
 html.__cpa-sfx-subs-grid,
 ytd-app:has(a.__cpa-sfx-subs-injected),
 ytd-app:has(a.__cpa-sfx-subs-shortcut) {
@@ -118,7 +55,6 @@ ytd-app:has(a.__cpa-sfx-subs-shortcut) {
   --cpa-subs-bg-input-hover: rgba(0, 0, 0, 0.08);
   --cpa-subs-masthead-h: 56px;
 }
-/* ダークテーマ: html[dark] 属性 (YouTube 手動切替) */
 html[dark].__cpa-sfx-subs-grid,
 html[dark] ytd-app:has(a.__cpa-sfx-subs-injected),
 html[dark] ytd-app:has(a.__cpa-sfx-subs-shortcut) {
@@ -132,11 +68,6 @@ html[dark] ytd-app:has(a.__cpa-sfx-subs-shortcut) {
   --cpa-subs-bg-input-hover: rgba(255, 255, 255, 0.14);
 }
 
-/* ---------- A1: leftnav 全件注入 ---------- */
-/* JS が leftnav の subs section #items の「もっと見る」expander 直前に挿入する独自 <a>。
- * native ytd-guide-entry-renderer の `<a>` は padding:0 / margin:0 で、内部要素のマージンで
- * アイコン位置を作っている。これに揃えるため、私の <a> 自体は padding:0、
- * 内部 img の margin でアイコン位置 (左から 28px) を作り、ネイティブと完全に揃う。 */
 a.__cpa-sfx-subs-injected {
   display: flex !important;
   align-items: center !important;
@@ -159,10 +90,6 @@ a.__cpa-sfx-subs-injected:hover {
   background: var(--cpa-subs-bg-card-hover, rgba(0, 0, 0, 0.08)) !important;
   border-radius: 10px !important;
 }
-/* アイコン: native は icon が画面左から 24px、text が 72px の位置。
- * 実機計測で <a> 自体が #items 内で offsetLeft=12px の位置に配置されるため、
- * img margin-left=12 で icon を 24px、margin-right=24 で text を 72px に正確一致させる。
- * background はロード中・失敗時の見栄え保険。 */
 a.__cpa-sfx-subs-injected > img {
   width: 24px !important;
   height: 24px !important;
@@ -175,8 +102,6 @@ a.__cpa-sfx-subs-injected > img {
   margin: 0 24px 0 12px !important;
   background: var(--cpa-subs-bg-thumb, #d9d9d9) !important;
 }
-/* avatarUrl が取れなかったチャンネル用のプレースホルダ (頭文字 1 文字を円形背景に重ねる)。
- * img と同サイズ・同マージンで配置され、ネイティブ並びと干渉しない。 */
 a.__cpa-sfx-subs-injected > .__cpa-sfx-leftnav-fallback {
   width: 24px !important;
   height: 24px !important;
@@ -197,8 +122,6 @@ a.__cpa-sfx-subs-injected > .__cpa-sfx-leftnav-fallback {
   user-select: none !important;
   font-family: "Roboto", "Arial", sans-serif !important;
 }
-/* コンテナ配下の <a> は自前の div の子。ネイティブの span 規則（ytd-guide-entry-renderer 内）と
- * 衝突しないよう、コンテナ込みの詳細度で指定する。 */
 .__cpa-sfx-subs-list > a.__cpa-sfx-subs-injected > span:not(.__cpa-sfx-leftnav-fallback) {
   flex: 1 1 auto !important;
   white-space: nowrap !important;
@@ -209,10 +132,6 @@ a.__cpa-sfx-subs-injected > .__cpa-sfx-leftnav-fallback {
   color: inherit !important;
 }
 
-/* 自前コンテナがある登録欄では、ネイティブのチャンネル項目と「もっと見る」を隠す
- * （同じチャンネルを二重に出さない）。見出し（#header-entry・ytd-guide-collapsible-section-entry-renderer）と
- * すべての登録チャンネルショートカット（a.__cpa-sfx-subs-shortcut）は対象外。
- * 旧 guide は欄直下の #items、新 guide（2026-12〜）は折りたたみ欄の #section-items が項目コンテナ。 */
 ytd-guide-section-renderer #items:has(> .__cpa-sfx-subs-list) > ytd-guide-entry-renderer:not(#header-entry),
 ytd-guide-section-renderer #items:has(> .__cpa-sfx-subs-list) > ytd-guide-collapsible-entry-renderer,
 ytd-guide-collapsible-section-entry-renderer #section-items:has(> .__cpa-sfx-subs-list) > ytd-guide-entry-renderer,
@@ -220,7 +139,6 @@ ytd-guide-collapsible-section-entry-renderer #section-items:has(> .__cpa-sfx-sub
   display: none !important;
 }
 
-/* 配信中: アイコンに赤いリングと、行末に赤い点。 */
 .__cpa-sfx-subs-list > a.__cpa-sfx-subs-live > img,
 .__cpa-sfx-subs-list > a.__cpa-sfx-subs-live > .__cpa-sfx-leftnav-fallback {
   box-shadow: 0 0 0 2px #ff0033 !important;
@@ -234,7 +152,6 @@ ytd-guide-collapsible-section-entry-renderer #section-items:has(> .__cpa-sfx-sub
   border-radius: 50% !important;
   background: #ff0033 !important;
 }
-/* 新着（NEW）: 行末に青い点。配信中と重なるときは配信中の印を優先する。 */
 .__cpa-sfx-subs-list > a.__cpa-sfx-subs-fresh:not(.__cpa-sfx-subs-live)::after {
   content: "" !important;
   flex: 0 0 4px !important;
@@ -247,7 +164,6 @@ ytd-guide-collapsible-section-entry-renderer #section-items:has(> .__cpa-sfx-sub
 html[dark] .__cpa-sfx-subs-list > a.__cpa-sfx-subs-fresh:not(.__cpa-sfx-subs-live)::after {
   background: #3ea6ff !important;
 }
-/* 現在表示中のチャンネルページ（ネイティブ ytd-guide-entry-renderer[active] の実測値に合わせる）。 */
 .__cpa-sfx-subs-list > a.__cpa-sfx-subs-injected[aria-current="page"] {
   background: rgba(0, 0, 0, 0.05) !important;
   border-radius: 10px !important;
@@ -257,17 +173,11 @@ html[dark] .__cpa-sfx-subs-list > a.__cpa-sfx-subs-injected[aria-current="page"]
   background: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* ---------- A2: 「すべての登録チャンネル」ショートカット (leftnav entry 風) ----------
- * subs section の `#items` 内、最初のチャンネル entry の直前に挿入される。
- * 高さ 40px / icon 12+12=24px / text 72px で YouTube 公式 entry と揃える。 */
 a.__cpa-sfx-subs-shortcut {
   display: flex !important;
   align-items: center !important;
   width: auto !important;
   height: 40px !important;
-  /* native ytd-guide-entry-renderer は #items 内で margin:0、左右 padding なし。
-   * 我々の <a> は guide-section の **直前** に挿入されるので親の padding 影響を受ける。
-   * 多くの場合 padding 0 だが、念のため margin 0 で位置リセット。 */
   margin: 0 !important;
   padding: 0 !important;
   font-size: 14px !important;
@@ -287,8 +197,6 @@ html[dark] a.__cpa-sfx-subs-shortcut {
 a.__cpa-sfx-subs-shortcut:hover {
   background: var(--cpa-subs-bg-card-hover, rgba(0, 0, 0, 0.08)) !important;
 }
-/* アイコン: native は icon が画面左から 24px、text が 72px の位置 (subsLeftnavInjected 同様)。
- * 我々の <a> も 同じ 12+12 の位置に icon、24 right margin で text 72px に揃える。 */
 a.__cpa-sfx-subs-shortcut .__cpa-sfx-subs-shortcut-icon {
   flex: 0 0 24px !important;
   width: 24px !important;
@@ -316,40 +224,6 @@ a.__cpa-sfx-subs-shortcut .__cpa-sfx-subs-shortcut-label {
   color: inherit !important;
 }
 
-/* ==========================================================================
- * C: /feed/channels グリッド化 — YouTube feed カード準拠レイアウト
- *
- * 設計方針 (ゆろさん要件 2026-05-07):
- *   "レイアウトは feed と全く同じでいい。サムネイル下にアイコンと、動画タイトルの代わりに
- *    チャンネル名、次の行に再生数の代わりにチャンネル登録者数"
- *   = YouTube ホーム / 登録フィードの動画カードレイアウトを、チャンネル一覧として転用する。
- *
- * カード構造:
- *   ┌──────────────────────────┐
- *   │  サムネ 16:9 (角丸 12px)  │  ← #avatar-section
- *   │ (取得失敗時グレー枠のみ)  │
- *   └──────────────────────────┘
- *   [●36px] チャンネル名 (2 行)    ← #info-section (position 駆動)
- *           チャンネル登録者数
- *
- * 実装ポイント:
- *   1. JS (applyGridCardInlineStyle) が `#avatar` 要素を `#info-section` の先頭に移動する。
- *      CSS だけでは要素の親変更ができないため。OFF 切替時 (clearGridCardInlineStyle) で復元。
- *   2. `#info-section` は `position: relative` + `padding-left: 48px` の flex column。
- *      `#avatar` を `position: absolute; left: 0; top: 12px` で左に固定配置、テキスト
- *      (#main-link, #video-count) は通常 flow で縦並びで右側に出す。
- *      = grid-row: span 99 を使うと暗黙 grid 99 行確保でカード全体高さが破綻する罠を回避。
- *   3. `#subscribers` (ハンドル) は JS で display:none。feed 動画カードは「タイトル + 再生数」
- *      の 2 行構造なので、こちらも「名前 + 登録者数」の 2 行に合わせる。
- *   4. カード本体は透明背景・border なし・hover effect なし。サムネ枠だけ角丸 12px。
- *
- * セレクタ範囲は <html> クラス __cpa-sfx-subs-grid に紐付けて、/feed/channels 以外で副作用を
- * 出さない（ytd-expanded-shelf-contents-renderer は他ページに存在しないため安全）。
- * ========================================================================== */
-
-/* ---------- グリッドツールバー ----------
- * ytd-section-list-renderer 内の最初の shelf 直前に JS が挿入する。
- * top: 56px (YouTube masthead の高さ) で sticky させて、ヘッダーに食われないようにする。 */
 html.__cpa-sfx-subs-grid #__cpa-sfx-subs-toolbar {
   display: flex;
   gap: 8px;
@@ -390,35 +264,17 @@ html.__cpa-sfx-subs-grid #__cpa-sfx-subs-toolbar input[type="search"]:focus {
   border-color: var(--cpa-subs-fg-secondary, #606060);
   background: var(--cpa-subs-bg-input-hover, rgba(0, 0, 0, 0.08));
 }
-/* sort UI は YouTube ネイティブ「名前順」combobox (`<button role="combobox">` 左上) と
- * 完全に役割が被るため拡張側からは出さない。よって select / option / sort-label の
- * スタイルは持たない。検索フィルタだけがネイティブにない機能なので残す。 */
 
-/* ---------- container 幅を /feed/subscriptions 相当に拡張 ----------
- * ネイティブ ytd-section-list-renderer の max-width: 928px を解除して、#primary 全幅
- * (デスクトップで 1500-1700px) を活かす。これで feed と同じ 4-5 列が実現でき、左右の
- * 大きい余白も解消される。 */
 html.__cpa-sfx-subs-grid ytd-section-list-renderer {
   max-width: none !important;
-  /* section-list ネイティブの `padding: 0 48px` は /feed/channels で
-   * カードを左に 24px 余分にインセットさせる。feed/subscriptions の
-   * grid renderer は 24px の左オフセットなので、こちらもそれに合わせる。
-   *   240 (primary x) + 24 (我々の padding) = 264 (= feed first card x) */
   padding: 0 24px !important;
 }
 
-/* ---------- shelf header / 余白の圧縮 ----------
- * ネイティブの ytd-shelf-renderer は section ごとに大きい padding を持つため、
- * /feed/channels では shelf 切り替えで巨大な空白が出る。feed カード相当の連続感を
- * 出すため shelf header をコンパクトにし、shelf 間の margin を引き締める。 */
 html.__cpa-sfx-subs-grid ytd-shelf-renderer {
   padding: 0 !important;
   margin: 0 0 16px !important;
 }
 html.__cpa-sfx-subs-grid ytd-shelf-renderer #title-container {
-  /* feed/subscriptions の H2 は first card と x=264 で完全整列。
-   * section-list padding を 24 にしたので、title-container の horizontal padding は
-   * 0 にして title text が card 左端に整列するようにする (shelf 見出しの 24px ズレ防止)。 */
   padding: 16px 0 4px !important;
   margin: 0 !important;
   background: transparent !important;
@@ -435,24 +291,6 @@ html.__cpa-sfx-subs-grid ytd-shelf-renderer yt-formatted-string#title {
   font-family: "Roboto", "Arial", sans-serif !important;
 }
 
-/* ---------- グリッドレイアウト ----------
- * `/feed/subscriptions` と完全に同じレスポンシブ列数にする。
- *
- * 重要発見: YouTube は **`html` (document root) に `--ytd-rich-grid-items-per-row` を
- * グローバル設定している**。これは viewport 幅に応じて YouTube が動的に計算した値で、
- *   1920+ vw → 4 / 1100-1900 → 3 / 700-1100 → 2 / それ以下 → 1 のような分布。
- *   実機計測 (vw=2048) で itemsPerRow=4 を確認。
- *
- * /feed/channels には `ytd-rich-grid-renderer` が無いが、CSS 変数は html から継承
- * されるので `var(--ytd-rich-grid-items-per-row)` で feed と同じ値を取得できる。
- *
- * これにより feed のレスポンシブ挙動と **完全同期** する。auto-fit + 自前 min-width で
- * breakpoint を独自定義する旧設計は、feed の breakpoint とズレて「なんで横の枚数が違う」
- * と指摘される問題があった。YouTube 公式の値を直接使うのが最も正しい。
- *
- * minmax(0, 1fr) は min-width 0 を明示してカードが column 内で overflow しないよう保護。
- * fallback 3 は CSS 変数が未設定の極端なケース用 (通常 YouTube が必ず設定する)。
- * gap は feed と同じ 83px / 16px。 */
 html.__cpa-sfx-subs-grid ytd-expanded-shelf-contents-renderer {
   padding: 0 !important;
   margin: 0 !important;
@@ -461,16 +299,7 @@ html.__cpa-sfx-subs-grid ytd-expanded-shelf-contents-renderer {
 html.__cpa-sfx-subs-grid ytd-expanded-shelf-contents-renderer #grid-container,
 html.__cpa-sfx-subs-grid ytd-expanded-shelf-contents-renderer #items {
   display: grid !important;
-  /* `--cpa-sfx-subs-items-per-row` は search-fixer.js の syncSubsGridItemsPerRow() が
-   * window.innerWidth から動的計算して html に設定する独自変数。
-   * 注: YouTube が html に設定する `--ytd-rich-grid-items-per-row` は実機計測の結果
-   * **STALE な値 (常に 4)** で viewport に追従しなかった。実際の responsive 値は
-   * `ytd-rich-grid-renderer` の inline style にしかなく、/feed/channels には
-   * その element が存在しないので参照不能 → 自前計算が必要だった。 */
   grid-template-columns: repeat(var(--cpa-sfx-subs-items-per-row, 3), minmax(0, 1fr)) !important;
-  /* /feed/home 実機計測 (vw=2048): row gap 32px / column gap 16px / padding 24px 0 0
-   * 注: 旧設計の 83px は /feed/subscriptions で c0 → c4 を測ったときの「もっと見る ボタン
-   * を跨いだ偽の gap」だった。同じ shelf 内の連続行では feed は 32px が正解。 */
   gap: 32px 16px !important;
   padding: 24px 0 0 !important;
   margin: 0 !important;
@@ -478,11 +307,6 @@ html.__cpa-sfx-subs-grid ytd-expanded-shelf-contents-renderer #items {
   justify-items: stretch !important;
 }
 
-/* ---------- カード本体: feed 動画カード準拠 ----------
- * grid cell として動作。幅は親の grid-template-columns で決まる。
- * hover 時に薄い背景色 (feed と同じ挙動) と cursor: pointer をつけて、
- * カード全体がチャンネルリンクとしてクリック可能であることを示す
- * (空白部分の click は applyGridCardInlineStyle 内で main-link.click() に転送)。 */
 html.__cpa-sfx-subs-grid ytd-channel-renderer {
   display: flex !important;
   flex-direction: column !important;
@@ -492,11 +316,6 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer {
   max-width: none !important;
   height: auto !important;
   min-height: 0 !important;
-  /* feed カードは padding 0 (margin: 0 8px で gap を margin で実現)。
-   * mine は grid-template-columns + gap で gap を持つので margin 不要、
-   * かつ card に padding 0 を当てて feed と同じ「カードが grid cell 全幅を占める」
-   * 見た目にする。padding 8px だとカードが grid cell 内で内側にインセットされ、
-   * cells 間に視覚的な余分の隙間が出てしまう (= ゆろさん指摘「全然レイアウト違う」の主犯)。 */
   padding: 0 !important;
   margin: 0 !important;
   background: transparent !important;
@@ -516,7 +335,6 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer[hidden] {
   display: none !important;
 }
 
-/* #content-section: サムネ枠 + 情報部の縦並び */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #content-section {
   display: flex !important;
   flex-direction: column !important;
@@ -526,16 +344,9 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #content-section {
   align-items: stretch !important;
 }
 
-/* ---------- #avatar-section: 純粋なサムネ枠 (16:9 角丸 12px) ----------
- * サムネ取得成功時は __cpa-sfx-subs-thumb が absolute で全埋めしてくれる。
- * 取得失敗時は単色グレー枠のまま (チャンネル識別は info-section の 36px アバターに任せる)。 */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #avatar-section {
   position: relative !important;
   width: 100% !important;
-  /* YouTube ネイティブが `[use-bigger-thumbs] #avatar-section { max-width: 500px }` を当てており、
-   * card 幅 528px に対し avatar-section が 500px でクランプされて右に 28px の余白が出る。
-   * hover 時に余白部分だけ card 背景色がついて「サムネが左寄り」と見える UX 事故になっていた
-   * (実機検証で確定 2026-05-08)。max-width 制約を解除して card 全幅に広げる。 */
   max-width: none !important;
   aspect-ratio: 16 / 9 !important;
   height: auto !important;
@@ -558,14 +369,6 @@ html.__cpa-sfx-subs-grid .__cpa-sfx-subs-thumb {
   border-radius: 0 !important;
 }
 
-/* ---------- #info-section: position 駆動レイアウト (左 absolute アバター + 右 flow テキスト) ----------
- * 過去 grid-template-columns: 36px 1fr + grid-row: 1/span 99 で実装したが、span 99 が
- * 暗黙 grid を 99 行確保してカード全体の高さが破綻する罠があったため、よりシンプルで
- * 罠の少ない `position: absolute` レイアウトに切替。
- *
- * 結果は feed 動画カードと完全に同じ:
- *   左 (absolute): #avatar 36px 円
- *   右 (flow):     #main-link (チャンネル名 2 行) → #video-count (登録者数 1 行) */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section {
   position: relative !important;
   display: flex !important;
@@ -573,7 +376,7 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section {
   align-items: stretch !important;
   gap: 4px !important;
   width: 100% !important;
-  padding: 12px 0 4px 48px !important;  /* 左 48px = avatar 36px + gap 12px */
+  padding: 12px 0 4px 48px !important;
   margin: 0 !important;
   text-align: left !important;
   flex: 0 0 auto !important;
@@ -581,8 +384,6 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section {
   min-height: 0 !important;
 }
 
-/* JS が #avatar を #info-section の先頭に move。position: absolute で左に固定配置。
- * top: 12px は #info-section の padding-top と揃える（main-link の top と一致）。 */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar {
   position: absolute !important;
   left: 0 !important;
@@ -597,8 +398,6 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar {
   overflow: hidden !important;
   z-index: 1 !important;
 }
-/* yt-img-shadow > img を 36px 円に強制。サムネ取得失敗時はグレー背景が見えるが、
- * Polymer の img.src が hydrate されると画像が乗る。 */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar yt-img-shadow,
 html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar yt-img-shadow img,
 html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar > img {
@@ -614,14 +413,6 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #info-section > #avatar > img {
   z-index: auto !important;
 }
 
-/* ---------- チャンネル名 (#main-link) — feed カードの動画タイトル相当 ----------
- * Polymer の二重テキスト対策で JS が #main-link を `font-size: 0` にし、`data-cpa-clean-name`
- * 属性に正規化済みの 1 個分の名前を持たせる。CSS は ::before でその属性値を表示する。
- *
- * `min-height: 2.7em` で **常に 2 行分の高さを予約** する。feed カードの動画タイトルが
- * 2 行 (line-clamp:2) で 44px 高さを取るため、こちらもそれに揃えてカード全体の高さが
- * feed と一致するようにする (短いチャンネル名で info-section が縮んで「カードが浮いて
- * 見える」問題への対策)。 */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #main-link[data-cpa-clean-name]::before {
   content: attr(data-cpa-clean-name);
   display: -webkit-box !important;
@@ -645,7 +436,6 @@ html[dark].__cpa-sfx-subs-grid ytd-channel-renderer #main-link[data-cpa-clean-na
   color: var(--cpa-subs-fg-primary, #f1f1f1) !important;
 }
 
-/* ---------- 登録者数 (#video-count) — feed カードの再生数 · ago 相当 ---------- */
 html.__cpa-sfx-subs-grid ytd-channel-renderer #video-count {
   font-size: 12px !important;
   line-height: 1.4 !important;
@@ -659,14 +449,10 @@ html.__cpa-sfx-subs-grid ytd-channel-renderer #video-count {
   font-feature-settings: "tnum" 1 !important;
 }
 
-/* shelf 全カード hidden 時の見出しも隠す（applySubsGridFilter が data-cpa-shelf-empty 属性を付与） */
 html.__cpa-sfx-subs-grid ytd-shelf-renderer[data-cpa-shelf-empty][hidden] {
   display: none !important;
 }
 
-/* ---------- チャンネルブロックリスト登録ボタン (channelBlocklist) ---------- */
-/* カード hover 時のみ表示する 🚫 ボタン。チャンネル名 (ytd-channel-name) の直後に
-   sibling として注入される（<a> の外 = クリックがナビゲーションと競合しない）。 */
 .__cpa-sfx-block-btn {
   opacity: 0;
   margin-left: 6px;

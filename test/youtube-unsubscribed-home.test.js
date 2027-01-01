@@ -34,7 +34,7 @@ const channelsHtml = (account = ACCOUNT_SCRIPT, data = channelsData) =>
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-const setup = ({ pathname = "/", html = channelsHtml(), ok = true } = {}) => {
+const setup = ({ pathname = "/", html = channelsHtml(), ok = true, prepare } = {}) => {
   const document = createDocument();
   const make = (tag, parent, attributes = {}) => {
     const node = document.createElement(tag);
@@ -51,6 +51,7 @@ const setup = ({ pathname = "/", html = channelsHtml(), ok = true } = {}) => {
   window.top = window;
   const storage = new Map();
   const h = { document, location, contents, grid, storage, now: 1_000_000, fetches: 0, html, ok, observers: [] };
+  h.leftovers = prepare?.(make, contents);
   let subscription = null;
   loadContentScript("youtube-unsubscribed-home.js", {
     window, document, location,
@@ -123,6 +124,25 @@ const setup = ({ pathname = "/", html = channelsHtml(), ok = true } = {}) => {
   h.button = () => grid.querySelector(BUTTON);
   return h;
 };
+
+describe("前の script の残骸", () => {
+  it("起動時に、ボタンと非表示・停止のクラスを外す", () => {
+    const h = setup({
+      prepare: (make, contents) => {
+        const button = make("button", contents, { class: "__cpa-yt-unsub-more" });
+        const card = make("ytd-rich-item-renderer", contents, { class: HIDDEN });
+        return { button, card };
+      },
+    });
+    const { button, card } = h.leftovers;
+    assert.deepStrictEqual([button.parentElement, h.hidden(card)], [null, false]);
+  });
+
+  it("起動時に、html の停止クラスを外す", () => {
+    const h = setup({ prepare: (make, contents) => { let root = contents; while (root.parentElement) root = root.parentElement; root.classList.add(BLOCKED); } });
+    assert.equal(h.blocked(), false);
+  });
+});
 
 describe("カードの判定", () => {
   it("未登録のカードだけを隠し、登録済み・キーなし・広告は残す", async () => {

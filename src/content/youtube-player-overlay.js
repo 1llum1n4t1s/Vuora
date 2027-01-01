@@ -1,7 +1,7 @@
-// プレイヤー操作・ゲーム画面拡大・ガンマ補正・回転・配信時刻が共有する表示先。データと設定は各機能が所有する。
 (() => {
   "use strict";
   if (window.__cpaYouTubeOverlay) return;
+  for (const old of document.querySelectorAll(".__cpa-ypc-overlay")) old.remove();
 
   const order = ["player", "crop", "gamma", "rotate", "broadcast"];
 
@@ -49,23 +49,18 @@
     const targetPage = location.pathname === "/watch" || /^\/(embed|live)\//.test(location.pathname);
     const player = targetPage && (document.getElementById("movie_player") || document.querySelector(".html5-video-player"));
     const area = player && (player.querySelector(".ytp-chrome-bottom") || player.querySelector("player-fullscreen-action-menu .quick-actions-wrapper") || player.querySelector(".ytp-left-controls") || player.querySelector(".ytwPlayerControlsLeftControls") ||
-      // 埋め込みの新 UI では操作欄が #movie_player の兄弟として生成される。
       (/^\/embed\//.test(location.pathname) && document.querySelector("#player-controls player-fullscreen-action-menu .quick-actions-wrapper")));
     if (!area) {
       root.remove();
       return;
     }
     if (root.parentElement !== area) area.append(root);
-    // 操作欄の直上から動画の上端まで使い、全画面・シアター・埋め込みの寸法に追従する。
     const areaRect = area.getBoundingClientRect();
     const playerRect = player.getBoundingClientRect();
     const availableHeight = Math.max(0, areaRect.top - playerRect.top - 8);
     root.style.setProperty("--ypc-available-height", `${availableHeight}px`);
-    // 表示先が左側操作群など狭い要素でも、ツールバーは自身の左端から動画の右端までを使う。
-    // 配置基準が表示先と異なる場合もあるため、表示先ではなくオーバーレイ自身の左端から測る。
     const availableWidth = Math.max(0, playerRect.right - root.getBoundingClientRect().left - 12);
     root.style.setProperty("--ypc-available-width", `${availableWidth}px`);
-    // 設定ポップオーバーはツールバーの上に開くため、ツールバー（折り返しを含む）の高さを差し引く。
     const popoverMax = Math.max(120, availableHeight - root.getBoundingClientRect().height - 8);
     root.style.setProperty("--ypc-popover-max-height", `${popoverMax}px`);
     if (observedPlayer !== player || observedArea !== area) {
@@ -73,7 +68,6 @@
       resizeObserver.disconnect();
       resizeObserver.observe(player);
       resizeObserver.observe(area);
-      // ツールバーの折り返し・ライブ指標の増減で高さが変わったときもポップオーバーの上限を更新する。
       resizeObserver.observe(root);
       observedPlayer = player;
       observedArea = area;
@@ -94,7 +88,6 @@
       root = document.createElement("div");
       root.className = "__cpa-ypc-overlay";
       observer = new MutationObserver((records) => {
-        // 各行の数値更新で自分自身の再配置を繰り返さない。
         if (records.some((record) => !root?.contains(record.target))) scheduleSync();
       });
       observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -113,7 +106,6 @@
   function remove(name) {
     sections.get(name)?.remove();
     sections.delete(name);
-    // 空の MAIN 用 slot や、プレイヤー再生成中の未接続 section は登録として保持する。
     if (!sections.size) releaseHost();
   }
 

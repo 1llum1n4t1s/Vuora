@@ -1,10 +1,5 @@
 "use strict";
 
-// image-downloader.js の装飾・走査・状態管理（decorateImage / scanAllImages / applyState /
-// checkContextInvalidated / storage 同期 / 起動）。DOM は偽物で、セレクタ解釈・矩形・computed style は
-// テストが指定する。実ブラウザでの見た目（ボタンの重なり・hover）は未検証。
-// hostの選定・画像判定は image-downloader-host.test.js、取得とダウンロードは image-downloader-download.test.js。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { createEnv, ID } = require("./_image-downloader-env.js");
@@ -291,7 +286,6 @@ describe("image-downloader.js", () => {
       assert.deepStrictEqual({ top: buttonsIn(wrap)[0].style.top, left: buttonsIn(wrap)[0].style.left }, { top: "36px", left: "26px" });
     });
 
-    // 拡大表示の左上 12〜48px には X の「閉じる」がある。左端と上端の距離はスライド基準で測る。
     for (const [name, imgLeft, imgTop, expectedTop] of [
       ["reaching the slide's top left corner moves the button below the close button", 0, 0, "60px"],
       ["partly down the slide only makes up the remaining distance", 0, 20, "40px"],
@@ -302,7 +296,7 @@ describe("image-downloader.js", () => {
       it(`an enlarged X photo ${name}`, () => {
         const env = createEnv({ site: "x" });
         const slide = env.element("div", { attrs: { "data-testid": "swipe-to-dismiss" } });
-        slide.rect = { left: 800, top: 5, width: 800, height: 500 }; // カルーセルで画面外にある次のスライド
+        slide.rect = { left: 800, top: 5, width: 800, height: 500 };
         const frame = env.element("div", { parent: slide });
         frame.rect = { left: 800 + imgLeft, top: 5 + imgTop, width: 600, height: 400 };
         env.api.decorateImage(env.image({ src: "https://pbs.twimg.com/media/ABC?format=jpg&name=large", parent: frame, rect: frame.rect }));

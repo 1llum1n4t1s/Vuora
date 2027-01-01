@@ -126,8 +126,7 @@ const createElementFactory = (doc) => {
  * @param {boolean} [options.running] true で二重実行ガードを立てた状態にする
  * @param {string|undefined} [options.runtimeId] chrome.runtime.id（null で context 失効）
  */
-const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, running = false, runtimeId = "extension" } = {}) => {
-  // 既定値の置換は undefined にも効くので、context 失効は null で表す。
+const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, running = false, runtimeId = "extension", leftovers = [] } = {}) => {
   const timers = [];
   const rafs = [];
   const observers = [];
@@ -143,7 +142,6 @@ const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, r
     selectorTable: new Map(),
     queries: [],
     i18n: {},
-    openResult: {},
     subscription: null,
     handlers: {
       [Actions.NOTEBOOK_LM_ACCOUNTS]: () => ({ ok: false }),
@@ -162,6 +160,7 @@ const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, r
   doc.createElement = (tag) => new El(tag);
   Object.defineProperty(doc, "activeElement", { get: () => (doc.focused?.isConnected ? doc.focused : body) });
   doc.querySelectorAll = (selector) => {
+    if (/^\.__cpa-nlm-[\w-]+$/.test(selector)) return [...body.descendants()].filter((node) => node.classList.contains(selector.slice(1)));
     env.queries.push(selector);
     if (selector.includes('a[href*="/watch?v="]')) return env.cards;
     return env.selectorTable.get(selector) ?? [];
@@ -174,7 +173,7 @@ const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, r
     innerHeight: 800,
     addEventListener(type, fn) { windowListeners.set(type, [...(windowListeners.get(type) ?? []), fn]); },
     removeEventListener(type, fn) { windowListeners.set(type, (windowListeners.get(type) ?? []).filter((f) => f !== fn)); },
-    open(...args) { openCalls.push(args); return env.openResult; },
+    open(...args) { openCalls.push(args); return null; },
   };
   window.top = top ? window : {};
   if (running) window.__cpaNotebookLmRunning = true;
@@ -208,6 +207,7 @@ const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, r
   };
 
   Object.assign(env, { window, document: doc, location, chrome, body, El });
+  env.leftovers = leftovers.map((className) => { const node = new El("div"); node.className = className; body.appendChild(node); return node; });
   env.fns = loadContentScript("youtube-notebooklm.js", globals, SEAM);
 
   env.go = (nextPath, nextSearch = "") => {

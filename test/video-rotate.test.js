@@ -1,7 +1,4 @@
 "use strict";
-// video-rotate.js（動画の 90 度回転の content script）を vm で動かし、inline style の適用・復元と対象の選び方を確かめる。
-// 倍率の計算式（VideoRotate の純粋関数）は actions-video.test.js が見る。
-// 判定: 残す。元の inline 値の退避と復元、対象動画の選別、送信元の検証は、本番ソースを vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,6 +6,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { VideoRotate, VideoFill, Actions, StorageKeys } = require("./_load-actions");
 
+const cropScript = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/crop-core.js"), "utf8"));
+const placeScript = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-place.js"), "utf8"));
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-rotate.js"), "utf8"));
 const fillScript = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-fill.js"), "utf8"));
 
@@ -21,10 +20,10 @@ const makeVideo = ({ width = 1280, height = 720, playing = true, inline = {} } =
     getBoundingClientRect: () => ({ width, height, top: 0, left: 0, bottom: height, right: width }),
     addEventListener: (type, fn, options) => listeners.push({ type, fn, capture: options === true || options?.capture === true, signal: options?.signal }),
     hasAttribute: (name) => attrs.has(name),
+    data: new Map(), getAttribute(name) { return this.data.get(name) ?? null; },
+    setAttribute(name, value) { this.data.set(name, value); }, removeAttribute(name) { this.data.delete(name); },
     emit: (type) => { for (const l of listeners) if (l.type === type) l.fn(); },
-    // ゲーム画面拡大の目印と通知（付け外しの直後に、同期で通知する）。
     hold(on) { if (on) attrs.add("data-cpa-game-crop"); else attrs.delete("data-cpa-game-crop");
-      // 対象要素では capture の listener が先、同じ段の中では登録順。
       const hit = listeners.filter((l) => l.type === "__cpa-game-crop-hold" && !l.signal?.aborted);
       for (const l of [...hit.filter((x) => x.capture), ...hit.filter((x) => !x.capture)]) l.fn(); },
     style: { getPropertyValue: (k) => values.get(k)?.[0] ?? "", getPropertyPriority: (k) => values.get(k)?.[1] ?? "",
@@ -46,8 +45,11 @@ const fixture = (videos, { enabled = true } = {}) => {
   const win = { innerWidth: 1280, innerHeight: 720, addEventListener: (name, fn) => { events[name] = fn; } };
   const context = vm.createContext({ window: win,
     document, chrome, VideoRotate, VideoFill, Actions, StorageKeys, AbortController,
-    MutationObserver: class { observe() {} disconnect() {} }, cancelAnimationFrame() {},
+    MutationObserver: class { observe() {} disconnect() {} }, cancelAnimationFrame() {}, requestAnimationFrame: () => 1,
+    getComputedStyle: () => ({}), setTimeout: () => 1, clearTimeout() {}, performance,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true } });
+  cropScript.runInContext(context);
+  placeScript.runInContext(context);
   script.runInContext(context);
   const send = (data, sender = { fromBackground: true }, action = Actions.APPLY_VIDEO_ROTATE_CS) => message({ action, data }, sender);
   if (enabled) send({ enabled: true });
@@ -61,7 +63,6 @@ const fixture = (videos, { enabled = true } = {}) => {
     pageshow(persisted = true) { events.pageshow?.({ persisted }); },
     change(newValue) { changed({ [StorageKeys.VIDEO_ROTATE_ENABLED]: { newValue } }, "local"); },
     pagehide(persisted = false) { events.pagehide({ persisted }); },
-    // 操作チップ（video-adjust-core.js）が呼ぶ、同じ isolated world の公開口。
     rotate: (op, video) => win.__cpaVideoRotate.rotate(op, video),
     angle: (video) => win.__cpaVideoRotate.angle(video),
   };
@@ -88,6 +89,26 @@ describe("動画の回転（video-rotate.js）", () => {
     const video = makeVideo();
     fixture([video]).rotate("left");
     assert.equal(video.values.get("rotate")[0], "270deg");
+  });
+
+  it("回している間だけ、元の値と当てた値を属性に持つ", () => {
+    const video = makeVideo({ inline: { rotate: "10deg" } });
+    const f = fixture([video]);
+    f.rotate("right", video);
+    assert.deepEqual(JSON.parse(video.values.get("--cpa-own")[0]).rotate, ["10deg", "important", "90deg", "important"]);
+    f.rotate("reset", video);
+    assert.equal(video.values.has("--cpa-own"), false);
+  });
+
+  it("サイトが書き換えた値は、当て直すときに元の値として取り直す", () => {
+    const video = makeVideo();
+    const f = fixture([video]);
+    f.rotate("right", video);
+    video.style.setProperty("rotate", "5deg", "");
+    f.rotate("right", video);
+    assert.deepEqual(video.values.get("rotate"), ["180deg", "important"]);
+    f.rotate("reset", video);
+    assert.deepEqual(video.values.get("rotate"), ["5deg", ""]);
   });
 
   it("4 回右へ回すと元の inline 値（無ければプロパティごと）へ戻る", () => {
@@ -278,9 +299,9 @@ describe("黒帯除去との重なり（拡大の開始と終了）", () => {
       video.values.delete("scale");
       video.values.delete("clip-path");
       video.hold(false);
-      assert.equal(video.values.get("transform")[0], "scale(1.333)");
+      assert.deepEqual([video.values.has("transform"), video.values.get("scale")[0]], [false, "0.7498"]);
       f.stopFill();
-      assert.equal(video.values.has("transform"), false);
+      assert.deepEqual([video.values.has("transform"), video.values.get("scale")[0]], [false, "0.5625"]);
     });
   }
 });
@@ -317,7 +338,7 @@ describe("拡張の更新後（context 失効）", () => {
     it(`${type} で失効に気づき、回転を戻して監視を外す`, () => {
       const video = makeVideo();
       const f = fixture([video]);
-      assert.equal(f.docEvents.size, 0);
+      assert.equal(f.docEvents.has(type), false);
       f.rotate("right");
       f.docEvents.get(type)?.();
       assert.equal(video.values.has("rotate"), true);

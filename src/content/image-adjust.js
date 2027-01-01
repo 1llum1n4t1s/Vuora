@@ -36,6 +36,10 @@
     rotate: StorageKeys.IMAGE_ROTATE_ENABLED,
   });
 
+  for (const animation of document.getAnimations?.() ?? []) if (animation.id === FILTER_ID) animation.cancel();
+  for (const element of document.querySelectorAll?.(`[${MARK}]`) ?? []) element.removeAttribute(MARK);
+  document.getElementById(HOST_ID)?.remove();
+
   /** gammaValue は表示中の値（スライダーで試している値を含む）、savedGamma は保存済みの値。 */
   const state = { gamma: false, gammaValue: VideoGamma.DEFAULT, rotate: false };
   let savedGamma = VideoGamma.DEFAULT;
@@ -43,7 +47,6 @@
   function backdropOf(img) {
     const previous = img.previousElementSibling;
     if (!previous?.style?.backgroundImage?.includes("url(") || previous.tagName === "IMG") return null;
-    // 画像と同じ枠に重なっているものだけ。隣に並ぶアイコンなどは別の絵なので触らない（offset は回転の影響を受けない）。
     const near = (prop) => Math.abs(previous[prop] - img[prop]) <= 2;
     return previous.offsetParent === img.offsetParent && ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight"].every(near) ? previous : null;
   }
@@ -53,12 +56,12 @@
     return backdrop ? [img, backdrop] : [img];
   }
 
-  // ---------- ガンマ補正 ----------
-
   /** 印を付けた画像 → 印を付けた要素。DOM から外れた画像は大きさ 0 の通知で外れる。 */
   const marked = new Map();
   /** サイト自身の filter がある要素 → それに補正を足したアニメーション。 */
   const layered = new Map();
+  /** アニメーション → 当てている値（同じ値の setKeyframes を避ける）。 */
+  const layeredValues = new WeakMap();
   /** サイトの filter が後から変わる（ホバーで明るさを変えるなど）ので、読み直す間隔（ミリ秒）。 */
   const REFRESH_MS = 1000;
   let refreshTimer = 0;
@@ -79,7 +82,6 @@
 
   /** サイト自身の filter に CSS が負けている要素へ、その filter を残したまま補正を足す。サイトの !important には勝てない。 */
   function layer(parts) {
-    // 自分の分を全部外してから、まとめて読んでまとめて当てる（要素ごとに計算し直させない）。
     for (const part of parts) layered.get(part)?.cancel();
     const filters = parts.map((part) => getComputedStyle(part).filter);
     parts.forEach((part, i) => {
@@ -90,11 +92,11 @@
       }
       const value = `${site === "none" ? "" : `${site} `}url("#${FILTER_ID}")`;
       let animation = layered.get(part);
-      if (animation) animation.effect.setKeyframes({ filter: [value, value] });
-      else {
+      if (!animation) {
         animation = part.animate({ filter: [value, value] }, { id: FILTER_ID, duration: 1, fill: "both" });
         layered.set(part, animation);
-      }
+      } else if (layeredValues.get(animation) !== value) animation.effect.setKeyframes({ filter: [value, value] });
+      layeredValues.set(animation, value);
       animation.finish();
     });
   }
@@ -105,7 +107,6 @@
   }
 
   function mark(img) {
-    // 編集中の本文に印を残すと、サイトが保存する内容に混ざる。
     if (img.isContentEditable) {
       unmark(img);
       return;
@@ -126,7 +127,6 @@
       host = document.createElement("div");
       host.id = HOST_ID;
       host.setAttribute("aria-hidden", "true");
-      // display:none の中の filter は参照できないことがあるため、大きさ 0 で画面外に置く。
       host.style.cssText = "position:absolute!important;left:-9999px!important;top:-9999px!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important;";
       (document.body && !document.body.isContentEditable ? document.body : document.documentElement).append(host);
     }
@@ -186,9 +186,7 @@
     filterValue = null;
   }
 
-  // ---------- 回転 ----------
-
-  /** 回した画像 → { angle, source, parts: 要素 → 元の inline 値と自分が当てた値 }。 */
+  /** 回した画像 → { angle, source, parts: 要素 → 元の inline 値と自分が当てた値（crop-core.js の record） }。 */
   const rotated = new Map();
   let fitObserver = null;
 
@@ -201,19 +199,10 @@
     return path + "?" + query.split("&").filter((part) => !VARIANT_QUERY.test(part)).join("&");
   }
 
-  function write(element, saved, prop, value) {
-    saved[prop] ??= { value: element.style.getPropertyValue(prop), priority: element.style.getPropertyPriority(prop) };
-    element.style.setProperty(prop, value, "important");
-    saved[prop].applied = element.style.getPropertyValue(prop);
-  }
-
-  function restorePart(element, saved) {
-    for (const [prop, { value, priority, applied }] of Object.entries(saved)) {
-      // サイトがあとから書き換えた値は残す。
-      if (element.style.getPropertyValue(prop) !== applied) continue;
-      if (value) element.style.setProperty(prop, value, priority);
-      else element.style.removeProperty(prop);
-    }
+  /** サイトがあとから書き換えた値は残す。 */
+  function restorePart(element, record) {
+    for (const prop of Object.keys(record.applied)) globalThis.__cpaCrop.revertInline(element, record, prop);
+    globalThis.__cpaCrop.persistInline(element, "image", record);
   }
 
   function restore(img) {
@@ -231,15 +220,15 @@
       restorePart(element, saved);
       record.parts.delete(element);
     }
-    // 余白を残して収める画像だけは、枠ではなく絵の大きさで倍率を決める。
     const contained = /^(contain|scale-down)$/.test(getComputedStyle(img).objectFit);
     const scale = VideoRotate.fitScale(img.offsetWidth, img.offsetHeight,
       contained ? img.naturalWidth : NaN, contained ? img.naturalHeight : NaN, record.angle);
     for (const element of parts) {
-      if (!record.parts.has(element)) record.parts.set(element, {});
+      if (!record.parts.has(element)) record.parts.set(element, { saved: {}, applied: {} });
       const saved = record.parts.get(element);
-      write(element, saved, "rotate", record.angle + "deg");
-      write(element, saved, "scale", String(scale));
+      globalThis.__cpaCrop.writeInline(element, saved, "rotate", record.angle + "deg");
+      globalThis.__cpaCrop.writeInline(element, saved, "scale", String(scale));
+      globalThis.__cpaCrop.persistInline(element, "image", saved);
     }
   }
 
@@ -270,8 +259,6 @@
     fitObserver?.disconnect();
     fitObserver = null;
   }
-
-  // ---------- チップ ----------
 
   let listening = false;
   let host = null;
@@ -304,7 +291,6 @@
         scheduleHide();
       },
     }));
-    // ポップオーバーにしたときの既定の枠・背景・切り抜きを消す。
     Chip.setStyle(host, { margin: "0", padding: "0", border: "0", background: "none", overflow: "visible" });
     gamma = Adjust.createGammaControl({
       action: Actions.IMAGE_GAMMA_SET_VALUE,
@@ -344,7 +330,6 @@
   /** チップを、画像と同じ最前面の層へ置く。 */
   function placeHost(img) {
     const full = document.fullscreenElement;
-    // モーダルやポップオーバーの中の画像では、その外に置くと下に隠れ、モーダルなら押すこともできない。
     const layer = img.closest("dialog:modal, [popover]:popover-open");
     const inLayer = layer !== null && !(full && layer.contains(full));
     if (!inLayer) {
@@ -353,7 +338,6 @@
       return;
     }
     if (host.parentNode !== layer) layer.append(host);
-    // 自分もポップオーバーにすると、枠の transform や overflow の影響を受けずに画面基準で置ける。
     host.setAttribute("popover", "manual");
     if (!host.matches(":popover-open")) host.showPopover();
   }
@@ -367,7 +351,6 @@
     const left = Math.max(8, Math.min(Math.max(box.left, 0) + 8, window.innerWidth - 240));
     const right = Math.min(box.left + box.width, window.innerWidth) - 8;
     for (const label of labels) label.style.setProperty("display", box.width < Chip.NARROW_WIDTH ? "none" : "");
-    // 左上は画像ダウンロードのボタンが使うので、左下に置く。
     const bottom = window.innerHeight - (box.top + box.height) + 8;
     chip.style.setProperty("bottom", Math.max(8, Math.min(bottom, window.innerHeight - 44)) + "px");
     chip.style.setProperty("left", left + "px");
@@ -390,7 +373,6 @@
     hovering = false;
     chipImage = null;
     chip?.style.setProperty("display", "none");
-    // サイトのモーダルの中に残さない。
     if (host?.hasAttribute("popover")) host.remove();
   }
 
@@ -433,7 +415,6 @@
     for (const element of document.elementsFromPoint(pointer.x, pointer.y)) {
       if (element.tagName === "VIDEO") return null;
       if (element.tagName !== "IMG") {
-        // 中の画像は、この要素自身の背景より手前にある。
         const inner = inertImageIn(element);
         if (inner) return inner;
         if (hides(element)) return null;
@@ -480,7 +461,6 @@
       if (record.source === sourceOf(target)) fit(target, record);
       else restore(target);
     }
-    // 背景の相方は読み込みの後に描かれることがあるので、もう一度見る。
     if (treeObserver) scheduleScan();
   }
 
@@ -495,8 +475,6 @@
     stopGamma();
     stopRotate();
   }
-
-  // ---------- 設定 ----------
 
   function apply() {
     if (!state.gamma && !state.rotate) {
@@ -518,12 +496,10 @@
   function assign(name, value) {
     if (name !== "gammaValue") {
       state[name] = value === true;
-      // 操作の途中で OFF になったら、試していた値を次の ON へ持ち越さない。
       if (name === "gamma" && !state.gamma) discardChip();
       return;
     }
     savedGamma = VideoGamma.clampValue(value ?? VideoGamma.DEFAULT);
-    // スライダーを動かしている間は、試している値を通知で巻き戻さない。
     if (!gamma?.isDragging()) state.gammaValue = savedGamma;
   }
 
@@ -540,7 +516,7 @@
     chrome.storage.local.get(Object.values(SETTINGS)).then((stored) => {
       for (const [name, key] of Object.entries(SETTINGS)) if (!updated.has(name)) assign(name, stored[key]);
       apply();
-    }).catch(() => { /* 拡張の context 失効など。次の変更通知で再評価する */ });
+    }).catch(() => { });
   }
 
   chrome.runtime.onMessage.addListener((request, sender) => {
@@ -557,7 +533,6 @@
     receive(Object.fromEntries(Object.entries(SETTINGS).filter(([, key]) => key in changes).map(([name, key]) => [name, changes[key].newValue])));
   });
   window.addEventListener("pagehide", (event) => { if (!event.persisted) stop(); });
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す。
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
     if (!chrome.runtime?.id) {

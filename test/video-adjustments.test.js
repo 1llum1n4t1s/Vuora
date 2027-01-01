@@ -1,7 +1,4 @@
 "use strict";
-// video-gamma.js / video-fill.js（ガンマ補正・黒帯除去の content script）を vm で動かし、
-// 動画の inline style・監視・通知経路を確かめる。補正式（VideoGamma / VideoFill の純粋関数）は actions-video.test.js が見る。
-// 判定: 残す。inline style の退避と復元・observer・rAF・listener の後始末は、本番ソースを vm で動かす層でしか証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,29 +6,26 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { StorageKeys, VideoGamma, VideoFill, Actions } = require("./_load-actions");
 
-// vm.Script はファイル内で使い回し、テストごとの再コンパイルを避ける。
 const scripts = {
   gamma: new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-gamma.js"), "utf8")),
   fill: new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/video-fill.js"), "utf8")),
 };
+const helpers = ["crop-core", "video-place"].map((name) => new vm.Script(fs.readFileSync(path.join(__dirname, `../src/content/${name}.js`), "utf8")));
 
 const ORIGINAL = ["original", "important"];
 const ORIGINAL_ORIGIN = ["left top", ""];
-// 1920x1080 の動画に 21:9 を当てたときの補正（fill は scale(1.333)）。
 const APPLIED = {
-  // 元の inline !important はアニメーションより強いので、サイトの効果の後ろへ足した inline !important になる。
   gamma: [`original url(#${VideoGamma.FILTER_ID})`, "important"],
-  fill: ["scale(1.333)", "important"],
+  fill: ["1.333", "important"],
 };
 
 const fixture = (kind, { runtimeId = "extension", inline = true, sheet = "none", sheetImportant = false } = {}) => {
   const prefix = kind === "gamma" ? "VIDEO_GAMMA" : "VIDEO_FILL";
-  const property = kind === "gamma" ? "filter" : "transform";
+  const property = kind === "gamma" ? "filter" : "scale";
   const values = new Map(inline ? [[property, [...ORIGINAL]], ["transform-origin", [...ORIGINAL_ORIGIN]]] : []);
   const listeners = [];
   const animations = [];
   const site = { sheet, sheetImportant };
-  // カスケード: inline !important → シートの !important → アニメーション → inline → シート。
   const computed = () => {
     const [value, priority] = values.get(property) ?? [];
     if (value && priority === "important") return value;
@@ -66,15 +60,15 @@ const fixture = (kind, { runtimeId = "extension", inline = true, sheet = "none",
     getElementById: () => host,
     createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, replaceChildren() {}, remove() { host = null; } }),
     importNode: (node) => node };
-  const context = vm.createContext({ getComputedStyle: () => ({ filter: computed() }),
+  const context = vm.createContext({ getComputedStyle: () => ({ filter: computed() }), setTimeout: () => 1, clearTimeout() {}, performance: { now: () => 1e9 },
     setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; }, window: { addEventListener: (name, fn) => { events[name] = fn; } },
     document, chrome, StorageKeys, VideoGamma, VideoFill, Actions,
-    // 送信元の検証は actions-core 側の責務。ここでは background 由来かどうかだけを印で渡す。
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
     DOMParser: class { parseFromString() { parses++; return { documentElement: {} }; } },
     AbortController: class extends AbortController { constructor() { super(); controllers++; } },
-    MutationObserver: class { constructor(fn) { observer = this; this.callback = fn; } observe() { this.connected = true; } disconnect() { this.connected = false; } },
+    MutationObserver: class { constructor(fn) { this.callback = fn; } observe(target, options) { if (options.childList) observer = this; this.connected = true; } disconnect() { this.connected = false; } },
     requestAnimationFrame: (fn) => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
+  if (kind === "fill") for (const script of helpers) script.runInContext(context);
   scripts[kind].runInContext(context);
   return { video, values, chrome, property, events, docEvents, site, computed, document, animations,
     /** サイト側の効果を読み直す定期処理を 1 回動かす。 */
@@ -164,7 +158,6 @@ for (const kind of ["gamma", "fill"]) {
       f.video.videoWidth = 0;
       await f.initial();
       f.patch(f.settings(true));
-      // metadata が未確定の間は、ON にした直後でもまだ補正しない
       assert.deepStrictEqual(f.style, ORIGINAL);
       f.patch(f.settings(false));
       f.video.readyState = 1;
@@ -372,7 +365,6 @@ describe("gamma: 固有の挙動", () => {
       assert.strictEqual(f.parses, 1);
     });
 
-    // 他機能の設定変更でも background が全設定を配信するため、同じ値の通知が繰り返し届く。
     it("同じ値の通知では filter を作り直さない", async () => {
       const f = fixture("gamma");
       await f.initial();
@@ -588,7 +580,6 @@ describe("gamma: 補正中にサイトが書き換えた filter", () => {
     assert.deepStrictEqual([applied, f.style], [OWN, undefined]);
   });
 
-  // 拡張の更新後に再注入すると、前の script が当てた値が残っていることがある（CSSOM は引用符付きで返す）。
   for (const leftover of [OWN, `url("#${VideoGamma.FILTER_ID}")`]) {
     it(`残っていた自分の filter ${leftover} は元の値にしない`, async () => {
       const f = fixture("gamma");
@@ -608,7 +599,7 @@ describe("fill: 固有の挙動", () => {
       await f.initial();
       f.patch({ [StorageKeys.VIDEO_FILL_ENABLED]: true, [StorageKeys.VIDEO_FILL_TARGET]: "21:9" });
       f.patch({ [StorageKeys.VIDEO_FILL_MODE]: "stretch" });
-      assert.deepStrictEqual(f.style, ["scaleX(1.333)", "important"]);
+      assert.deepStrictEqual(f.style, ["1.333 1", "important"]);
     });
 
     it("縦横比が一致したら、補正を元へ戻す", async () => {
@@ -627,13 +618,13 @@ describe("fill: 固有の挙動", () => {
         [StorageKeys.VIDEO_FILL_MODE]: "zoom",
         [StorageKeys.VIDEO_FILL_TARGET]: "21:9",
       });
-      assert.deepStrictEqual(f.style, ["scaleX(1.333)", "important"]);
+      assert.deepStrictEqual(f.style, ["1.333 1", "important"]);
     });
 
     it("初回取得で消えていたキーは既定値へ戻す", async () => {
       const f = fixture("fill");
       await f.initial({ [StorageKeys.VIDEO_FILL_ENABLED]: true });
-      assert.deepStrictEqual(f.style, ["scale(1.333)", "important"]);
+      assert.deepStrictEqual(f.style, ["1.333", "important"]);
     });
   });
 
@@ -644,8 +635,8 @@ describe("fill: 固有の挙動", () => {
       f.patch({ [StorageKeys.VIDEO_FILL_ENABLED]: true, [StorageKeys.VIDEO_FILL_TARGET]: "21:9" });
       Object.assign(f.video, { videoWidth: 1440, videoHeight: 1080 });
       f.resize();
-      const expected = VideoFill.computeTransform(VideoFill.targetAspect("21:9"), 1440, 1080, VideoFill.DEFAULT_MODE);
-      assert.deepStrictEqual(f.style, [expected, "important"]);
+      const [expected] = VideoFill.computeScale(VideoFill.targetAspect("21:9"), 1440, 1080, VideoFill.DEFAULT_MODE);
+      assert.deepStrictEqual(f.style, [String(expected), "important"]);
     });
   });
 
@@ -657,11 +648,11 @@ describe("fill: 固有の挙動", () => {
       return f;
     };
 
-    it("OFF にしても、サイトが書き換えた transform は残し、そのままの transform-origin は戻す", async () => {
+    it("OFF にしても、サイトが書き換えた scale は残し、transform-origin には触れない", async () => {
       const f = await applied();
-      f.values.set("transform", ["scaleX(-1)", ""]);
+      f.values.set("scale", ["-1 1", ""]);
       f.patch({ [StorageKeys.VIDEO_FILL_ENABLED]: false });
-      assert.deepStrictEqual([f.style, f.origin], [["scaleX(-1)", ""], ORIGINAL_ORIGIN]);
+      assert.deepStrictEqual([f.style, f.origin], [["-1 1", ""], ORIGINAL_ORIGIN]);
     });
 
     it("OFF にしても、サイトが書き換えた transform-origin は残す", async () => {
@@ -673,11 +664,11 @@ describe("fill: 固有の挙動", () => {
 
     it("当て直すときは、サイトの新しい値を元の値として退避し直す", async () => {
       const f = await applied();
-      f.values.set("transform", ["scaleX(-1)", ""]);
+      f.values.set("scale", ["-1 1", ""]);
       f.metadata();
       assert.deepStrictEqual(f.style, APPLIED.fill);
       f.patch({ [StorageKeys.VIDEO_FILL_ENABLED]: false });
-      assert.deepStrictEqual([f.style, f.origin], [["scaleX(-1)", ""], ORIGINAL_ORIGIN]);
+      assert.deepStrictEqual([f.style, f.origin], [["-1 1", ""], ORIGINAL_ORIGIN]);
     });
 
     it("自分の値のまま何度当て直しても、退避した元の値は変えない", async () => {
@@ -694,7 +685,7 @@ describe("fill: 固有の挙動", () => {
       const f = fixture("fill");
       await f.initial();
       f.send({ enabled: true, mode: "stretch", target: "21:9" });
-      assert.deepStrictEqual(f.style, ["scaleX(1.333)", "important"]);
+      assert.deepStrictEqual(f.style, ["1.333 1", "important"]);
     });
 
     it("未知の値は既定へ丸める", async () => {
@@ -702,8 +693,20 @@ describe("fill: 固有の挙動", () => {
       await f.initial();
       f.send({ enabled: true, mode: "stretch", target: "21:9" });
       f.send({ mode: "unknown", target: "unknown" });
-      assert.deepStrictEqual(f.style, ["scale(1.333)", "important"]);
+      assert.deepStrictEqual(f.style, ["1.333", "important"]);
     });
+  });
+});
+
+describe("gamma: 同じ値の書き直し", () => {
+  it("読み直しで値が変わらなければ、アニメーションを書き直さない", async () => {
+    const f = fixture("gamma", { inline: false, sheet: "brightness(1)" });
+    await f.initial(f.settings(true));
+    let writes = 0;
+    f.animations[0].effect.setKeyframes = () => { writes++; };
+    f.refresh();
+    f.refresh();
+    assert.equal(writes, 0);
   });
 });
 

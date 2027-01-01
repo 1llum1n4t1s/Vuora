@@ -1,14 +1,5 @@
 #!/bin/bash
 
-# Vuora 拡張機能パッケージ生成スクリプト
-# 使い方:
-#   ./zip.sh                 # Chrome + Firefox 両方
-#   ./zip.sh chrome          # Chrome のみ
-#   ./zip.sh firefox         # Firefox のみ
-#
-# Firefox 版は manifest.firefox.json を manifest.json として同梱し、xpi 拡張子で出力する。
-# Firefox 版では Chrome 専用の音量ブースター経路 (offscreen / tabCapture) を除外し、MES 経路を同梱する。
-
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -39,13 +30,11 @@ if ! command -v zip &> /dev/null; then
   exit 1
 fi
 
-# 依存インストール & アイコン生成
 echo "依存パッケージを lockfile どおりにインストール中..."
 if ! bun run deps --silent; then
   echo "bun run deps に失敗しました"
   exit 1
 fi
-# zip.ps1 と同じく、同梱する問い合わせ部品を固定版の正本へ同期してから梱包する。
 echo "問い合わせ部品を同期中..."
 if ! bun --bun run sync:support; then
   echo "問い合わせ部品の同期に失敗しました"
@@ -68,25 +57,18 @@ build_pkg() (
   local work
   work="$(mktemp -d "$WORK_ROOT/package-$variant-XXXXXXXXXX")"
   local tmp="$work/content"
-  # この呼出しで排他的に確保した領域だけを清掃する。
   local staged=""
   trap 'if [ "$KEEP_WORK" != 1 ]; then if [ -n "$staged" ]; then rm -f -- "$staged"; fi; rm -rf -- "$work"; fi' EXIT
   mkdir "$tmp"
 
-  # manifest を variant 用にコピー (Firefox は manifest.firefox.json を manifest.json にリネーム)
   bun scripts/copy-package-files.js "$variant" "$tmp"
 
   if [ "$variant" = "firefox" ]; then
-    # Firefox 版は chrome.offscreen / chrome.tabCapture の呼び出しブロックを物理削除する。
-    # AMO linter の UNSUPPORTED_API 警告 3 件を消すため、__FIREFOX_STRIP_BEGIN__ から
-    # __FIREFOX_STRIP_END__ までを (マーカー行を含めて) 削除する。
     bun scripts/strip-firefox-background.js "$tmp/src/background/background.js"
     echo "Firefox build: background.js の chrome.offscreen / chrome.tabCapture 呼び出しを strip 済み"
   fi
 
-  # アーカイブ作成 (zip / xpi いずれも zip 形式、拡張子だけが違う)
   (cd "$tmp" && zip -r "$work/package.zip" . -x "*.DS_Store" "*.swp" "*~") >/dev/null
-  # 出力先内でコピーを完了し、同じファイルシステム内の rename だけで置換する。
   staged="$(mktemp "$OUTPUT_ROOT/.package-XXXXXXXXXX")"
   cp "$work/package.zip" "$staged"
   chmod "$(printf '%03o' "$((0666 & ~$(umask)))")" "$staged"

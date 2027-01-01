@@ -1,12 +1,5 @@
 "use strict";
 
-// amazon-delivery-total.js（定期おトク便の配送合計）。
-// 関数は seam（IIFE 末尾へ差し込む式）から直接呼ぶ。DOM は FakeNode にセレクタ文字列で結果を登録する方式で、
-// 分岐・計算・取得の制御は検証できるが、「セレクタが実 Amazon の HTML に当たるか」は未検証（実ブラウザ要）。
-// 押し下げ判定: money・itemData・expectedCount・subscriptionId は IIFE 内の関数だが DOM 読み取りを含み、
-// 純粋関数へ移すと FakeNode 経由の検証が失われるため「残す」。totalItems（cccc max=5）は low だが既存テストは維持。
-// showTotal・renderAllTotals は DOM と fetch を伴うため「残す（src は取り出し不可）」。重複は無く、削除したテストは無い。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions.js");
@@ -267,6 +260,20 @@ describe("amazon-delivery-total.js", () => {
       rejects("a repeated order id", `${orderUrl()}&orderID=250-1234567-7654321`, "order", "Order URL");
     });
 
+    describe("a display-language prefix", () => {
+      const prefixed = (url, prefix) => url.replace(ORIGIN, `${ORIGIN}${prefix}`);
+      for (const prefix of ["/-/en", "/-/zh_CN"]) {
+        accepts(`${prefix} on manage`, prefixed(manageUrl(), prefix), "manage");
+        accepts(`${prefix} on subscription`, prefixed(subscriptionUrl(), prefix), "subscription");
+        accepts(`${prefix} on history`, prefixed(historyUrl(), prefix), "history");
+        accepts(`${prefix} on order`, prefixed(orderUrl(), prefix), "order");
+        accepts(`${prefix} on product`, prefixed(productUrl(), prefix), "product");
+      }
+      for (const prefix of ["/-/english", "/-/EN", "/en", "/-/en/-/en", "/x/-/en"]) {
+        rejects(`${prefix} on manage`, prefixed(manageUrl(), prefix), "manage", "Manage URL");
+      }
+    });
+
     describe("product", () => {
       accepts("a /dp/ASIN path", productUrl(), "product");
       accepts("a trailing slash", `${productUrl()}/`, "product");
@@ -428,7 +435,6 @@ describe("amazon-delivery-total.js", () => {
       const wrap = tile.parentElement.parentElement;
       wrap.keyed.set(C.DELIVERY_ITEM_SELECTOR, [tile, makeTile()]);
       tile.parentElement.keyed.set(C.DELIVERY_ITEM_SELECTOR, [tile]);
-      // wrap が2枚を含むので、読めるのは inner までで、コメントのある wrap には届かない。
       assert.equal(h.subscriptionId(tile), null);
     });
   });
@@ -510,6 +516,10 @@ describe("amazon-delivery-total.js", () => {
 
       it("other rows are skipped", () => {
         assert.equal(orderOf([row({ hrefs: [productUrl("B000000000")], prices: ["¥1"] }), row()]), 1500);
+      });
+
+      it("a title link with a display-language prefix matches the ASIN", () => {
+        assert.equal(orderOf([row({ hrefs: [productUrl().replace(ORIGIN, `${ORIGIN}/-/en`)] })]), 1500);
       });
 
       it("a title link that is not a product link is ignored", () => {
@@ -758,7 +768,6 @@ describe("amazon-delivery-total.js", () => {
     });
     const item = (overrides = {}) => ({ id: "sub1", discount: 5, price: null, quantity: 1, ...overrides });
 
-    // product / order ページは extractPage の実コードを通す必要があるため、そのセレクタを使う偽 doc を作る。
     function productPage({ asin = PRODUCT_ASIN, base = ["5"], blocks = [{ id: "sns-base-price", prices: ["900"] }], tiers = [] } = {}) {
       const input = (value) => Object.assign(new FakeNode("input"), { attributes: new Map([["value", value]]) });
       const blockNodes = blocks.map(({ id, prices }) => {
@@ -810,6 +819,15 @@ describe("amazon-delivery-total.js", () => {
         const h = pagesEnv();
         await h.referencePrice(item(), manageUrl());
         assert.deepStrictEqual(h.fetches.map((f) => f.url), [subscriptionUrl(), productUrl()]);
+      });
+
+      it("a page with a display-language prefix requests URLs with the same prefix", async () => {
+        const prefixed = (url) => url.replace(ORIGIN, `${ORIGIN}/-/en`);
+        const h = enabledEnv({ href: prefixed(manageUrl()) });
+        h.pages.set(prefixed(subscriptionUrl()), subscriptionDoc([productUrl()], []));
+        h.pages.set(prefixed(productUrl()), productPage());
+        assert.deepStrictEqual(await h.referencePrice(item(), prefixed(manageUrl())), { price: 900, previous: false });
+        assert.deepStrictEqual(h.fetches.map((f) => f.url), [prefixed(subscriptionUrl()), prefixed(productUrl())]);
       });
 
       it("an item without an id fails", async () => {

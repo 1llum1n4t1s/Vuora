@@ -24,7 +24,6 @@
   if (window.__cpaVideoToolsRunning === true) return;
   window.__cpaVideoToolsRunning = true;
   if (!chrome?.runtime?.id) return;
-  // YouTube 本体は YouTube 自身の操作があるので扱わない。
   if (window === window.top && /(^|\.)youtube\.com$/.test(location.hostname)) return;
   const { videoBox } = globalThis.__cpaCrop;
   const Chip = globalThis.__cpaOverlayChip;
@@ -49,16 +48,13 @@
     try {
       const message = chrome?.i18n?.getMessage?.(key);
       if (message) return message;
-    } catch { /* context 失効時は既定文言 */ }
+    } catch { }
     return fallback;
   }
-
-  // ---------- 再生速度 ----------
 
   /** 現在の速度から 1 段階上（direction=1）／下（-1）の速度。端ではそのまま。段階の間にいるときは近いほうへ寄せる。 */
   function stepRate(current, direction) {
     const rate = Number.isFinite(current) && current > 0 ? current : 1;
-    // 段階の外（サイトや他の拡張が設定した値）からは、逆向きに動かさず現在の値のまま。
     if (direction > 0) return RATES.find((value) => value > rate + 1e-6) ?? Math.max(rate, RATES[RATES.length - 1]);
     for (let i = RATES.length - 1; i >= 0; i--) if (RATES[i] < rate - 1e-6) return RATES[i];
     return Math.min(rate, RATES[0]);
@@ -72,10 +68,8 @@
   function setRate(video, rate) {
     try {
       video.playbackRate = rate;
-    } catch { /* 範囲外・サイト側の制限は無視する */ }
+    } catch { }
   }
-
-  // ---------- PiP ----------
 
   function pipSupported(video) {
     return typeof video.requestPictureInPicture === "function"
@@ -87,11 +81,9 @@
     try {
       if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
       else await video.requestPictureInPicture();
-    } catch { /* ユーザー操作外・サイトの禁止・DRM 等で拒否されたときは何もしない */ }
+    } catch { }
     updateChip();
   }
-
-  // ---------- チップ ----------
 
   function ensureHost() {
     if (host) return;
@@ -149,7 +141,6 @@
     if (!chip || !chipVideo) return;
     const rect = Chip.placementBox(chipVideo, videoBox);
     const left = Math.max(rect.left, 0);
-    // 幅の狭い動画では、右上のゲーム画面拡大のチップ（video-crop.js）と重なるので、1 段下げる。
     const offset = rect.width < Chip.NARROW_WIDTH ? 44 : 8;
     chip.style.setProperty("top", `${Math.max(8, Math.min(rect.top + offset, window.innerHeight - 44))}px`);
     chip.style.setProperty("left", `${Math.max(8, Math.min(left + 8, window.innerWidth - 120))}px`);
@@ -172,8 +163,6 @@
     chip?.style.setProperty("display", "none");
     chipVideo = null;
   }
-
-  // ---------- ポインターの追従 ----------
 
   function check() {
     checkScheduled = false;
@@ -199,7 +188,6 @@
     const parent = host.parentNode;
     mountHost();
     placeChip();
-    // 付け替えた要素には pointerleave が届かないことがあるので、「チップの上」の状態を残さず、消すタイマーを張り直す。
     if (host.parentNode === parent || !chipVideo) return;
     hovering = false;
     clearTimeout(hideTimer);
@@ -215,8 +203,6 @@
   function onPipChange() {
     updateChip();
   }
-
-  // ---------- 有効化 / 無効化 ----------
 
   function enable() {
     if (enabled) return;
@@ -265,7 +251,6 @@
     if (area !== "local" || !(STORAGE_KEY in changes)) return;
     void load();
   });
-  // background からの即時通知（操作したタブへ storage の変更通知より先に届く）。
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;
     if (req?.action !== Actions.APPLY_VIDEO_TOOLS_CS || typeof req.data?.enabled !== "boolean") return;
@@ -274,8 +259,6 @@
   });
   void load();
 
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されないため読み直す
-  // （読み取りに失敗したときは今の状態を保つ）。
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) void load(() => {});
   });

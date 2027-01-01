@@ -534,7 +534,6 @@ describe("BroadcastClock.extractVideoId", () => {
 
 describe("BroadcastClock.parseLiveBroadcastDetails", () => {
   const parse = (html) => BC.parseLiveBroadcastDetails(html);
-  // 2024-01-05T09:00:00+09:00 = 2024-01-05T00:00:00Z、2024-01-05T11:00:00+09:00 = 2024-01-05T02:00:00Z
   const START_MS = 1704412800000;
   const END_MS = 1704420000000;
 
@@ -570,7 +569,6 @@ describe("BroadcastClock.parseLiveBroadcastDetails", () => {
 });
 
 describe("BroadcastClock.formatTimestamp", () => {
-  // Date はローカル時刻で組み、タイムゾーンに依存しないようにする。
   const format = (...parts) => BC.formatTimestamp(new Date(...parts).getTime());
 
   it("1 桁の月日時分秒はゼロ埋め", () => { assert.equal(format(2024, 0, 5, 9, 3, 7), "2024/01/05　09:03:07"); });

@@ -1,7 +1,4 @@
 "use strict";
-// video-tools.js（YouTube 以外の動画の再生速度・PiP チップの content script）を vm で動かし、
-// 有効化の切り替え・速度の段階・PiP の出し分け・YouTube 本体の除外を確かめる。
-// 判定: 残す。本番ソースを vm で動かす層でしか、メッセージの検証と撤去の完全さを証明できない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -183,7 +180,6 @@ describe("動画の再生速度・PiP（video-tools.js）", () => {
     video.playbackRate = 0.25;
     f.button(0).click();
     assert.equal(video.playbackRate, 0.25);
-    // 段階の外（他の拡張などが設定した値）では、逆向きに動かさない。
     video.playbackRate = 8;
     f.button(2).click();
     assert.equal(video.playbackRate, 8);

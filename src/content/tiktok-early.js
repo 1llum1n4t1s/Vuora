@@ -34,9 +34,6 @@
     hideSuggested: PRE_HIDE_SUGGESTED,
   };
 
-  // CSS rule: manifest css の effective 化保険として中核セレクタを焼き込む。
-  // photo / video ページの右側統合パネル（コメント + あなたにおすすめタブ同居）を最優先で
-  // 消し、加えて動画 UI 上のコメントアイコンや件数バッジ等を補助的に消す。
   const CSS_TEXT =
     'html.' + PRE_HIDE_COMMENTS + ' [class*="RightPanelContainer"],' +
     'html.' + PRE_HIDE_SUGGESTED + ' [class*="RightPanelContainer"]' +
@@ -55,7 +52,6 @@
     'html.' + PRE_HIDE_SUGGESTED + ' [data-e2e="recommend-list"]' +
     '{display:none!important;}';
 
-  // 条件付き style を先に注入し、設定で明示的な ON を確認してからクラスを付与する。
   __cpaEarlyFramework.setup({
     styleId: "__cpa-tt-early-style",
     cssText: CSS_TEXT,

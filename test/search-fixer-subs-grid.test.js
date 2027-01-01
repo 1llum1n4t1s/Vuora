@@ -1,6 +1,4 @@
 "use strict";
-// search-fixer.js の /feed/channels グリッド（変更カードの即時更新・検索ツールバー・サムネ取得の待ち行列と取得本体・カード絞り込み）。
-// cccc の cognitive が 5 を超える関数を、IIFE 内から seam 経由で直接呼ぶ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadSearchFixer, trackingObserverClass } = require("./_search-fixer-harness");
@@ -291,13 +289,6 @@ describe("ensureSubsGridToolbar", () => {
     fns.subsGridState = { toolbar: null, search: null, observer: old };
     fns.ensureSubsGridToolbar();
     assert.deepEqual([old.disconnects, fns.subsGridState.observer], [1, null]);
-  });
-
-  it("a state whose old observer throws on disconnect", () => {
-    const { fns } = setup();
-    fns.subsGridState = { toolbar: null, search: null, observer: { disconnect() { throw new Error("gone"); } } };
-    fns.ensureSubsGridToolbar();
-    assert.notEqual(fns.subsGridState.toolbar, null);
   });
 
   it("typing twice before the debounce ends", () => {

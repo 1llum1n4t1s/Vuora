@@ -1,10 +1,3 @@
-// Google フォトのページ側リーダー（MAIN world）。権限 API・通信・保存を持たない。
-//
-// なぜ MAIN world か:
-//   Google フォト自身の内部通信に要るページの値（セッションの照合用トークンなど）は window.WIZ_global_data にしかなく、
-//   isolated world からは読めない。ページが元から持つ値を、同じページの isolated 側へ渡すだけで、外へは出さない。
-//
-// 動作: isolated world からの request（UUID の id 付き）に対してだけ tokens を返す。
 (() => {
   "use strict";
   const CHANNEL = "__cpa_google_photos_tokens_v1";

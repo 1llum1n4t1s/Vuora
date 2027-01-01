@@ -54,7 +54,7 @@ Vuora は Chrome + Firefox 両対応。**音量ブースターは per-browser 2 
 - **二重実行防止** — `window.__cpaSearchFixerRunning` / `window.__amazonDeliveryTotalRunning` / `window.__cpaAmazonRankingJumpRunning` / `window.__cpaAmazonMerchantInfoRunning` / `window.__ytShortsRemoverRunning` / `window.__cpaInstagramCleanerRunning` / `window.__cpaTikTokCleanerRunning` / `window.__cpaXCleanerRunning` / `window.__cpaImageDownloaderRunning` / `window.__cpaVideoGammaRunning` / `window.__cpaVideoFillRunning` / `window.__cpaLoupeRunning` / `window.__cpaBroadcastClockRunning` / `window.__cpaYtEarlyRunning` / `window.__cpaIgEarlyRunning` / `window.__cpaTtEarlyRunning` / `window.__cpaXEarlyRunning` のグローバルフラグで同一フレーム内の二重実行を防ぐ。新 content script を足すときも同じ命名で揃える。`__amazonDeliveryTotalRunning` と `__ytShortsRemoverRunning` のみ `__cpa` プレフィックスなしの歴史的命名（互換性のため変更しない、/rere レビュー B1-003）。
 
 ### MutationObserver 取り扱い
-- **DOM 書き戻しは observer guard 必須** — `subtree: true` 監視中に自身が DOM を書き戻すと再帰発火 → 無限ループでフリーズ。Amazon 月別合計の修正で確立した **`disconnect → render → takeRecords → observe` ガード + `requestAnimationFrame` coalesce** の二重防御を新規 DOM 書き込みロジックでも踏襲する。
+- **DOM 書き戻しは observer guard 必須** — `subtree: true` 監視中に自身が DOM を書き戻すと再帰発火 → 無限ループでフリーズ。Amazon 定期おトク便の合計表示の修正で確立した **`disconnect → render → takeRecords → observe` ガード + `requestAnimationFrame` coalesce** の二重防御を新規 DOM 書き込みロジックでも踏襲する。
 - **cross-document な iframe 内 DOM 変化は MutationObserver で観察できない** — `subtree: true` でも iframe の中身は別ドキュメント扱いで届かない。iframe 内要素を相手にする場合は `iframe.addEventListener("load", ...)` で再評価タイミングを別経路で確保する（hideLiveChat の close button click はこのパターンに該当）。
 
 ### Extension context invalidation guard PATTERN SYNC (/rere v1.0.28+ 確立)
@@ -104,7 +104,7 @@ Chrome の音量ブースターは tabCapture → offscreen の AudioContext 一
 - **サンプル上限も disconnect せず、curve の有無で切り替える** — `ceilingNode`（`WaveShaperNode`、`oversample:"none"`）は常時接続する。ON 時の曲線は `[-1, 1]` の 2 点だけで、`|x|<=1` は恒等、範囲外だけ ±1 に揃える。OFF 時は `curve=null` で範囲外も通す。同じ状態への再代入はしない。**復活禁止: `oversample` の `2x` / `4x`**（オーバーサンプリングのフィルタ遅延で tabCapture の映像と音声がずれる）。コンプレッサー段の threshold / ratio を強めても定常正弦のピークは 1 を少し超えたままなので、preset 変更で上限の代わりにしない。
 - **イコライザも disconnect ではなく 0dB / unity gain で OFF** — EQ OFF 時に BiquadFilterNode 群を disconnect/reconnect すると compressor と同様に音切れが起きる。`applyEqualizer(state, false, ...)` で preampNode.gain = unity (1.0)、eqFilters[i].gain = 0dB (素通り) に ramp で戻すことで、チェーン上は常時接続のままバイパス。手動操作中のスライダーでも周波数特性の連続変化が ramp で段差なし。**固定フィルタでフィードバック無し**（撤去した自動音量正規化と違って測定 → 補正ループがない）ため決定論的に安定。
 - **壁ドン対策 (highpass) も disconnect ではなく frequency:0 で OFF** — `bassCutNodes` (BiquadFilterNode type:"highpass" × 2) は compressor / EQ と同じ思想で常時接続を維持し、OFF 時は `applyFilterPreset` で全段へ `BASS_CUT_BYPASS`（frequency:0）を当てて可聴域全体を素通しする。ON 時は全段へ `BASS_CUT_PRESET`（frequency:150Hz, Q:-3.0103 の Butterworth）を適用し、Linkwitz-Riley 4次相当の 24dB/oct を得る。切替頻度が低いため ramp 不要で `.value =` 直接代入で十分。**Web Audio の `lowpass` / `highpass` の Q は「共振量を dB 指定」する例外仕様**（`peaking` の Q とは別物）なので、Butterworth は線形 Q の `0.7071` ではなく `20*log10(0.7071) = -3.0103` を入れる（**復活禁止: `Q: 0.7071`**）。
-- **volumeGetGain は `state.lastSetPercent` を返す** — `gain.value` はランプ中で目標値と一致しないため、ユーザーが最後に指定した整数 percent を保持して round-trip 誤差ゼロを担保。`gainToPercent(gain.value)` 経由だと使えない。
+- **volumeGetGain は `state.lastSetPercent` を返す** — `gain.value` はランプ中で目標値と一致しないため、ユーザーが最後に指定した整数 percent を保持して round-trip 誤差ゼロを担保。`gain.value` を百分率へ逆算する方法は使えない。
 
 **ライフサイクルの不変条件**:
 - **マスター OFF = パイプライン解放、設定は保持** — `volumeBoosterEnabled` が `false` になったら `releaseAllVolumeBoosterTabs()` で全 AudioContext を解放するが、`volumeBoosterLastGain` / サブトグルの storage 値は一切触らない。次回 ON 時に保存済み値を復元する。
@@ -169,12 +169,12 @@ Firefox MV3 は tabCapture / offscreen 未対応のため、Firefox 版の音量
 
 ### video-gamma / video-fill の lifecycle 統一 (v1.0.41 で確立)
 
-video element に視覚エフェクト (filter / transform) を inline style で当てる content script は **video-fill のパターンを正として揃える** こと。video-gamma も v1.0.41 で旧 CSS rule 一斉注入から video-fill 同型に移行済み。
+video element に視覚エフェクト (filter / transform) を当てる content script は、**video ごとに当てる lifecycle を video-fill のパターンに揃える** こと。video-gamma も v1.0.41 で旧 CSS rule 一斉注入から video-fill 同型に移行済み。当て方は両者で違い、video-fill は inline style の `!important`、video-gamma は Web Animations を使う。
 
 **統一パターン (両 cs 共通)**:
-1. **per-video inline style + `!important`** で apply (CSS rule 注入はしない、`<head>` の `<style>` 注入も廃止)
+1. **video ごとに apply** (CSS rule 注入はしない、`<head>` の `<style>` 注入も廃止)。video-gamma の filter はサイト自身の効果を残してその後ろへ足し、Web Animations (`video.animate`) で当てて inline style を書き換えない。サイトの `!important` に負けるときだけ inline `!important` で当て、撤去時に戻す。サイトの効果は後から変わるので 1 秒ごとに読み直す（画像ガンマの `image-adjust.js` も Web Animations で足す）
 2. **`loadedmetadata` 待ち** で apply (intrinsic size 不要な video-gamma でも待つ、DRM player の session 取得完了後に効果が当たる挙動に統一)
-3. **`original` WeakMap** で元 inline style (priority 込み) を退避、`revertVideo` で復元 (撤去時の状態保証)
+3. **`original` WeakMap** で video ごとの当てた状態と退避した inline style (priority 込み) を持ち、`revertVideo` でアニメーションの取消しと復元をする (撤去時の状態保証。inline は自分が当てた値のままの場合だけ戻す)
 4. **`metaListenerCtrl` (AbortController)** で listener 一括 abort、`revertAll` で新 AbortController に差し替え
 5. **`metaAttached` (WeakSet)** で二重登録防止、revertAll で `new WeakSet()` に差し替え (detach 済み video も含めた追跡を O(1) 一括リセット、DOM プロパティマーカーだと取り残し発生する Claude Code 4 巡目 P2 対策)
 6. **MutationObserver(subtree)** で SPA / 遅延追加 video を追従、`removedNodes` 検知時に `isConnected` チェックで非接続 video を即 `revertVideo` (reparent は除外、後続 scanAndApply で再 attach)
@@ -183,7 +183,7 @@ video element に視覚エフェクト (filter / transform) を inline style で
 9. **`chrome.runtime?.id` orphan guard** で拡張リロード後の content script orphan 化を検知 → `teardownOrphan` で observer 切断 + revertAll + 関連 DOM 撤去。DOM が変わらないページでも気づけるよう、適用中だけ `pointermove` / `visibilitychange` でも確かめる
 
 **video-fill 固有 (video-gamma にない)**:
-- `videoWidth/videoHeight` を読んで `VideoFill.computeTransform` で video ごとに拡大率算出
+- `videoWidth/videoHeight` を読んで `VideoFill.computeScale` で video ごとに拡大率算出
 - `MAX_SCALE` clamp
 - `zoom` / `stretch` モード分岐
 
@@ -193,9 +193,9 @@ video element に視覚エフェクト (filter / transform) を inline style で
 - value 変更時は `ensureSvgFilter` の子ノード差し替えで exponent を更新 (host 再作成は不要)
 
 **新規 video 系視覚エフェクト cs を追加する場合の必須チェックリスト**:
-- [ ] inline style + `!important` で apply (CSS rule 注入はしない)
+- [ ] video ごとに apply (CSS rule 注入はしない)。サイトの効果を残す filter は Web Animations、負けるときだけ inline `!important`
 - [ ] `loadedmetadata` 待ちで apply (DRM player 干渉回避)
-- [ ] `original` WeakMap で元 inline style 退避 + `revertVideo` で復元
+- [ ] `original` WeakMap で当てた状態と元 inline style を退避 + `revertVideo` で復元
 - [ ] `metaListenerCtrl` AbortController で listener 一括解除
 - [ ] `metaAttached` WeakSet で二重登録防止
 - [ ] MutationObserver で detach 即 revert + rAF coalesce
@@ -216,7 +216,7 @@ video element に視覚エフェクト (filter / transform) を inline style で
 - **TikTok** は `p\d+` プレフィックス必須 (`/^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us|-eu)?\.com$/`) — `evil.tiktokcdn.com` / `tracking.tiktokcdn-us.com` / `static.tiktokcdn.com` を全部拒否 (/rere レビュー A2-SC-1 で確立)
 - 新サブドメインを追加する場合は **prefix 必須化** を守ること (実 prefix が「p<数字>」「scontent-」のような構造プレフィックスを持っている場合のみ許可)
 
-**fetch セキュリティ 4 原則** (**external cross-origin fetch 向け** — image-downloader.js の fbcdn / tiktokcdn / i.ytimg.com 等の CDN fetch):
+**fetch セキュリティ 4 原則** (**external cross-origin fetch 向け** — image-downloader.js の Instagram / TikTok / X の CDN fetch):
 1. `credentials: "omit"` — クロスオリジン Cookie 送信を回避
 2. `redirect: "manual"` — 302 経由の第三者ドメインへの認証情報送信を遮断 (opaqueredirect は `r.ok === false` 扱いで自動スキップ)
 3. `referrerPolicy: "no-referrer"` — リファラ送信ゼロ
@@ -305,7 +305,7 @@ popup load 時の `stored = await chrome.storage.local.get([...keys])` リスト
 - 同類のリトライ経路（fetch 系で MutationObserver / IntersectionObserver から呼ばれる）を新規追加する場合はこのパターンを踏襲
 
 ### Observer guard の 4 段防御 + finally 状態再取得 (/rere v1.0.28 強化)
-`MutationObserver(subtree: true)` 監視中の自身 DOM 書き戻しは **`disconnect → render → takeRecords → observe`** の 4 段ガード（Amazon 月別合計で確立）。さらに:
+`MutationObserver(subtree: true)` 監視中の自身 DOM 書き戻しは **`disconnect → render → takeRecords → observe`** の 4 段ガード（Amazon 定期おトク便の合計表示で確立）。さらに:
 - `applySubsLeftnavInjection` のように **内部で observer を再構築する関数を呼ぶ**ケースは、`finally` ブロックで **観察対象を再取得**する（render 後の `leftnavInjectObserver` / `leftnavSectionWatched` / `#items` の 3 つ全部）
 - entry 時点の値を closure capture して finally で使うと、render 中に observer が detach + 再 attach されたケースで stale items に observe したり、新規 observer に観察対象を与え忘れる
 

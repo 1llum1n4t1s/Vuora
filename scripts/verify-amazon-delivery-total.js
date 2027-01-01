@@ -1,6 +1,5 @@
 "use strict";
 /* global chrome, document */
-// 合成配送データだけを使用。未使用の絶対パス VUORA_BROWSER_TEST_DIR に専用プロファイルを作る。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -17,7 +16,6 @@ test("Amazon: 配送DOMの集計・ID境界・ノード再利用・OFF復元", a
   }
   fs.accessSync(path.dirname(output), fs.constants.W_OK);
   fs.mkdirSync(output);
-  // Windows アカウントのロック防止（必須）: 新規プロファイルの空パスワード確認（LogonUser 失敗）を避けるため起動前にシードする。理由は chrome-profile-seed.mjs を参照。
   (await import("./chrome-profile-seed.mjs")).seedChromeProfile(path.join(output, "profile"));
   const browser = await puppeteer.launch({ headless: true, enableExtensions: [path.resolve(__dirname, "..")],
     userDataDir: path.join(output, "profile"), args: ["--no-first-run", "--disable-sync"] });
@@ -65,7 +63,6 @@ test("Amazon: 配送DOMの集計・ID境界・ノード再利用・OFF復元", a
   await page.evaluate(() => { document.querySelector("#b").outerHTML = '<div id="b" data-testid="desktop-subscription-tile"><span data-testid="product-price">¥50</span><span data-testid="product-qty-frequency">4個</span></div>'; });
   await waitTotals([240, 200]);
 
-  // 同一IDの重複コメントは曖昧にせず、tile二段上のコメントも使う。
   await load(section("a", `<div>${comment("same")}<div>${comment("same")}${tile("a")}</div></div>`), 1);
   await waitTotals([180]);
   assert.ok(requests.some((url) => new URL(url).searchParams.get("subscriptionId") === "same"));

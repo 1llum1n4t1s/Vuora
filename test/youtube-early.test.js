@@ -1,8 +1,4 @@
 "use strict";
-// 押し下げ判定: onEvaluate・observer は IIFE 非公開で vm 経由でしか呼べないため全テスト「残す」。
-// Cases 対応表: 起動条件=top/二重/パス、onEvaluate=ON/OFF/未設定/折りたたみ済み/復元/属性のみ、observer=直接/内包/復元/非要素/失効。
-// youtube-early.js（ライブチャット枠の先制非表示）。document_start の注入スクリプトを vm で動かし、
-// early-framework は setup の引数を受け取るだけの代役にして onEvaluate を直接呼ぶ。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -73,7 +69,6 @@ describe("youtube-early の起動条件", () => {
   it("登録内容は pre クラスと監視する 2 つの設定キー", () => {
     const env = load();
     const { styleId, preClasses, storageKeys } = env.setups[0];
-    // vm 内の配列は別 realm のため、JSON 経由で比べる。
     assert.deepEqual(JSON.parse(JSON.stringify({ styleId, preClasses, storageKeys })), {
       styleId: "__cpa-sfx-early-hide-live-chat",
       preClasses: [PRE_CLASS],

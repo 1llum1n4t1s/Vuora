@@ -18,7 +18,6 @@ try {
     try {
         function Add-SourceDirectory([string]$Directory) {
             foreach ($item in Get-ChildItem -LiteralPath $Directory -Force | Sort-Object Name) {
-                # Preserve web-ext's default exclusions plus the existing workflow exclusions.
                 if ($item.Name.StartsWith('.') -or $item.Name -ceq 'node_modules' -or $item.Name -cmatch '\.(xpi|zip)$|\.swp$|~$') { continue }
                 if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Archive source contains a link' }
                 if ($item.PSIsContainer) { Add-SourceDirectory $item.FullName; continue }

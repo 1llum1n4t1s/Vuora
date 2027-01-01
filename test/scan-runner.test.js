@@ -120,7 +120,6 @@ describe("ScanRunner.create", () => {
       const t = setup();
       t.ScanRunner.create({ render() {} }).start();
       const [, target, options] = t.log.find((e) => e[0] === "observe");
-      // options は vm 内で作られるため、realm をまたぐ deepEqual を避けて JSON で比べる
       assert.deepEqual({ target, options: JSON.parse(JSON.stringify(options)) }, { target: t.body, options: { childList: true, subtree: true } });
     });
 

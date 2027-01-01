@@ -1,8 +1,4 @@
 "use strict";
-// youtube-player-controls-main.js（MAIN world 側のプレーヤー操作エンジン）。
-// 本番ソースを vm で動かし、postMessage の往復・プレーヤー API・時計・タイマーを手で進める代役にする。
-// 押し下げ判定: 全テストを「残す」。対象は startEngine の中の閉包で純粋関数として呼べない。normalize（cccc 17）・
-// command の検証（同 12）・liveTick の閾値計算（同 43）は src 取り出し候補。DOM・API・postMessage への効果は UI の層でしか確かめられない。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -75,7 +71,6 @@ const load = ({ pathname = "/watch", embedWrapper = false } = {}) => {
   });
   vm.runInContext(source, context);
 
-  // ページの構造: プレーヤー（API 付き）・動画・オーバーレイが差し込む slot。
   const player = new FakeElement("div");
   player.id = "movie_player";
   player.className = "html5-video-player";
@@ -99,7 +94,6 @@ const load = ({ pathname = "/watch", embedWrapper = false } = {}) => {
   for (const name of Object.keys(apiDefaults)) player[name] = (...args) => (env.api[name] ?? apiDefaults[name])(...args);
 
   Object.assign(env, { player, video, slot,
-    // ページへプレーヤーを置く（埋め込みでは、slot はプレーヤーの外の新 UI の操作欄にある）。
     mountPage() {
       document.body.append(player);
       if (embedWrapper) {
@@ -132,7 +126,6 @@ const load = ({ pathname = "/watch", embedWrapper = false } = {}) => {
     select: (kind) => slot.querySelectorAll(".__cpa-ypc-group").find((g) => g.querySelector(".__cpa-ypc-label")?.textContent === LABELS[kind])?.querySelector("select"),
     button: (key) => slot.querySelectorAll(".__cpa-ypc-button").find((b) => b.getAttribute("aria-label")?.startsWith(`${LABELS[key]}`)) ?? null,
     optionTexts: (kind) => env.select(kind).options.map((o) => o.textContent),
-    // ページを置き、開始・設定・1 回目の tick まで進める。
     run(message) { env.mountPage(); env.start(); env.settings(message); env.tick(); },
   });
   return env;

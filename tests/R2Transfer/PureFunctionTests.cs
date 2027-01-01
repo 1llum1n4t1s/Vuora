@@ -9,8 +9,6 @@ using Kagayoi.Tests;
 
 namespace Kagayoi.R2.Tests
 {
-    // R2Transfer.Core.cs の通信・実環境不要の関数を、1テスト1例で直接検証する。
-    // 一時フォルダーは利用者が指定した検証出力（root）の中だけに作り、削除はしない。
     public static class PureFunctions
     {
         private const string Timestamp = "20261104T120000Z", AccessKey = "TESTACCESS", SecretKey = "example-secret";
@@ -32,7 +30,6 @@ namespace Kagayoi.R2.Tests
             runner.Finish();
         }
 
-        // ---- 補助 ----
         private static string Sandbox(string root, string name) { return Directory.CreateDirectory(Path.Combine(root, name)).FullName; }
 
         private static string Touch(string directory, string relative)
@@ -43,7 +40,6 @@ namespace Kagayoi.R2.Tests
             return full;
         }
 
-        // Windows は junction（管理者権限不要）、それ以外は symlink。
         private static void MakeLink(string link, string target)
         {
             if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(link, target); return; }
@@ -69,7 +65,6 @@ namespace Kagayoi.R2.Tests
 
         private static Transfer.ArtifactFile[] Select(string baseDirectory, params string[] paths) { return Transfer.ArtifactFiles(paths, baseDirectory); }
 
-        // ---- Match ----
         private static void MatchCases(CaseRunner runner)
         {
             runner.Case("Match_ANullValue", () => CaseRunner.Equal(false, PrivateMatch(null, "[a-c]+")));
@@ -84,7 +79,6 @@ namespace Kagayoi.R2.Tests
             runner.Case("Match_AnAlternationWithATrailingExtra", () => CaseRunner.Equal(false, PrivateMatch("bcx", "a|bc")));
         }
 
-        // ---- SafeFailure ----
         private static InvalidOperationException Flagged(string message)
         {
             var failure = new InvalidOperationException(message);
@@ -137,8 +131,6 @@ namespace Kagayoi.R2.Tests
                 CaseRunner.Equal(Message("artifact", "operation-failed"), Transfer.SafeFailure(Flagged("R2 transfer stopped: phase=put code=HTTP")).Message));
         }
 
-        // ---- Authorization ----
-        // region を渡さない呼び出しで、既定の region の挙動を確かめる。
         private static string Sign(IDictionary<string, string?> headers, string secret = SecretKey, string? region = null, string timestamp = Timestamp)
         {
             var copy = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -153,7 +145,6 @@ namespace Kagayoi.R2.Tests
 
         private static void AuthorizationCases(CaseRunner runner)
         {
-            // 期待値は Bun の crypto で独立に導出した固定値（SigV4。method=GET, path=/b/k, 時刻=20261104T120000Z, access=TESTACCESS, secret=example-secret）。
             const string defaultRegion = "AWS4-HMAC-SHA256 Credential=TESTACCESS/20261104/auto/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=8c606709e30c7ba57eb870e5fed54f961b068b86030c98f375c2dc6d9de0b42e";
             runner.Case("Authorization_TheDefaultRegion", () => CaseRunner.Equal(defaultRegion, Sign(HostAndDate())));
             runner.Case("Authorization_ACustomRegion", () => CaseRunner.Equal(
@@ -184,7 +175,6 @@ namespace Kagayoi.R2.Tests
                 CaseRunner.Throws<ArgumentOutOfRangeException>(() => Sign(HostAndDate(), timestamp: "2026")));
         }
 
-        // ---- AssertRelativePath（既存の TransferTests.cs が覆う 7 件の不正例と 1 件の正常例は除く） ----
         private static void Rejects(CaseRunner runner, string name, string? path)
             => runner.Case("AssertRelativePath_" + name, () =>
                 CaseRunner.Throws<InvalidOperationException>(() => Transfer.AssertRelativePath(path!), Message("artifact", "invalid-path")));
@@ -221,7 +211,6 @@ namespace Kagayoi.R2.Tests
             Accepts(runner, "ALeadingSpace", " a/b");
         }
 
-        // ---- AssertNoLinks ----
         private static void NoLinksCases(CaseRunner runner, string root)
         {
             runner.Case("AssertNoLinks_AnExistingFile", () =>
@@ -246,7 +235,6 @@ namespace Kagayoi.R2.Tests
             });
         }
 
-        // ---- EnumerateFiles（private。リフレクションで呼ぶ） ----
         private static void EnumerateFilesCases(CaseRunner runner, string root)
         {
             runner.Case("EnumerateFiles_AnEmptyDirectory", () =>
@@ -280,7 +268,6 @@ namespace Kagayoi.R2.Tests
                 CaseRunner.Throws<DirectoryNotFoundException>(() => Enumerate(Path.Combine(root, "enum-does-not-exist")).ToList()));
         }
 
-        // ---- ArtifactFiles（既存が覆う "!" と "[ab]" のパターン拒否は除く） ----
         private static void ArtifactFilesCases(CaseRunner runner, string root)
         {
             runner.Case("ArtifactFiles_AnEmptyPattern", () =>
@@ -391,7 +378,6 @@ namespace Kagayoi.R2.Tests
                 Touch(data, "real.txt"); Touch(outside, "hidden.txt"); MakeLink(Path.Combine(data, "lnk"), outside);
                 CaseRunner.Equal("real.txt", Listing(Select(box, data)));
             });
-            // 大文字小文字だけが違う 2 件（大文字小文字を区別するファイルシステムだけで作れる）。
             string caseBox = Sandbox(root, "af-case"); Touch(caseBox, "A.txt");
             if (File.Exists(Path.Combine(caseBox, "a.txt")))
                 runner.Skip("ArtifactFiles_TwoNamesThatDifferOnlyInCase", "case-insensitive file system cannot hold both names");
@@ -401,7 +387,6 @@ namespace Kagayoi.R2.Tests
                     Touch(caseBox, "a.txt");
                     CaseRunner.Throws<InvalidOperationException>(() => Select(caseBox, caseBox), Message("artifact", "duplicate-path"));
                 });
-            // 相対パスとして不正な名前のファイル（Windows では作れない）。
             string badBox = Sandbox(root, "af-badname"); bool created;
             try { Touch(badBox, "x<y.txt"); created = true; } catch (Exception) { created = false; }
             if (!created)

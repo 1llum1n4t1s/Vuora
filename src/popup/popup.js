@@ -100,20 +100,11 @@ function categoryMessageKey(categoryId) {
   return `category${camel}`;
 }
 
-// tabCapture → offscreen 経路 (Chrome) が使えるかの判定。Chrome では chrome.offscreen /
-// chrome.tabCapture が存在し、Firefox MV3 では両方とも未定義 (2026 時点)。
-// /rere B1-001 修正: background.js L12 と非対称だった (popup は chrome.offscreen のみ判定)。
-// 将来 Firefox が offscreen だけ実装し tabCapture を未実装で出した場合の不整合を避けるため
-// 両者の判定を揃えて tabCapture も検査する。
 const HAS_VOLUME_BOOSTER =
   typeof chrome !== "undefined" &&
   typeof chrome.offscreen !== "undefined" &&
   typeof chrome.tabCapture !== "undefined";
 
-// Gecko (Firefox) 判定: 拡張機能 URL スキームで判定する (moz-extension:// = Gecko)。
-// typeof browser 判定は Chrome 137+ が extension context に browser namespace を露出するため
-// 判別子にならない。chrome スタブ環境など getURL が無い場合も
-// catch → false になり、Firefox 専用注記が Chrome ストア素材に写り込まない。
 const IS_GECKO_EXTENSION = (() => {
   try {
     return chrome.runtime.getURL("").startsWith("moz-extension://");
@@ -122,10 +113,6 @@ const IS_GECKO_EXTENSION = (() => {
   }
 })();
 
-// Firefox (tabCapture / offscreen 未対応) では MES (MediaElementSource) 経路で音量ブースターを
-// 提供する。popup は音量関連キーの storage 書き込みだけを行い、全タブに注入された
-// volume-booster-mes.js (manifest.firefox.json 専用 content script) が storage.onChanged で
-// 自動適用する。VOLUME_BOOSTER_SET_GAIN メッセージ送信・active tab 判定は不要。
 const VOLUME_BOOSTER_VIA_MES = IS_GECKO_EXTENSION && !HAS_VOLUME_BOOSTER;
 
 /**
@@ -135,26 +122,17 @@ const VOLUME_BOOSTER_VIA_MES = IS_GECKO_EXTENSION && !HAS_VOLUME_BOOSTER;
  * 前に最寄りの `[lang]` から表示言語を決めて描画する。DOMContentLoaded 内で lang を切り替えると
  * 英語環境でも部品が日本語のまま表示されるため、classic script の読込時（module より前）に実行する。
  */
-// 共通モジュールが localStorage の控え（cpaUiLanguage）→ getUILanguage の順で <html lang> を同期的に合わせる。
 Localizer.applyDocumentLang();
 
 document.addEventListener("DOMContentLoaded", async () => {
-  // Firefox 版 (MES 経路): オーディオセクションは表示したまま、MES 経路の制約
-  // (DRM 保護動画では動作しない) を注記する。Chrome では注記を隠したまま (hidden 属性)。
   if (VOLUME_BOOSTER_VIA_MES) {
     const $mesNote = document.getElementById("volumeMesNote");
     if ($mesNote) $mesNote.hidden = false;
   }
 
-  // ----- ローカライズ: 静的テキストを最初に置換し、英語環境での FOUT を最小化 -----
-  // <html lang> は classic script の読込時（DOMContentLoaded 登録の直前の即時関数）に
-  // 設定済み。ここでは静的テキストの置換だけを行う。
-  // 選択した表示言語（storage）の読み込みを待ってから、文言を置き換える。
-  try { await Localizer.ready; } catch { /* 標準の言語で続ける */ }
-  // 更新後に辞書が古い版のままなら、ここで作り直してから描画する（選んだ言語と標準の言語を混ぜない）。
+  try { await Localizer.ready; } catch { }
   await Localizer.ensureFresh();
   Localizer.localizeDocument();
-  // 静的な切り替え行は、説明まで読み上げ名にならないように名前と説明を分ける（動的な機能行と同じ）。
   for (const row of document.querySelectorAll(".toggle-row")) {
     const input = row.querySelector("input");
     const name = row.querySelector(".tr-name");
@@ -164,17 +142,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     input.setAttribute("aria-labelledby", name.id);
     input.setAttribute("aria-describedby", desc.id);
   }
-  // 言語選択はヘッダーの <select id="uiLanguage">。選んだ言語を storage に保存し、ポップアップを再読み込みして反映する。
   Localizer.mountLanguageSelect(document.getElementById("uiLanguage"), {
-    onApplied: () => {
-      try { keepNgWordsDraft(); } catch { /* 控えられなくても言語は切り替える */ }
-      location.reload();
-    },
+    onApplied: () => { globalThis.reloadPopup(); },
   });
 
-  // ----- 観測性: 拡張バージョンを footer に表示 (I-7) -----
-  // サポート対応時の「バージョンを教えてください」コストを削るため、popup を開けば常時見える形で提示。
-  // chrome.runtime.getManifest() は同期 API なので非同期処理を待たずに即時反映できる。
   try {
     const $extVersion = document.getElementById("extVersion");
     if ($extVersion) {
@@ -182,10 +153,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       $extVersion.textContent = `v${manifest.version}`;
     }
   } catch {
-    // manifest 読み取り失敗時はサイレント（version 表示は観測性向上で機能要件ではない）。
   }
 
-  // ----- 要素参照 -----
   const $searchFixerToggle = document.getElementById("searchFixerToggle");
   const $amazonDeliveryToggle = document.getElementById("amazonDeliveryToggle");
   const $amazonRankingJumpToggle = document.getElementById("amazonRankingJumpToggle");
@@ -196,6 +165,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $volumeOffNote = document.getElementById("volumeOffNote");
   const $volumeSlider = document.getElementById("volumeSlider");
   const $volumeValue = document.getElementById("volumeValue");
+  let volumePercent = VolumeBooster.DEFAULT;
   const $volumeResetBtn = document.getElementById("volumeResetBtn");
   const $volumeHint = document.getElementById("volumeHint");
   const $volumeAntiClipToggle = document.getElementById("volumeAntiClipToggle");
@@ -205,7 +175,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $volumeEqPreset = document.getElementById("volumeEqPreset");
   const $volumeEqSliders = document.getElementById("volumeEqSliders");
   const $volumeEqPanel = document.getElementById("volumeEqPanel");
-  // イコライザの状態（復元時に stored から代入、buildEqUi で UI を生成）
   let eqGains = VolumeBooster.clampEqGains([]);
   let eqPreamp = VolumeBooster.EQ_PREAMP_DEFAULT;
   let eqPreset = VolumeBooster.EQ_PRESET_DEFAULT;
@@ -219,8 +188,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $volumeMuteIcon = $volumeMuteBtn?.querySelector(".volume-mute-icon");
   const $featureCategories = document.getElementById("featureCategories");
   const $searchFixerPill = document.getElementById("searchFixerPill");
-  // $gridItemsSelect は buildFeatureCategories で menu_ui カテゴリ先頭に動的挿入されるため、
-  // ここでは取得せず、buildFeatureCategories の後で参照する。
   const $videoGammaToggle = document.getElementById("videoGammaToggle");
   const $videoRotateToggle = document.getElementById("videoRotateToggle");
   const $imageGammaToggle = document.getElementById("imageGammaToggle");
@@ -249,11 +216,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $amazonPill = document.getElementById("amazonPill");
   const $status = document.getElementById("statusMsg");
 
-  // ----- ローカル状態 -----
   let statusTimer = null;
   let applySeq = 0;
   let applyErrorSeq = 0;
-  // 表示中の失敗通知が popup の保存だけに由来するときの、未保存の項目（それ以外は null）。
   let unsavedFields = null;
   const settingOperations = new Map();
   const pendingSettingsOperations = new Set();
@@ -312,12 +277,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   /** YouTube の開閉できるカテゴリ見出しに出す「ON 数 / 全数」を更新する関数（build 後に設定される）。 */
   let refreshYoutubeCategoryCounts = null;
   let refreshInstagramCategoryCounts = null;
-  // カテゴリ一覧の稼働表示は、タブ表（TAB_REGISTRY）が作られるまで更新しない。
   let categoryStatusReady = false;
 
   buildFeatureCategories();
-  // menu_ui カテゴリ先頭に挿入された gridItemsSelect を以降の処理で参照する。
-  // _buildAccordionCategories が cat.id === "menu_ui" のとき _buildGridItemsRow で生成する。
   const $gridItemsSelect = document.getElementById("gridItemsSelect");
   buildGridSelect();
   buildVideoFillTargetSelect();
@@ -325,12 +287,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   buildTikTokFeatureCategories();
   buildXFeatureCategories();
 
-  // ----- 現在状態を復元 -----
-  // 3-C4 最適化: アシスト系 + カラーピッカー系の storage key を 1 回の get で並列取得し、
-  // popup 起動時の直列 RTT (旧: 2 回 await) を 1 回に削減する。
-  // P0-#3: INSTALL_SENTINEL も同じ get に乗せて storage 破損 / リセットを検知する。
-  // 開いているタブの問い合わせは storage 取得と並行して 1 回だけ行い、
-  // 音量の自動 push に使う。
   const activeTabPromise = getActiveHttpTab();
   const stored = await chrome.storage.local.get([
     StorageKeys.SETTINGS_SYNC_APPLIED,
@@ -383,9 +339,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   ]);
 
 
-  // P0-#3 storage 破損検知: onInstalled で必ず書き込まれる sentinel が消えていれば、
-  // chrome.storage.local がリセット・破損した可能性。本番ユーザーへ telemetry 送信は行わず
-  // 開発者コンソールに警告のみ出して、自動的にセンチネルを再書き込みする（次回以降は警告なし）。
   if (stored[StorageKeys.INSTALL_SENTINEL] !== 1) {
     console.warn(
       "[Vuora] storage センチネルが見つかりません。chrome.storage.local が" +
@@ -409,9 +362,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $volumeAntiClipToggle.checked = stored[StorageKeys.VOLUME_BOOSTER_ANTI_CLIP_ENABLED] === true;
   $volumeNightModeToggle.checked = stored[StorageKeys.VOLUME_BOOSTER_NIGHT_MODE_ENABLED] === true;
   $volumeBassCutToggle.checked = stored[StorageKeys.VOLUME_BOOSTER_BASS_CUT_ENABLED] === true;
-  // イコライザの復元 + UI 構築 + イベントバインド（buildEqUi/bindEqEvents/syncEqUi/updateEqPanelState は function 宣言で hoist 済み）。
-  // 旧実装の防御ラッパー (DOM 存在 if + try/catch) は撤去: $volumeEq* は popup.html 同梱の静的要素で
-  // 常時存在し、TDZ 起因の ReferenceError は EQ_PRESET_I18N_KEYS を音量定義と共有することで根治済み（現在の正本は actions-volume.js）。
   $volumeEqToggle.checked = stored[StorageKeys.VOLUME_BOOSTER_EQ_ENABLED] === true;
   eqGains = VolumeBooster.clampEqGains(stored[StorageKeys.VOLUME_BOOSTER_EQ_GAINS]);
   eqPreamp = VolumeBooster.clampEqPreamp(stored[StorageKeys.VOLUME_BOOSTER_EQ_PREAMP]);
@@ -420,13 +370,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   bindEqEvents();
   syncEqUi();
   updateEqPanelState();
-  // ミュート状態の復元 + ボタン視覚状態の同期。
-  // ミュート ON でもスライダー値は last gain 位置のまま表示する（pushVolumeNow 側で muted=true を渡すと
-  // background → offscreen が gainNode を 0 にランプし、ユーザーが意図したスライダー値は state.lastSetPercent に保持される）。
   let volumeMuted = stored[StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED] === true;
   updateMuteBtnVisual();
 
-  // 映像の初期値設定（ガンマ値・回転などの操作は動画上のオーバーレイが持つ）
   $videoGammaToggle.checked = stored[StorageKeys.VIDEO_GAMMA_ENABLED] === true;
   $videoFillToggle.checked = stored[StorageKeys.VIDEO_FILL_ENABLED] === true;
   videoFillMode = VideoFill.normalizeMode(stored[StorageKeys.VIDEO_FILL_MODE]);
@@ -440,7 +386,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $imageGammaToggle.checked = stored[StorageKeys.IMAGE_GAMMA_ENABLED] === true;
   $imageRotateToggle.checked = stored[StorageKeys.IMAGE_ROTATE_ENABLED] === true;
 
-  // ルーペの初期値設定
   $loupeToggle.checked = stored[StorageKeys.LOUPE_ENABLED] === true;
   $loupeSizeSlider.min = String(Loupe.SIZE_MIN);
   $loupeSizeSlider.max = String(Loupe.SIZE_MAX);
@@ -452,11 +397,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateLoupeSizeLabel(storedLoupeSize);
   updateLoupeRowVisibility();
 
-  // 音量スライダー: 保存済み gain があればそれを復元、なければ DEFAULT
   $volumeSlider.min = String(VolumeBooster.SLIDER_MIN);
   $volumeSlider.max = String(VolumeBooster.SLIDER_MAX);
   $volumeSlider.step = String(VolumeBooster.STEP);
-  // 現在値の隣に上限を出す（スライダーの右端 = VolumeBooster.MAX）
   const $volumeMaxValue = document.getElementById("volumeMaxValue");
   if ($volumeMaxValue) $volumeMaxValue.textContent = `/ ${VolumeBooster.MAX}%`;
   const savedGain = Number.isFinite(stored[StorageKeys.VOLUME_BOOSTER_LAST_GAIN])
@@ -466,20 +409,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateVolumeLabel(savedGain);
   updateVolumeStepButtons(savedGain);
   updateVolumeBoosterDimState();
-  // popup open (= user gesture) での条件付き自動 push (2026-07-23 復活、ゆろさん承認)。
-  // 旧・無条件 push は active tab が未 boost (例: Amazon 買い物ページ) でも問答無用で
-  // tabCapture を呼び、再生と無関係なタブで「このタブのコンテンツは共有されています」の
-  // 誤バナーが出るため 2026-06-07 に撤去した経緯がある。今回は以下 3 条件の AND を満たす
-  // ときだけ push し、誤バナーを構造的に再発させない:
-  //   (1) マスター ON
-  //   (2) 設定が中立でない (!isUnityRelease)。中立なら push しても background の release
-  //       経路で無処理なので送らない
-  //   (3) active tab が音を出している (tab.audible === true) — 動画 / 音楽を再生中のタブ
-  //       だけが対象で、無音の買い物ページ等では従来どおり何も起きない。一時停止中の
-  //       タブも audible=false なので、その場合は従来どおりスライダー等の能動操作が契機
-  // Firefox MES 経路は storage.onChanged で全タブ自動適用されるため popup open push 不要。
-  // 既 boost 中タブへの設定追従は従来どおり background の chrome.tabs.onActivated →
-  // autoApplyVolumeBooster と、popup のスライダー / トグル操作時の pushVolumeNow が担う。
   if (!VOLUME_BOOSTER_VIA_MES && $volumeBoosterToggle.checked) {
     const neutral = VolumeBooster.isUnityRelease({
       gain: savedGain,
@@ -524,16 +453,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateXCleanerCountBadge();
   updateXCleanerDimState();
 
-  // 調整タブを 2 セクション（オーディオ / 映像）のサブタブに分割する。
-  // 各セクションのマスタートグルは復元済みなので、ここで初期 badge 件数も確定する。
   buildTuneSubTabs();
 
-  // ============================================================
-  // ===== タブナビ + カラーピッカー =====
-  // ============================================================
 
-  // ---------- DOM 参照 ----------
-  // カテゴリ id と画面の対応を保持し、表示の切替と既存の保存値を共有する。
   const $tabTune = document.getElementById("tabTune");
   const $tabYoutube = document.getElementById("tabYoutube");
   const $tabInstagram = document.getElementById("tabInstagram");
@@ -593,7 +515,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $copyBtns = Array.from(document.querySelectorAll(".copy-btn"));
   const $hexHashCheck = document.getElementById("hexHashCheck");
 
-  // ---------- ピッカー状態 ----------
   /** @type {string|null} 現在表示中の HEX 色（"#rrggbb"）。null なら未採取 */
   let currentHex = null;
   /** @type {Array<{hex:string, ts:number}>} 採取履歴（新しい順） */
@@ -617,7 +538,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       const requestHistory = history;
       const result = await chrome.runtime.sendMessage({ action: "UPDATE_COLOR_HISTORY", operation: action, ...entry });
       if (!result?.ok) throw new Error(result?.error || "storage-failed");
-      // 別 popup の更新通知後に古い保存結果が届いても一覧を戻さない。
       if (history === requestHistory) history = sanitizeHistory(result.history);
     });
     historyWriteChain = operation.catch(() => {});
@@ -637,7 +557,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   /** HEX コピー時に # を含めるか */
   let hexIncludeHash = true;
 
-  // ---------- ストレージ復元 (3-C4: 上の stored を共有して二度目の get を省略) ----------
   const pickerStored = stored;
   defaultFormat = ColorPicker.normalizeFormat(pickerStored[StorageKeys.COLOR_PICKER_DEFAULT_FORMAT]);
   hexIncludeHash = pickerStored[StorageKeys.COLOR_PICKER_HEX_HASH] !== false;
@@ -648,7 +567,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $hexHashCheck.checked = hexIncludeHash;
   applyDefaultFormatHighlight();
 
-  // 履歴があれば最新色を初期表示。無ければ空状態のまま。
   if (history.length > 0) {
     setCurrentColor(history[0].hex, { time: history[0].ts });
   } else {
@@ -656,18 +574,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   renderHistory();
 
-  // EyeDropper 未対応ブラウザの早期検出（minimum_chrome_version は 140 だが念のため防御）
   if (typeof window.EyeDropper !== "function") {
     $pickBtn.disabled = true;
     $pickerNote.classList.add("is-error");
     $pickerNote.textContent = i18n("eyedropperUnsupported");
   }
 
-  // ---------- タブ初期化 ----------
-  // 旧 "assist" 値が残っていても PopupTabs.migrate で "tune" に正規化する。
-  // 最初のカテゴリは「設定インポート直後 → 最後に開いたカテゴリ」の順で決める。
-  // 開いているサイトには合わせない（調整などを開いて閉じたら、次も同じカテゴリで開く）。
-  // 設定インポート直後の表示は保存しない（persist: false）ので、最後に開いたカテゴリの記録は上書きしない。
   const justImported = Boolean(sessionStorage.getItem("settingsImportSuccess"));
   sessionStorage.removeItem("settingsImportSuccess");
   const lastTab = justImported ? PopupTabs.SETTINGS
@@ -676,8 +588,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   categoryStatusReady = true;
   refreshCategoryStatus();
 
-  // サブタブの復元。DOM 構築（build 系）は storage 取得より先に走るので、ここで選び直す。
-  // 保存済み id が現存しないカテゴリ（機能の増減・撤去）なら selector が無視して先頭のまま。
   lastSubTabs = PopupTabs.normalizeSubTabs(pickerStored[StorageKeys.POPUP_LAST_SUBTAB]);
   for (const [groupKey, select] of subTabSelectors) {
     const subId = lastSubTabs[groupKey];
@@ -690,7 +600,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     refreshCategoryStatus();
   }
   for (const entry of TAB_REGISTRY) entry.tab.addEventListener("click", () => selectCategory(entry));
-  // 矢印キー・Home・End でレール内を移動して切り替える（フォーカスが乗るのは選択中の 1 つだけ）。
   $categoryRail.addEventListener("keydown", (ev) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
     const current = TAB_REGISTRY.findIndex((entry) => entry.tab === document.activeElement);
@@ -702,20 +611,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     TAB_REGISTRY[next].tab.focus();
   });
 
-  // 数字キーでカテゴリを切り替える。文字や値を入力・調整する部品にフォーカスがあるとき（メモ・色コード欄・
-  // スライダーなど）と、修飾キー付きのときは反応しない。判定は PopupTabs の純粋関数で行う。
   document.addEventListener("keydown", (ev) => {
     const index = PopupTabs.shortcutIndex(ev, TAB_REGISTRY.length);
     if (index < 0) return;
     const origin = ev.composedPath?.()[0] ?? ev.target;
     if (PopupTabs.isTypingTarget(origin) || PopupTabs.isTypingTarget(document.activeElement)) return;
     ev.preventDefault();
-    selectCategory(TAB_REGISTRY[index]);
+    const next = TAB_REGISTRY[index];
+    const from = selectedCategory();
+    const active = document.activeElement;
+    const lost = $categoryRail.contains(active) || (from !== next && from?.panel.contains(active));
+    selectCategory(next);
+    if (lost) next.tab.focus();
   });
 
   function setActiveTab(tabId, { persist = true, focus = false } = {}) {
     const target = PopupTabs.normalize(tabId);
-    // 別のカテゴリへ移るときは、Undo 待ちの履歴削除を確定する。
     if (pendingClear && selectedCategory()?.id !== target) void commitPendingClear();
     let activeEntry = null;
     for (const entry of TAB_REGISTRY) {
@@ -723,7 +634,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       entry.tab.classList.toggle("is-active", isActive);
       if (isActive) entry.tab.setAttribute("aria-current", "true"); else entry.tab.removeAttribute("aria-current");
       entry.tab.toggleAttribute("autofocus", isActive);
-      // フォーカスが乗るのは選択中の 1 つだけ（矢印キーで他へ移る）。
       entry.tab.tabIndex = isActive ? 0 : -1;
       entry.panel.classList.toggle("is-active", isActive);
       entry.panel.hidden = !isActive;
@@ -775,20 +685,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   /** 全カテゴリの稼働表示を今の設定から作り直す。設定が変わる場所（操作・復元・別 popup からの変更）から呼ぶ。 */
   function refreshCategoryStatus() {
     if (!categoryStatusReady) return;
-    // Amazon はマスターを持たないので、3 機能の有効数/全数をそのまま見出しのピルに出す（0 件でも示す）。
     const amazonToggles = [$amazonDeliveryToggle, $amazonRankingJumpToggle, $amazonMerchantInfoToggle];
     if ($amazonPill) $amazonPill.textContent = i18n("pillTemplate", String(amazonToggles.filter((input) => input.checked).length), String(amazonToggles.length));
     for (const entry of TAB_REGISTRY) {
       const text = categoryStatusText(entry.id);
       entry.tab.querySelector(".category-rail-status").textContent = text;
-      // 名前はレールのボタンの読み上げ名とツールチップに使い、稼働中なら右上に点を出す。
       const name = entry.tab.querySelector(".category-rail-name").textContent;
       entry.tab.setAttribute("aria-label", text ? `${name} (${text})` : name);
       entry.tab.title = text ? `${name} · ${text}` : name;
       entry.tab.classList.toggle("has-status", text !== "");
     }
   }
-  // トグル・スライダー・入力欄の変更はここで一括して拾う（個別のハンドラーより後に走る）。
   document.addEventListener("change", refreshCategoryStatus);
   document.addEventListener("input", refreshCategoryStatus);
 
@@ -813,11 +720,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       .catch(logStorageError("popup-last-subtab"));
   }
 
-  // ---------- ピッカーイベント ----------
   $pickBtn.addEventListener("click", onPick);
   $clearHistoryBtn.addEventListener("click", onClearHistory);
   $undoToastBtn.addEventListener("click", undoPendingClear);
-  // popup を閉じるときは、保留中の削除を確定する（閉じてから Undo はできないので、削除を失わない側に倒す）。
   window.addEventListener("pagehide", flushPendingClearOnClose);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flushPendingClearOnClose();
@@ -847,14 +752,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   $paletteResetBtn.addEventListener("click", onPaletteReset);
   $historyGrid.addEventListener("click", onHistoryClick);
 
-  // 別ウィンドウで履歴が変わったら反映（複数 popup 同時起動の保険）
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const [key, change] of Object.entries(changes)) settingNotifications.set(key, change);
     if (changes[StorageKeys.COLOR_PICKER_HISTORY]) {
       const latest = sanitizeHistory(changes[StorageKeys.COLOR_PICKER_HISTORY].newValue);
       if (pendingClear) {
-        // 削除の保留中は、空にした画面を保つ。Undo したときに最新の履歴へ戻せるよう控えるだけにする。
         pendingClear.external = latest;
       } else {
         history = latest;
@@ -873,11 +776,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       hexIncludeHash = changes[StorageKeys.COLOR_PICKER_HEX_HASH].newValue !== false;
       $hexHashCheck.checked = hexIncludeHash;
     }
-    // /rere B1-005 修正: popup 直書き経路の主要キーを同期。
-    // 別 popup 同時開き / DevTools 操作 / background の onInstalled マイグレーション等で
-    // storage が変わったときに UI が古いままになる問題を防ぐ。すべて master トグル / 数値スライダー
-    // 系で、APPLY_SETTINGS 経路の handleApplySettings の merge 防御 (経路 C) で wipe は防御済みだが、
-    // popup 内変数と DOM 表示の stale 化が残るため二重防御として追加。
     if (changes[StorageKeys.VOLUME_BOOSTER_ENABLED]) {
       $volumeBoosterToggle.checked = changes[StorageKeys.VOLUME_BOOSTER_ENABLED].newValue === true;
       updateVolumeBoosterDimState?.();
@@ -895,13 +793,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       $volumeEqToggle.checked = changes[StorageKeys.VOLUME_BOOSTER_EQ_ENABLED].newValue === true;
       updateEqPanelState?.();
     }
-    // EQ_GAINS / EQ_PREAMP はメイン音量スライダー (LAST_GAIN) と同じく onChanged 同期から除外する:
-    // スライダードラッグ中、自身の persistEq 書き込みが storage.onChanged で同 popup に戻り、
-    // syncEqUi がドラッグ中のスライダー値を上書きする self-write feedback (カクつき) を防ぐ。
-    // EQ_GAINS / EQ_PREAMP は popup からのみ変更されるため他経路反映の必要性も低い。
-    // EQ_PRESET は離散値で feedback 連続性問題がないため、別 popup でのプリセット変更を受信したら
-    // applyPresetSelection で eqGains / eqPreamp / UI を一括同期する (preset 変更ハンドラと共通経路)。
-    // 同期後の push / persist は他 popup 側で完了済みなのでこちらは状態反映のみ。
     if (changes[StorageKeys.VOLUME_BOOSTER_EQ_PRESET]) {
       applyPresetSelection(changes[StorageKeys.VOLUME_BOOSTER_EQ_PRESET].newValue);
     }
@@ -909,8 +800,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       volumeMuted = changes[StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED].newValue === true;
       updateMuteBtnVisual?.();
     }
-    // チャンネルブロックリスト: 検索結果ページの 🚫 ボタンから追記されるため、
-    // popup を開いたまま登録された場合も一覧を即時反映する。
     if (changes[StorageKeys.SEARCH_FIXER_BLOCKED_CHANNELS]) {
       blockedChannelsRevision += 1;
       blockedChannels = SearchFixer.normalizeBlockedChannels(
@@ -941,14 +830,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (changes[StorageKeys.LOUPE_ENABLED]) {
       $loupeToggle.checked = changes[StorageKeys.LOUPE_ENABLED].newValue === true;
-      // ルーペサブ UI (zoom/size) の表示切替も追従
       updateLoupeRowVisibility?.();
     }
-    // 別の popup・設定同期などで変わった設定を、カテゴリ一覧の稼働表示にも反映する。
     refreshCategoryStatus();
   });
 
-  // ----- イベントバインド -----
   $searchFixerToggle.addEventListener("change", () => {
     updateCleanerDimState();
     updateCleanerCountBadge();
@@ -981,14 +867,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     apply({ xCleanerEnabled: $xCleanerToggle.checked });
   });
 
-  // 動画ガンマ補正・動画の回転: 動画上のオーバーレイへの表示だけを切り替える
   $videoGammaToggle.addEventListener("change", () => apply({ videoGammaEnabled: $videoGammaToggle.checked }));
   $videoRotateToggle.addEventListener("change", () => apply({ videoRotateEnabled: $videoRotateToggle.checked }));
-  // 画像ガンマ補正・画像の回転: 画像上のチップの表示だけを切り替える
   $imageGammaToggle.addEventListener("change", () => apply({ imageGammaEnabled: $imageGammaToggle.checked }));
   $imageRotateToggle.addEventListener("change", () => apply({ imageRotateEnabled: $imageRotateToggle.checked }));
 
-  // 動画黒帯除去: master toggle / モードセグメント / 拡大率スライダー
   $videoFillToggle.addEventListener("change", () => {
     updateVideoFillRowVisibility();
     apply({ videoFillEnabled: $videoFillToggle.checked });
@@ -1002,24 +885,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   $videoFillTargetSelect.addEventListener("change", () => apply({ videoFillTarget: VideoFill.normalizeTarget($videoFillTargetSelect.value) }));
 
-  // YouTube 以外の動画のゲーム画面拡大: マスタートグル（範囲は保存しないので、ほかの設定は無い）
   $videoCropToggle.addEventListener("change", () => apply({ videoCropEnabled: $videoCropToggle.checked }));
 
-  // YouTube 以外の動画の再生速度・PiP チップ: マスタートグル（速度は保存しないので、ほかの設定は無い）
   $videoToolsToggle.addEventListener("change", () => apply({ videoToolsEnabled: $videoToolsToggle.checked }));
 
-  // ルーペ: マスタートグル
   $loupeToggle.addEventListener("change", async () => {
     updateLoupeRowVisibility();
-    // loupeEnabled は APPLY_SETTINGS 経路 (background → notifyContentScripts) で伝達。
-    // zoom / size は popup の直接 storage.set + content script の storage.onChanged で同期する。
     const requestedOn = $loupeToggle.checked;
     const request = apply({ loupeEnabled: requestedOn });
     const field = JSON.stringify(["loupeEnabled", null]);
     const operation = settingOperations.get(field);
-    // ルーペ ON 時は popup を自動クローズする (ON 状態だと popup がレンズで拡大したい領域を
-    // 隠してしまうため、ゆろさん指摘 2026-05-13)。OFF 時は閉じない (連続で他の操作をする可能性)。
-    // 最新のONが保存できた場合だけ閉じ、保存失敗の復元・エラー表示を保つ。
     if (await request && requestedOn) {
       setTimeout(async () => {
         await waitForSettingsOperations();
@@ -1028,17 +903,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  // ルーペ: 倍率セグメントコントロール（ボタンの委譲クリックハンドラ）
   $loupeZoomSegment.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn || !$loupeZoomSegment.contains(btn)) return;
     const zoom = Loupe.validateZoom(btn.dataset.zoom);
     updateLoupeZoomSegment(zoom);
     savePopupSetting({ [StorageKeys.LOUPE_ZOOM]: zoom }, "loupe-zoom");
-    // 保存された zoom 変更は storage.onChanged 経由で content script に届くので apply() は不要。
   });
 
-  // ルーペ: サイズスライダー
   $loupeSizeSlider.addEventListener("input", () => {
     invalidateSettingOperation(StorageKeys.LOUPE_SIZE);
     updateLoupeSizeLabel(Loupe.clampSize(Number($loupeSizeSlider.value)));
@@ -1050,15 +922,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     savePopupSetting({ [StorageKeys.LOUPE_SIZE]: size }, "loupe-size");
   });
 
-  // 音量ブースター: マスタートグル
   $volumeBoosterToggle.addEventListener("change", () => {
     const on = $volumeBoosterToggle.checked;
     const saving = savePopupSetting({ [StorageKeys.VOLUME_BOOSTER_ENABLED]: on }, "volume-master");
     updateVolumeBoosterDimState();
     if (on) {
-      const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-      const pushed = pushVolumeNow(v).catch(logVolumeError("master-on"));
-      // 解放は増幅の送信より後にする。Firefox は保存値が OFF のままなので送らない。
+      const pushed = pushVolumeNow(volumePercent).catch(logVolumeError("master-on"));
       saving.then(async (failed) => {
         if (!failed || VOLUME_BOOSTER_VIA_MES) return;
         await pushed;
@@ -1067,7 +936,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  // 音量スライダー: input でラベル + debounced push、change（マウスアップ）で即送信
   $volumeSlider.addEventListener("input", () => {
     const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
     updateVolumeLabel(v);
@@ -1076,6 +944,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   $volumeSlider.addEventListener("change", () => {
     const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
+    updateVolumeLabel(v);
+    updateVolumeStepButtons(v);
     cancelVolumePush();
     pushVolumeNow(v).catch(logVolumeError("slider-change"));
   });
@@ -1088,18 +958,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     await pushVolumeNow(VolumeBooster.DEFAULT);
   });
 
-  // ± ボタン: NUDGE_STEP (10%) 刻みで増減する。
-  // **スライダー位置ではなく percent 側で計算する**（中央 100% を境に左右で
-  // 位置→% の割り当てが違うため、位置を ±N しても実音量は 10% 刻みにならない）。
   $volumeDownBtn?.addEventListener("click", () => nudgeVolume(-VolumeBooster.NUDGE_STEP));
   $volumeUpBtn?.addEventListener("click", () => nudgeVolume(VolumeBooster.NUDGE_STEP));
 
-  // 自動歪み防止 / ナイトモード: storage に保存 + 現在 gain を再送信して即時反映。
-  // ブースト中なら offscreen の compressor パラメータが書き換わり、UNITY (100%) なら次回ブースト時に有効。
-  // cancelVolumePush() を先頭で呼ぶのは、debounce タイマー (120ms) が古いトグル状態のまま
-  // 発火するレースを防ぐため。保存は fire-and-forget で OK（pushVolumeNow は DOM
-  // のトグル状態を直接読むので storage 書き込み完了を待つ必要がない）。
-  // /opop CL-5: 3 つの同型ハンドラを bindSubToggle で集約。
   function bindVolumeSubToggle(toggleEl, storageKey) {
     toggleEl.addEventListener("change", () => {
       cancelVolumePush();
@@ -1111,9 +972,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   bindVolumeSubToggle($volumeNightModeToggle, StorageKeys.VOLUME_BOOSTER_NIGHT_MODE_ENABLED);
   bindVolumeSubToggle($volumeBassCutToggle, StorageKeys.VOLUME_BOOSTER_BASS_CUT_ENABLED);
 
-  // ミュートボタン: クリックで volumeMuted を toggle、storage 保存、現在 gain を再 push して即時反映。
-  // ミュート ON でもスライダー値 / サブトグル設定は保持され、UNITY release 条件で AudioContext を解放しない。
-  // 音量ブースターの他のキー群と同様、background の保存キュー経由。
   $volumeMuteBtn.addEventListener("click", () => {
     if (!$volumeBoosterToggle.checked) return;
     cancelVolumePush();
@@ -1122,8 +980,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     savePopupSetting({
       [StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED]: volumeMuted,
     }, "volume-mute", { restore: VOLUME_BOOSTER_VIA_MES });
-    const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-    pushVolumeNow(v).catch(logVolumeError("mute-toggle"));
+    pushVolumeNow(volumePercent).catch(logVolumeError("mute-toggle"));
   });
 
   /**
@@ -1133,14 +990,11 @@ document.addEventListener("DOMContentLoaded", async () => {
    * トグルだけ変えても即座に効果が出る（旧仕様の「100% より上で有効」ヒントは廃止）。
    */
   async function applyCompressorTogglePush() {
-    const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-    await pushVolumeNow(v).catch(logVolumeError("compressor-toggle"));
+    await pushVolumeNow(volumePercent).catch(logVolumeError("compressor-toggle"));
   }
 
-  // ===== イコライザ (10 バンドグラフィック EQ) =====
   /** プリセット <select> の option と、プリアンプ + 10 バンドのスライダー列を生成する。 */
   function buildEqUi() {
-    // プリセット id → i18n キー対応は actions-volume.js の VolumeBooster.EQ_PRESET_I18N_KEYS が単一情報源。
     $volumeEqPreset.textContent = "";
     const ids = [...Object.keys(VolumeBooster.EQ_PRESETS), VolumeBooster.EQ_PRESET_CUSTOM];
     for (const id of ids) {
@@ -1149,7 +1003,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       opt.textContent = i18n(VolumeBooster.EQ_PRESET_I18N_KEYS[id]) || id;
       $volumeEqPreset.appendChild(opt);
     }
-    // プリアンプ + 10 バンド (VolumeBooster.EQ_BANDS 駆動で自動生成)。
     $volumeEqSliders.textContent = "";
     eqBandSliders.length = 0;
     eqPreampSlider = createEqColumn(
@@ -1157,12 +1010,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       VolumeBooster.EQ_PREAMP_MIN, VolumeBooster.EQ_PREAMP_MAX, eqPreamp,
     );
     VolumeBooster.EQ_BANDS.forEach((freq, i) => {
-      // 単位付き（32Hz / 1kHz）は aria-label とツールチップに使う。Hz は全言語共通の記号。
-      // 画面の列は 12px 文字で 1 列 約 28px しかないため、表示は単位なし（32 / 1k）にする。
       const label = freq >= 1000 ? `${freq / 1000}kHz` : `${freq}Hz`;
       const shortLabel = freq >= 1000 ? `${freq / 1000}k` : String(freq);
-      // 防御的: eqGains[i] が undefined (将来のバンド数変更 / 配列長不足) でもスライダー初期値が
-      // "undefined" 文字列にならないよう EQ_GAIN_DEFAULT (= 0) フォールバック。
       const initial = eqGains[i] ?? VolumeBooster.EQ_GAIN_DEFAULT;
       eqBandSliders.push(
         createEqColumn(label, `band-${i}`, VolumeBooster.EQ_GAIN_MIN, VolumeBooster.EQ_GAIN_MAX, initial, shortLabel),
@@ -1190,8 +1039,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     label.className = "eq-col-label";
     label.textContent = shownText;
     label.title = labelText;
-    // 現在値の数値表示。range の値は aria-valuetext で読み上げられるため、
-    // output は読み上げを増やさないよう aria-live="off" にする（暗黙の status を無効化）。
     const valueOut = document.createElement("output");
     valueOut.className = "eq-col-value";
     valueOut.setAttribute("aria-live", "off");
@@ -1266,7 +1113,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     eqPreset = VolumeBooster.normalizeEqPreset(rawPresetId);
     const presetGains = VolumeBooster.eqPresetGains(eqPreset);
     if (!presetGains) {
-      // custom / 未知 id: select の表示だけ同期 (eqGains は手動値を維持)
       $volumeEqPreset.value = eqPreset;
       return false;
     }
@@ -1283,8 +1129,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   function commitEq(tag) {
     cancelVolumePush();
     persistEq();
-    const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-    pushVolumeNow(v).catch(logVolumeError(tag));
+    pushVolumeNow(volumePercent).catch(logVolumeError(tag));
   }
 
   /** スライダー手動操作時 (input 連続発火): プリセットを custom に切替 + debounce push のみ。
@@ -1292,8 +1137,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   function markEqCustom() {
     eqPreset = VolumeBooster.EQ_PRESET_CUSTOM;
     $volumeEqPreset.value = VolumeBooster.EQ_PRESET_CUSTOM;
-    const v = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-    scheduleVolumePush(v);
+    scheduleVolumePush(volumePercent);
   }
 
   /** EQ トグル / プリセット / スライダーのイベントをバインドする (buildEqUi 後に 1 回だけ呼ぶ)。 */
@@ -1339,7 +1183,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   bindFeatureInputs(ttFeatureInputs, updateTtCleanerCountBadge, "tiktokCleanerFeatures");
   bindFeatureInputs(xFeatureInputs, updateXCleanerCountBadge, "xCleanerFeatures");
 
-  // ----- DOM 構築 -----
 
   /**
    * メニュー/UI カテゴリの先頭に挿入する「ホーム列数」行を構築する。
@@ -1418,7 +1261,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       empty.textContent = i18n("sfBlockedChannelsEmpty");
       listEl.appendChild(empty);
       if (focusedIndex >= 0) {
-        // 除外一覧が空になって押したボタンが消えたら、一覧を含む群の見出しボタンへ戻す。
         const listId = listEl.closest(".cat-list")?.id;
         if (listId) document.querySelector(`#featureCategories [aria-controls="${listId}"]`)?.focus();
       }
@@ -1457,14 +1299,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         action: "UPDATE_BLOCKED_CHANNELS", operation: "remove", key,
       });
       if (!result?.ok) throw new Error(result?.error || "storage-failed");
-      // 通知は常に優先し、通知がない場合は新しい成功応答の全件スナップショットを使う。
       if (blockedChannelsRevision === requestRevision && requestSequence > blockedChannelsAppliedSequence) {
         blockedChannels = SearchFixer.normalizeBlockedChannels(result.channels);
         blockedChannelsAppliedSequence = requestSequence;
       }
     } catch (err) {
-      // 書き込み失敗時はローカル state を楽観更新しない: storage 上はブロックが残ったまま
-      // 一覧から消えると「解除できたのに検索結果でフィルタされ続ける」不整合になる。
       logStorageError("blocked-channels-remove")(err);
       notifyApplyError();
     }
@@ -1495,7 +1334,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     name.textContent = i18n(`${messageKeyPrefix}${item.key}_label`);
     text.appendChild(name);
 
-    // 名前だけをアクセシブルネームにし、説明は aria-describedby で結ぶ（<label> 全体を名前にしない）。
     const descMessage = i18n(`${messageKeyPrefix}${item.key}_desc`);
     let descId = "";
     if (descMessage) {
@@ -1611,7 +1449,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (line.trim().length > SearchFixer.NG_WORDS_MAX_LINE_LENGTH) errors.push(i18n("sfNgWordsErrTooLong", String(index + 1)));
     });
     if (lines.length > SearchFixer.NG_WORDS_MAX_LINES) errors.push(i18n("sfNgWordsErrTooMany", String(SearchFixer.NG_WORDS_MAX_LINES)));
-    // 行数・行長の超過分を除いても削られるなら、総バイト数の超過。
     const sized = lines.filter((line) => line.length <= SearchFixer.NG_WORDS_MAX_LINE_LENGTH)
       .slice(0, SearchFixer.NG_WORDS_MAX_LINES);
     if (SearchFixer.normalizeNgWords(sized).length < sized.length) errors.push(i18n("sfNgWordsErrBytes"));
@@ -1626,7 +1463,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("ngWordsCount").textContent = i18n("sfNgWordsCount", String(lines.length), String(regexCount));
     input.setAttribute("aria-invalid", String(errors.length > 0));
     const status = document.getElementById("ngWordsStatus");
-    // 行ごとのエラーは先頭の数件だけ出す。同じ内容は書き直さない（読み上げの繰り返しを避ける）。
     const text = errors.length > 0 ? errors.slice(0, 5).join("\n") : message;
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle("is-error", errors.length > 0);
@@ -1653,7 +1489,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   function keepNgWordsDraft() {
     const input = document.getElementById("ngWordsInput");
     if (!input || input.value === ngWordsBaseText) return;
-    // 空白・改行・重複だけの違いは控えない（戻すと、同期で届いた語を古い内容で上書きできてしまう）。
     const { lines, errors } = checkNgWords(input.value);
     if (errors.length === 0 && JSON.stringify(lines) === JSON.stringify(checkNgWords(ngWordsBaseText).lines)) return;
     sessionStorage.setItem(NG_WORDS_DRAFT_KEY, input.value);
@@ -1666,7 +1501,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       draft = sessionStorage.getItem(NG_WORDS_DRAFT_KEY);
       sessionStorage.removeItem(NG_WORDS_DRAFT_KEY);
-    } catch { /* sessionStorage が使えなければ保存値のまま続ける */ }
+    } catch { }
     const input = document.getElementById("ngWordsInput");
     if (draft === null || !input) return;
     input.value = draft;
@@ -1686,7 +1521,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     let message = "";
     try {
       await savePopupStorage({ [StorageKeys.SEARCH_FIXER_NG_WORDS]: lines });
-      // 保存中に変更通知が届いていたら、その値を優先する。
       if (ngWordsRevision === revision) savedNgWords = lines;
       ngWordsBaseText = submitted;
       message = i18n("sfNgWordsSaved");
@@ -1696,7 +1530,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     ngWordsSaving = false;
     refreshNgWordsEditor(message);
-    // 押せなくなったボタンからフォーカスが外れるので、入力欄へ戻す。
     if (hadFocus && document.getElementById("ngWordsSave").disabled) input.focus();
   }
 
@@ -1712,13 +1545,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       list.appendChild(_buildFeatureRow(item, inputMap, idPrefix, messageKeyPrefix));
       const more = _buildFeatureMore(item, messageKeyPrefix);
       if (more) list.appendChild(more);
-      // どのトグルの欄かが分かるように、対応する行のすぐ下に置く。
-      // （どちらも YouTube 機能拡張だけの項目 / 除外一覧の描画は stored 読込後の renderBlockedChannels）
       if (item.key === "ngWords") _buildNgWordsEditor(list);
       if (item.key === "channelBlocklist") _buildBlockedChannelsManager(list);
     }
-    // menu_ui カテゴリの先頭にホーム列数行を挿入（Shorts サイドバーメニューより上）。
-    // （Instagram / TikTok クリーナーには menu_ui カテゴリが無いため呼ばれない / カテゴリ集合次第で安全）
     if (cat.id === "menu_ui") {
       _buildGridItemsRow(list);
     }
@@ -1737,7 +1566,6 @@ document.addEventListener("DOMContentLoaded", async () => {
    */
   function _buildAccordionCategories(rootEl, categories, features, inputMap, idPrefix, messageKeyPrefix, options = {}) {
     const { collapsible = false, groupKey = "" } = options;
-    // menu_ui カテゴリは features が空でもホーム列数行を含めるため空チェックの除外対象。
     const cats = categories.filter((cat) =>
       cat.id === "menu_ui" || features.some((f) => f.category === cat.id));
     const showHeads = cats.length > 1;
@@ -1851,14 +1679,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  // /opop CL-4: 3 cleaner system (YouTube / Instagram / TikTok) で同型だった
-  // Badge / Dim / DOM 構築の 9 関数を 3 ヘルパー化して DRY 化。section title の grp-pill に
-  // 「ON 数 / 全数 機能」を集約表示する。
   function updateCleanerPill($pill, inputMap, $master) {
     if (!$pill) return;
     let on = 0;
     for (const input of inputMap.values()) if (input.checked) on++;
-    // マスターが ON なのにサブ機能が 0 件なら、何も起きない状態だと文字と枠で示す（既定値は変えない）。
     const nothingActive = Boolean($master?.checked) && on === 0;
     $pill.classList.toggle("is-warn", nothingActive);
     $pill.textContent = nothingActive
@@ -1896,7 +1720,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   function updateIgCleanerCountBadge() {
     updateCleanerPill($instagramCleanerPill, igFeatureInputs, $instagramCleanerToggle);
     refreshInstagramCategoryCounts?.();
-    // 親の変更・復元・外部からの更新のどれでもここを通るので、依存関係の表示もここで揃える。
     _updateFeatureDependencies(IG_FEATURE_DEPENDENCIES, igFeatureInputs, igDependencyNotes);
   }
   function updateIgCleanerDimState() { updateCleanerDim($igFeatureCategories, $instagramCleanerToggle); }
@@ -1934,7 +1757,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         updateWidthState();
       });
     }
-    // 「記事の幅」は、新しい記事レイアウトか「本文を指定幅に収める」が ON のときだけ効く。状態に合わせて理由を示す。
     let widthSlider = null, widthNote = null, widthButtons = [];
     const updateWidthState = () => {
       if (!widthSlider) return;
@@ -2038,7 +1860,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           const note = document.createElement("p"); note.className = "fr-desc wikipedia-option-note";
           note.id = "wikipedia-note-" + key;
           input.setAttribute("aria-describedby", note.id); section.append(note);
-          // 幅と一緒に働くトグルは、幅のすぐ下に置く（保存キーは変えない）。
           const narrow = inputs.get("narrowContent")?.closest(".feature-row");
           if (narrow) section.append(narrow);
           widthSlider = input; widthNote = note; widthButtons = presetButtons.map(([button]) => button);
@@ -2047,7 +1868,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       appearanceRoot.append(section);
     }
-    // 外観だけを既定に戻す。機能トグルとマスターは変えない。
     document.getElementById("wikipediaReset")?.addEventListener("click", () => {
       const defaults = WikipediaReader.DEFAULT_APPEARANCE;
       for (const [key, value] of Object.entries(defaults)) wikipediaAppearanceSetters.get(key)?.(value);
@@ -2114,7 +1934,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function updateXCleanerCountBadge() {
     updateCleanerPill($xCleanerPill, xFeatureInputs, $xCleanerToggle);
-    // 親の変更・復元・外部からの更新のどれでもここを通るので、依存関係の表示もここで揃える。
     updateXFeatureDependencies();
   }
   function updateXCleanerDimState() { updateCleanerDim($xFeatureCategories, $xCleanerToggle); }
@@ -2126,7 +1945,7 @@ document.addEventListener("DOMContentLoaded", async () => {
    *
    * クリーナータブと違い「単一マスター + 動的 FEATURES」ではなく、オーディオ / 映像の
    * 2 つの静的セクション（各自マスタートグルを持つ）を縦積みしているため、
-   * FEATURES ベースの _buildSubTabbedCategories ではなく、既存セクションの表示切替で実装する。
+   * FEATURES ベースの _buildAccordionCategories ではなく、既存セクションの表示切替で実装する。
    * サブタブの見た目（.cat-subtabs / .cat-subtab）はクリーナーと共通の CSS を再利用する。
    * オーディオセクションは Firefox でも表示する (音量ブースターは MES 経路で提供、2026-07-02)。
    */
@@ -2134,8 +1953,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const panel = document.getElementById("panelTune");
     if (!panel) return;
 
-    // icon は popup.html のアイコンスプライトの symbol id（`ic-<icon>`）。
-    // id は POPUP_LAST_SUBTAB に保存される識別子なので、並び替えても変えない。
     const defs = [
       { id: "audio",  icon: "volume", labelKey: "groupAudio",  sectionId: "audioGroupSection" },
       { id: "video",  icon: "film",   labelKey: "groupVideo",  sectionId: "videoGroupSection" },
@@ -2175,10 +1992,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       (i, on) => entries[i].section.classList.toggle("tune-section-hidden", !on));
   }
 
-  // ----- 適用 -----
   async function apply(patch) {
     const seq = ++applySeq;
-    // 別設定の操作を独立させ、同じサブ機能の新しい操作だけが古い復元を失効させる。
     const fields = Object.entries(patch).flatMap(([key, value]) =>
       value && typeof value === "object" && !Array.isArray(value)
         ? Object.keys(value).map((child) => [key, child]) : [[key, null]]);
@@ -2217,12 +2032,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function waitForSettingsOperations() {
-    // 失敗時の保存値再取得と通知まで待つ。待機中に始まった要求も完了対象に含める。
     while (pendingSettingsOperations.size) await Promise.all([...pendingSettingsOperations]);
   }
 
   function invalidateSettingOperation(key, child = null) {
-    // ドラッグ中も、次のchangeによる保存を待たず以前の復元を失効させる。
     settingOperations.set(JSON.stringify([key, child]), null);
   }
 
@@ -2233,10 +2046,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const notifications = new Map(keys.map((key) => [key, settingNotifications.get(key)]));
     let saved;
     try { saved = await chrome.storage.local.get(keys); }
-    catch { return fields.some(isCurrent); } // 読取にも失敗した場合は保存値を推測しない。
+    catch { return fields.some(isCurrent); }
     for (const [key, child] of fields) {
       if (settingOperations.get(JSON.stringify([key, child])) !== seq) continue;
-      // get の処理中に届いた通知のほうが新しい。
       const notification = settingNotifications.get(key);
       const value = notification !== notifications.get(key) ? notification.newValue : saved[key];
       restoreSettingUi(key, value, child);
@@ -2244,9 +2056,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     return fields.some(isCurrent);
   }
 
-  // popup が直接保存する設定。APPLY_SETTINGS と同じ世代管理に載せ、失敗は通知して保存値へ戻す。
-  // restore: false は、音が保存と別の経路で変わり、表示を戻すと食い違う項目。
-  // 返り値は「保存に失敗し、後続の操作も無い」。
   async function savePopupSetting(data, context, { restore = true } = {}) {
     const token = Symbol(context);
     const fields = Object.keys(data).map((key) => [key, null]);
@@ -2257,7 +2066,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       return false;
     } catch (err) {
       logStorageError(context)(err);
-      // 音量のドラッグ中は、change の保存結果に任せる。
       if (volumeDragging && StorageKeys.VOLUME_BOOSTER_LAST_GAIN in data) return false;
       const current = restore
         ? await restoreFailedSettings(fields, token)
@@ -2292,7 +2100,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (settingOperations.get(field) === token) unsavedFields.delete(field);
     }
     if (unsavedFields.size > 0 || $status.textContent !== i18n("applyError")) return;
-    // showStatus は文が空でも成功の帯（✓）を出すので使わない。
     unsavedFields = null;
     $status.textContent = "";
     $status.className = "footer-status";
@@ -2391,7 +2198,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       eqPreamp = VolumeBooster.clampEqPreamp(value);
       syncEqUi();
     } else if (key === StorageKeys.VOLUME_BOOSTER_EQ_PRESET) {
-      // ゲインは別のキーで戻すので、ここではプリセット名だけを戻す。
       eqPreset = VolumeBooster.normalizeEqPreset(value);
       syncEqUi();
     }
@@ -2422,14 +2228,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (checkbox.checked) parts.push(i18n(messageKey));
     }
     if (parts.length === 0) return i18n("applyOkAllStopped");
-    // ✓ 記号は通知の ::before が出すので本文には付けない。
     return parts.join(i18n("applyOkSeparator"));
   }
 
-  // ----- 動画黒帯除去 ヘルパー -----
-  // モニター選択ドロップダウンを VideoFill.PRESETS から optgroup 付きで構築する
-  // （「縦横比」「解像度」の 2 グループ）。動画側の縦横比は content script が自動検出するので
-  // ここで選ぶのは「お使いのモニター」だけ。
   function buildVideoFillTargetSelect() {
     for (const group of VideoFill.GROUPS) {
       const items = VideoFill.PRESETS.filter((p) => p.group === group.id);
@@ -2455,12 +2256,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     $videoFillModeSegment.querySelectorAll(".seg-btn").forEach((btn) => {
       const active = btn.dataset.mode === m;
       btn.classList.toggle("is-active", active);
-      // 見た目だけでなく支援技術にも選択中のモードを伝える（ルーペの倍率ボタンと同じ属性）。
       btn.setAttribute("aria-pressed", String(active));
     });
   }
 
-  // ----- ルーペ ヘルパー -----
   function updateLoupeRowVisibility() {
     $loupeRow.classList.toggle("hidden", !$loupeToggle.checked);
   }
@@ -2484,8 +2283,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     $loupeSizeSlider.setAttribute("aria-valuetext", $loupeSizeValue.textContent);
   }
 
-  // ----- 音量ブースター ヘルパー -----
   function updateVolumeLabel(v) {
+    volumePercent = v;
     $volumeValue.textContent = `${v}%`;
     $volumeSlider.setAttribute("aria-valuetext", $volumeValue.textContent);
     refreshCategoryStatus();
@@ -2497,9 +2296,8 @@ document.addEventListener("DOMContentLoaded", async () => {
    * 1 クリック 1 送信にする（連打しても最後の値で収束する）。
    */
   function nudgeVolume(delta) {
-    const current = VolumeBooster.sliderPositionToPercent($volumeSlider.value);
-    const next = VolumeBooster.nudgePercent(current, delta);
-    if (next === current) return;  // 端に達していれば何もしない
+    const next = VolumeBooster.nudgePercent(volumePercent, delta);
+    if (next === volumePercent) return;
     cancelVolumePush();
     $volumeSlider.value = String(VolumeBooster.percentToSliderPosition(next));
     updateVolumeLabel(next);
@@ -2507,16 +2305,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     pushVolumeNow(next).catch(logVolumeError("volume-nudge"));
   }
 
-  /** 上限 / 下限に達した ± ボタンを無効化する（押しても何も起きない状態を見た目で示す）。 */
+  /**
+   * ± ボタンの状態。マスター OFF は disabled、上限 / 下限は aria-disabled（disabled にするとフォーカスが失われる。
+   * 押しても nudgeVolume が何もしない）。
+   */
   function updateVolumeStepButtons(percent) {
     const p = VolumeBooster.clampValue(percent);
     const masterOff = !$volumeBoosterToggle.checked;
-    if ($volumeDownBtn) $volumeDownBtn.disabled = masterOff || p <= VolumeBooster.MIN;
-    if ($volumeUpBtn) $volumeUpBtn.disabled = masterOff || p >= VolumeBooster.MAX;
+    for (const [button, atLimit] of [[$volumeDownBtn, p <= VolumeBooster.MIN], [$volumeUpBtn, p >= VolumeBooster.MAX]]) {
+      if (!button) continue;
+      button.disabled = masterOff;
+      if (!masterOff && atLimit) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
+    }
   }
 
   function setVolumeHint(text, isError = false) {
-    // role="status" なので、同じ文は書き直さない（読み上げをくり返さない）。
     if ($volumeHint.textContent !== (text ?? "")) $volumeHint.textContent = text ?? "";
     $volumeHint.className = isError ? "volume-hint error" : "volume-hint";
   }
@@ -2526,12 +2330,9 @@ document.addEventListener("DOMContentLoaded", async () => {
    * スライダー連続ドラッグ時の getMediaStreamId 連打を抑制する。
    */
   let volumePushTimer = null;
-  // input 経由の送信から、確定する操作（cancelVolumePush）までの間。
   let volumeDragging = false;
   function scheduleVolumePush(value) {
     volumeDragging = true;
-    // 復元は Firefox だけ。保存値の読取中の復元が、ドラッグ中の値を巻き戻さないようにする。
-    // Chrome は通知だけなので、失効させると別の項目の失敗を知らせ損ねる。
     if (VOLUME_BOOSTER_VIA_MES) {
       for (const key of [StorageKeys.VOLUME_BOOSTER_LAST_GAIN, StorageKeys.VOLUME_BOOSTER_EQ_ENABLED,
         StorageKeys.VOLUME_BOOSTER_EQ_GAINS, StorageKeys.VOLUME_BOOSTER_EQ_PREAMP,
@@ -2570,13 +2371,8 @@ document.addEventListener("DOMContentLoaded", async () => {
    */
   async function pushVolumeNow(value) {
     if (!$volumeBoosterToggle.checked) return;
-    // popup 側で必ず VolumeBooster.clampValue を通して storage に範囲外値が
-    // 紛れ込むのを防ぐ (二重防御 /rere B1-S1-1)。
     const clamped = VolumeBooster.clampValue(value);
-    // popup クローズ後の orphan await から戻ったときに DOM が detached になっている
-    // ケースは storage 書き込みも副作用ゼロ路に倒して終了 (/rere B1-S2-1)。
     if (!document.body?.isConnected) return;
-    // 音量関連キー (last gain + サブトグル 3 + ミュート) を storage に永続化 (popup 復元 + background の autoApplyVolumeBooster 用)。
     const volumeRecord = {
       [StorageKeys.VOLUME_BOOSTER_LAST_GAIN]: clamped,
       [StorageKeys.VOLUME_BOOSTER_ANTI_CLIP_ENABLED]: $volumeAntiClipToggle.checked,
@@ -2585,26 +2381,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       [StorageKeys.VOLUME_BOOSTER_MUTED_ENABLED]: volumeMuted,
     };
     if (VOLUME_BOOSTER_VIA_MES) {
-      // Firefox MES 経路は音声制御メッセージを送らないため、EQ の live 値 (ドラッグ中含む) も
-      // storage 経由で content script に届ける。Chrome 経路では message payload に載せ、
-      // storage への EQ 永続化は commitEq の persistEq に任せる。self-write feedback 回避の
-      // 非対称設計は維持される (popup 自身は EQ_GAINS / EQ_PREAMP の onChanged 同期をしない)。
       volumeRecord[StorageKeys.VOLUME_BOOSTER_EQ_ENABLED] = $volumeEqToggle.checked;
       volumeRecord[StorageKeys.VOLUME_BOOSTER_EQ_GAINS] = eqGains.slice();
       volumeRecord[StorageKeys.VOLUME_BOOSTER_EQ_PREAMP] = eqPreamp;
       volumeRecord[StorageKeys.VOLUME_BOOSTER_EQ_PRESET] = eqPreset;
     }
-    // 保存完了は待たず、tabCapture の user gesture を伴う送信を続ける。
     savePopupSetting(volumeRecord, "volume-pushVolumeNow", { restore: VOLUME_BOOSTER_VIA_MES });
 
     if (VOLUME_BOOSTER_VIA_MES) {
-      // Firefox MES 経路: storage 書き込みが唯一のトリガー。全タブの volume-booster-mes.js が
-      // storage.onChanged で自動適用するため、active tab 取得も音声制御メッセージも不要。
       setVolumeHint("");
       return;
     }
 
-    // tabCapture 経路 (background → offscreen) で active tab を boost する (全サイト一律)。
     const tab = await getActiveHttpTab();
     if (!document.body?.isConnected) return;
     if (!tab) {
@@ -2649,15 +2437,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (s.includes("invalid-tab-id")) return i18n("volumeErrorInvalidTab");
     if (s.includes("offscreen-unavailable")) return i18n("volumeErrorOffscreenUnavailable");
     if (s.includes("invalid-stream-id")) return i18n("volumeErrorInvalidStream");
-    // B1-B2 対策: getVolumeBoosterGain の await 中にタブが閉じられた race で
-    // 「No tab with id」「Cannot find tab」等が返るケースを明示的に翻訳する。
     if (/no tab|cannot find.*tab|tab.*not found|invalid.*tab|tab-closed/i.test(s)) {
       return i18n("volumeErrorTabClosed");
     }
     if (/Tab capture not granted|user gesture/i.test(s)) {
       return i18n("volumeErrorUserGesture");
     }
-    // 「Cannot capture a tab with an active stream.」は使えないページではなく、別のキャプチャとの競合。
     if (/active stream/i.test(s)) {
       return i18n("volumeErrorInvalidStream");
     }
@@ -2667,15 +2452,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (/permission/i.test(s)) {
       return i18n("volumeErrorPermission");
     }
-    // 不明なエラー: ユーザーには汎用メッセージのみ提示し、原文は DevTools console に。
-    // raw error text を UI に出すと内部実装が漏れるため意図的に隠す。
     console.warn("[Vuora popup] Unknown volume error:", s);
     return i18n("volumeErrorUnknown");
   }
 
   function updateVolumeBoosterDimState() {
     const off = !$volumeBoosterToggle.checked;
-    // OFF のあいだは詳細設定を畳み、代わりに 1 行の案内を出す（#videoFillRow と同じ .hidden 方式）。
     $volumeRow.classList.toggle("hidden", off);
     $volumeOffNote.hidden = !off;
     $volumeSlider.disabled = off;
@@ -2685,7 +2467,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if ($volumeEqToggle) $volumeEqToggle.disabled = off;
     updateEqPanelState();
     if ($volumeMuteBtn) $volumeMuteBtn.disabled = off;
-    updateVolumeStepButtons(VolumeBooster.sliderPositionToPercent($volumeSlider.value));
+    updateVolumeStepButtons(volumePercent);
   }
 
   /**
@@ -2725,17 +2507,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function showStatus(msg, type) {
-    // 別の通知に置き換わったら、保存の成功では消さない（同じ文の APPLY_SETTINGS の失敗も含む）。
     unsavedFields = null;
     $status.textContent = msg;
-    // CSS が描くのは ok / error の 2 種だけ。それ以外は不可視になるので見た目をここで寄せる。
     const tone = { warn: "error", "": "ok" }[type] ?? type;
     $status.className = "footer-status " + tone;
     if (statusTimer) clearTimeout(statusTimer);
     statusTimer = null;
-    // 失敗は次の通知で置き換わるまで残し、操作位置でも読み取れるようにする。
     if (type === "error") return;
-    // 警告は文を読める長さだけ出して消す（残し続けると、直した後も下端の帯が操作部品に重なる）。
     statusTimer = setTimeout(() => {
       $status.textContent = "";
       $status.className = "footer-status";
@@ -2743,9 +2521,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, type === "warn" ? 5000 : 1500);
   }
 
-  // ============================================================
-  // ===== カラーピッカーの関数群 =====
-  // ============================================================
 
   /**
    * EyeDropper API を起動して画面上の色を採取する。
@@ -2767,11 +2542,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!hex) throw new Error("invalid_color");
 
       const entry = { hex, ts: Date.now() };
-      // 先にストレージへ書く（popup が消えても復旧可能）
       try {
-        // 削除の保留中なら先に確定し、追加した色が後から消されないようにする。
         if (!(await commitPendingClear())) {
-          // 削除の失敗は通知済み。追加へ進まず、取った色の表示だけ行う。
           setCurrentColor(hex);
           $pickerNote.textContent = i18n("pickerNoteRetake");
           return;
@@ -2786,8 +2558,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       setCurrentColor(hex, { time: entry.ts });
       renderHistory();
 
-      // 既定形式で自動コピー（クリップボード書き込みは EyeDropper のユーザー
-      // ジェスチャ範囲内なので Permission policy 下でも通る）
       const { text, label } = formatColor(hex, defaultFormat, { includeHash: hexIncludeHash });
       try {
         await navigator.clipboard.writeText(text);
@@ -2798,7 +2568,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       $pickerNote.classList.remove("is-error");
       $pickerNote.textContent = i18n("pickerNoteRetake");
     } catch (err) {
-      // ユーザーがキャンセル (AbortError) は静かに戻す
       if (err && err.name === "AbortError") {
         $pickerNote.textContent = i18n("pickerNoteCancelled");
       } else {
@@ -2812,7 +2581,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   /** 履歴の全削除。画面だけ先に空にして、Undo の猶予のあいだは background へ削除を送らない。 */
   function onClearHistory() {
-    // 保留中の二重押しと、空の履歴への操作は何もしない（削除要求を 2 回送らない）。
     if (pendingClear || history.length === 0) return;
     pendingClear = {
       snapshot: history,
@@ -2825,7 +2593,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderHistory();
     $undoToastText.textContent = i18n("historyClearedToast");
     $undoToast.hidden = false;
-    // 削除ボタンは空になって無効化されるので、キーボード操作が途切れないよう Undo へ移す。
     $undoToastBtn.focus();
   }
 
@@ -2864,21 +2631,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!pending) return true;
     clearTimeout(pending.timer);
     pendingClear = null;
-    // Undo ボタンにフォーカスがあるまま帯が消えると body へ落ちる。確定直後は履歴が空で削除ボタンが
-    // 無効なので、そこへは戻さず、履歴の見出し（tabindex=-1）へ移す。
     const hadFocus = document.activeElement === $undoToastBtn;
     hideUndoToast();
     if (hadFocus) {
       const target = $clearHistoryBtn.disabled ? document.getElementById("historyHeading") : $clearHistoryBtn;
       target?.focus();
     }
-    // 保留中に他所で履歴が変わっていたら、他所で増えた色まで消さないよう削除を送らず、他所の履歴を見せる。
     if (pending.external) {
       restoreClearedView(pending);
       showStatus(i18n("pickerHistoryChangedElsewhere"), "warn");
       return true;
     }
-    // 確定済みだが送信が済んでいない間は印を立て、閉じる時点で直送できるようにする。
     clearUnsent = true;
     try {
       await updateHistory("clear");
@@ -2903,14 +2666,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (pending) {
       clearTimeout(pending.timer);
       pendingClear = null;
-      // 通常のタブで非表示になっただけの場合に、確定済みの「元に戻す」帯が残らないよう閉じる。
       hideUndoToast();
-      // 保留中に他所で履歴が変わっていたら、確定時と同じく削除を送らない。
       if (pending.external) return;
     }
     try {
       Promise.resolve(chrome.runtime.sendMessage({ action: "UPDATE_COLOR_HISTORY", operation: "clear" })).catch(() => {});
-    } catch { /* 拡張機能の接続が切れていれば送れない。閉じる途中なので何もできない */ }
+    } catch { }
   }
 
   async function onFormatChange(ev) {
@@ -2936,7 +2697,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       await navigator.clipboard.writeText(text);
       const glyph = btn.querySelector(".copy-btn-glyph");
       if (glyph) {
-        // 押した結果を記号ではなく文字で返す（"✓" だけだと成功したのか分からない）
         btn.classList.add("is-copied");
         glyph.textContent = i18n("copyBtnDone") || glyph.textContent;
         setTimeout(() => {
@@ -2967,7 +2727,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     input.classList.remove("is-invalid");
-    // 未確定のプレビューなので採取時刻は持たせない（No. / 時刻は "—" になる）
     setCurrentColor(hex, { time: null, source: input });
   }
 
@@ -3004,7 +2763,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     syncValueInputs(currentHex);
   }
 
-  // ---------- 調色パレット ----------
 
   /**
    * パレットの HSV を確定して現在色に反映する。ドラッグ中に何度も呼ばれるので
@@ -3016,7 +2774,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const hex = ColorPicker.rgbToHex(
       ColorPicker.hsvToRgb(paletteHsv.h, paletteHsv.s, paletteHsv.v)
     );
-    // 調色の途中経過なので採取時刻は持たせない（No. / 時刻は "—" のまま）
     setCurrentColor(hex, { time: null, fromPalette: true });
   }
 
@@ -3027,7 +2784,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     $paletteThumb.style.left = `${paletteHsv.s}%`;
     $paletteThumb.style.top = `${100 - paletteHsv.v}%`;
     if ($paletteHue.value !== String(paletteHsv.h)) $paletteHue.value = String(paletteHsv.h);
-    // 各軸は標準 range として操作でき、2D 面・色コード入力とも同じ HSV を共有する。
     for (const [input, value, $out] of [
       [$paletteSaturation, paletteHsv.s, $paletteSaturationValue],
       [$paletteBrightness, paletteHsv.v, $paletteBrightnessValue],
@@ -3037,7 +2793,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       input.setAttribute("aria-valuetext", text);
       $out.textContent = text;
     }
-    // 色相は度で表示する（° は全言語共通の記号）。
     const hueText = `${paletteHsv.h}°`;
     $paletteHue.setAttribute("aria-valuetext", hueText);
     $paletteHueValue.textContent = hueText;
@@ -3047,7 +2802,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       : "— — —";
     if ($palettePill.textContent !== paletteText) $palettePill.textContent = paletteText;
     $paletteAddBtn.disabled = !currentHex;
-    $paletteResetBtn.disabled = !paletteBaseHex || paletteBaseHex === currentHex;
+    $paletteResetBtn.disabled = !paletteBaseHex;
+    if (paletteBaseHex && paletteBaseHex === currentHex) $paletteResetBtn.setAttribute("aria-disabled", "true");
+    else $paletteResetBtn.removeAttribute("aria-disabled");
   }
 
   /** ポインタ座標 → 彩度（横）・明度（縦）。色相はスライダー側が持つので変えない。 */
@@ -3062,13 +2819,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   function onPalettePointerDown(ev) {
     ev.preventDefault();
     palettePointerId = ev.pointerId;
-    // エリア外へドラッグしても追従させるため pointer capture を取る。
-    // 取得可否はドラッグ継続の条件にしない（capture が張れない環境でも
-    // エリア内のドラッグは palettePointerId だけで成立させる）。
     try {
       $paletteArea.setPointerCapture(ev.pointerId);
     } catch {
-      /* capture 不可でも続行 */
     }
     $paletteArea.focus();
     paletteFromPointer(ev);
@@ -3076,8 +2829,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function onPalettePointerMove(ev) {
     if (palettePointerId !== ev.pointerId) return;
-    // capture が張れない環境でエリア外に pointerup が落ちた場合の取りこぼし対策。
-    // ボタンが離れていたらドラッグ終了とみなす（押していないのに追従するのを防ぐ）。
     if (ev.buttons === 0) {
       palettePointerId = null;
       return;
@@ -3093,7 +2844,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         $paletteArea.releasePointerCapture(ev.pointerId);
       }
     } catch {
-      /* 解放済み / capture 未取得なら何もしない */
     }
   }
 
@@ -3120,8 +2870,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function onPaletteReset() {
-    if (!paletteBaseHex) return;
-    // fromPalette を渡さないので paletteHsv / paletteBaseHex も基準色へ再同期される
+    if (!paletteBaseHex || paletteBaseHex === currentHex) return;
     setCurrentColor(paletteBaseHex, { time: null });
   }
 
@@ -3131,8 +2880,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!norm) return;
     const entry = { hex: norm, ts: Date.now() };
     try {
-      // 削除の保留中なら先に確定し、追加した色が後から消されないようにする。
-      // 失敗の通知を残したまま、追加へ進まない。
       if (!(await commitPendingClear())) return;
       await updateHistory("add", entry);
     } catch {
@@ -3152,13 +2899,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     const ts = Number(btn.getAttribute("data-ts"));
     setCurrentColor(hex, { time: Number.isFinite(ts) ? ts : null });
 
-    // 履歴クリックでも既定形式で自動コピー
     const { text, label } = formatColor(hex, defaultFormat, { includeHash: hexIncludeHash });
     try {
       await navigator.clipboard.writeText(text);
       showStatus(i18n("copyOkToast", label, text), "ok");
     } catch {
-      // コピーできなかった値は、手で写せるよう失敗の文の後ろに添える。
       showStatus(`${i18n("copyFailToast")} ${i18n("copyToast", label, text)}`, "warn");
     }
   }
@@ -3178,7 +2923,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     paletteHsv = { h: 0, s: 0, v: 0 };
     paletteBaseHex = null;
     renderPalette();
-    // i18n が引けない異常時でも欄が空白にならないよう "—" に倒す
     $specimenNo.textContent = i18n("specimenNoEmpty") || "—";
     $specimenTime.textContent = i18n("specimenTimeEmpty") || "—";
     $specimenPill.textContent = i18n("specimenPillEmpty") || "—";
@@ -3232,7 +2976,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     syncValueInputs(norm, { source });
     if (!fromPalette) {
-      // 外から入ってきた色（採取 / 貼り付け / 履歴 / リセット）はパレットの基準点になる
       paletteHsv = ColorPicker.hexToPaletteHsv(norm, paletteHsv);
       paletteBaseHex = norm;
     }
@@ -3246,8 +2989,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function renderCurrentHistory(time = history[findHistoryIndex(history, currentHex)]?.ts ?? null) {
     if (!currentHex) return;
-    // 履歴に入っている色は「履歴 01」、未保存のプレビューは「未保存」と言い切る
-    // （旧 "No. — —" は履歴番号なのか何なのか伝わらなかった）
     const idx = findHistoryIndex(history, currentHex);
     const no = String(idx + 1).padStart(2, "0");
     const specimenNo =
@@ -3300,9 +3041,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
-// ============================================================================
-// カラーピッカー: 純関数ヘルパー（DOM/storage に依存しないので IIFE 外に切り出し）
-// ============================================================================
 
 /**
  * 受け取った任意の値を `#rrggbb` 6 桁小文字形式に正規化する。不正な入力は null。
@@ -3387,7 +3125,7 @@ function findHistoryIndex(list, hex) {
   return list.findIndex((it) => it.hex === norm);
 }
 
-/** タイムスタンプを popup 用にコンパクトな文字列にする。当日は HH:mm のみ。 */
+/** タイムスタンプを popup 用にコンパクトな文字列にする。当日は HH:mm のみ、ほかは表示言語の順序で月日と時刻。 */
 function formatTime(ts) {
   if (!Number.isFinite(ts)) return "—";
   const d = new Date(ts);
@@ -3399,5 +3137,7 @@ function formatTime(ts) {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
   if (sameDay) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return `${d.getMonth() + 1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  formatTime.formatter ??= new Intl.DateTimeFormat(chrome.i18n.getUILanguage(),
+    { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return formatTime.formatter.format(d);
 }

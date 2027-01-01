@@ -9,7 +9,6 @@ param(
     [Net.Http.HttpMessageHandler]$HttpHandler
 )
 $ErrorActionPreference = 'Stop'
-# 公開パラメーターと HTTP handler 契約を維持し、処理本体は同梱 .NET で動かす。
 $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Publish-Amo.cs'))
 $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($source)))
 $namespace = "Kagayoi.Amo_$hash"

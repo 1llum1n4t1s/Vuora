@@ -163,9 +163,6 @@ describe("compactMessages", () => {
   }
 });
 
-// 押し下げ判定: readJson / loadConfig は fs（一時フォルダーの実ファイル）を読むのが対象そのもの。
-// 数バイトの JSON なので 1 件 1 ms 未満で、より速い層に置き直せない。検証の中身は validateConfig 側の純粋関数テストが覆う。
-// → 残す。外へ出る依存（fs）の失敗（ENOENT・壊れた JSON）は下の各テストで返るものを確かめる。
 describe("readJson / loadConfig (temp folder)", () => {
   let dir;
   before(() => {

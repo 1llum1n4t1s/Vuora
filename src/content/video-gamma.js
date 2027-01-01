@@ -124,8 +124,6 @@
   function ensureSvgFilter(exponent) {
     let host = document.getElementById(VideoGamma.SVG_ID);
     const clamped = VideoGamma.clampValue(exponent);
-    // ホストが残っていて値も同じなら何もしない。ホストをページ側の書き換えで失った場合は
-    // 下の経路で再注入する（走査時にも呼ぶので、body 差し替え後も補正が戻る）。
     if (host && appliedExponent === clamped) return;
     const svg = buildSvgFilter(clamped);
     appliedExponent = clamped;
@@ -136,9 +134,6 @@
     host = document.createElement("div");
     host.id = VideoGamma.SVG_ID;
     host.setAttribute("aria-hidden", "true");
-    // 視覚的には完全非表示（左上 1×1 + overflow:hidden）。display:none だと一部の
-    // Chromium バージョンで filter リソースが解決されない事象が報告されているため、
-    // off-screen に押し込む方式を採用。
     host.style.cssText =
       "position:absolute!important;" +
       "left:-9999px!important;" +
@@ -158,17 +153,14 @@
   }
 
   function applyToVideo(v) {
-    // metadata 待ちの間に detach された動画には、DOM 外で補正を残さない。
     if (!v.isConnected) return;
     let record = original.get(v);
     if (!record) {
-      // 再注入前の script が残した補正は取り除く（二重に掛けない・元の値にしない）。
       for (const old of v.getAnimations()) if (old.id === VideoGamma.FILTER_ID) old.cancel();
       const [value, priority] = readFilter(v);
       const rest = value.replace(OWN_URL, "").trim();
       if (rest !== value) {
         v.style.removeProperty("filter");
-        // スタイルシートの !important から写した分は inline へ戻さない（サイトが後で外せるように）。
         if (rest && getComputedStyle(v).filter !== rest) v.style.setProperty("filter", rest, priority);
       }
       record = { animation: null, saved: ["", ""], applied: null };
@@ -177,11 +169,11 @@
     withdraw(v, record);
     const site = getComputedStyle(v).filter.replace(OWN_URL, "").trim();
     const value = `${site && site !== "none" ? `${site} ` : ""}url(#${VideoGamma.FILTER_ID})`;
-    if (record.animation) record.animation.effect.setKeyframes({ filter: [value, value] });
-    else record.animation = v.animate({ filter: [value, value] }, { id: VideoGamma.FILTER_ID, duration: 1, fill: "both" });
+    if (!record.animation) record.animation = v.animate({ filter: [value, value] }, { id: VideoGamma.FILTER_ID, duration: 1, fill: "both" });
+    else if (record.value !== value) record.animation.effect.setKeyframes({ filter: [value, value] });
+    record.value = value;
     record.animation.finish();
     if (getComputedStyle(v).filter.includes(VideoGamma.FILTER_ID)) return;
-    // サイトの !important はアニメーションより強いので、inline の !important で当てる。
     record.saved = readFilter(v);
     v.style.setProperty("filter", value, "important");
     record.applied = readFilter(v);
@@ -222,12 +214,8 @@
 
   function revertAll() {
     if (!metaListenerCtrl) return;
-    // DOM 上の video を走査して revert。detach 済み video は observer の removedNodes 検知時に
-    // 既に revertVideo 済みなので、ここで取りこぼしても OFF 後に inline filter が残ることはない。
     const vids = document.getElementsByTagName("video");
     for (let i = 0; i < vids.length; i++) revertVideo(vids[i]);
-    // loadedmetadata listener を一括 abort し、attach 追跡 WeakSet も破棄して
-    // 全 video 分 (detach 済み含む) を O(1) でリセットする (video-fill と同型)。
     metaListenerCtrl.abort();
     metaListenerCtrl = null;
     metaAttached = null;
@@ -240,8 +228,7 @@
    * 理論的リスクを回避するため、ライフサイクルを video-fill と統一。
    */
   function ensureMetaListener(v) {
-    // 既に metadata 取得済みなら即 apply (listener 待ちで永遠に当たらない罠を回避)。
-    if (v.readyState >= 1 /* HAVE_METADATA */) {
+    if (v.readyState >= 1 ) {
       if (isActive() && !original.has(v)) applyToVideo(v);
       return;
     }
@@ -263,15 +250,12 @@
     }
   }
 
-  // observer からの再走査を rAF で 1 フレーム 1 回に間引く (detach の即時 revert は呼び出し側で
-  // 同期実行されるので、ここでは ensureMetaListener 経由の再 attach だけを遅延)。
   function scheduleScan() {
     if (scanRaf !== 0) return;
     scanRaf = requestAnimationFrame(() => {
       scanRaf = 0;
       if (!chrome.runtime?.id) { teardownOrphan(); return; }
       if (isActive()) {
-        // ページが SVG ホストを消した場合（body の差し替え等）に補正が失われたままにならないよう再注入する。
         ensureSvgFilter(currentValue);
         scanAndApply();
       }
@@ -295,12 +279,6 @@
         return;
       }
       if (!isActive()) return;
-      // detach された inline filter 済み video を即 revert (video-fill と同型 leak 対策)。
-      // SPA が video を detach → ユーザーが機能 OFF → 同 video を再挿入、の順だと revertAll() は
-      // DOM 上の video しか戻せず、detach 済み video に ON 時代の inline filter が残る。
-      // 検出時点で revertVideo すれば再挿入時も素の状態に戻り、original WeakMap からも外れて
-      // element の GC を妨げない。reparent (同一バッチで再挿入された video) は isConnected===true
-      // で除外し、後続の scanAndApply で再 attach する。
       for (const rec of records) {
         for (const node of rec.removedNodes) {
           if (node.nodeType !== 1) continue;
@@ -326,14 +304,12 @@
       observer.disconnect();
       observer = null;
     }
-    // 予約済みの再走査 rAF も取り消す (disconnect 後に scanAndApply が走らないように)。
     if (scanRaf !== 0) {
       cancelAnimationFrame(scanRaf);
       scanRaf = 0;
     }
   }
 
-  // 拡張リロード後の orphan content script: observer 停止 + inline filter を全 revert + svg 撤去。
   function teardownOrphan() {
     if (orphaned) return;
     orphaned = true;
@@ -358,7 +334,6 @@
     }
   }
 
-  // 初回取得より新しい通知をキー単位で優先し、未変更キーは初回値で補完する。
   const updatedSettings = new Set();
 
   function applyStoredSettings(s, initial = false) {
@@ -381,7 +356,6 @@
     chrome.storage.local
       .get([StorageKeys.VIDEO_GAMMA_ENABLED, StorageKeys.VIDEO_GAMMA_VALUE])
       .then((s) => {
-        // 削除済みキーも既定値へ戻すため、初回結果に全キーを含める。
         applyStoredSettings({
           [StorageKeys.VIDEO_GAMMA_ENABLED]: s[StorageKeys.VIDEO_GAMMA_ENABLED],
           [StorageKeys.VIDEO_GAMMA_VALUE]: s[StorageKeys.VIDEO_GAMMA_VALUE],
@@ -390,17 +364,13 @@
       .catch(() => {});
   }
 
-  // 同じ isolated world の操作チップ（video-adjust-core.js）が、スライダーを動かしている間の値を試す入口。
-  // このフレームだけに反映し、保存と他のフレーム・タブへの反映は保存後の変更通知に任せる。
   window.__cpaVideoGamma = Object.freeze({
-    // 画像のガンマ補正（image-adjust.js）が、別の id で同じ filter を作るために使う。
     buildFilter: buildSvgFilter,
     preview(value) {
       if (!orphaned && currentEnabled) applyStoredSettings({ [StorageKeys.VIDEO_GAMMA_VALUE]: value });
     },
   });
 
-  // background からの部分通知は、有効なキーだけ更新する。
   chrome.runtime.onMessage.addListener((req, sender) => {
     if (!SenderCheck.isFromBackground(sender)) return;
     if (req?.action !== Actions.APPLY_VIDEO_GAMMA_CS) return;
@@ -411,7 +381,6 @@
     applyStoredSettings(patch);
   });
 
-  // 通知値を直接反映し、再取得の逆順完了による巻き戻りを防ぐ。
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     const patch = {};
@@ -421,9 +390,6 @@
     if (Object.keys(patch).length) applyStoredSettings(patch);
   });
 
-  // ページ遷移時のリソース解放 (video-fill と同型)。bfcache 凍結 (persisted=true) は observer も
-  // 一緒に凍結されて CPU を消費しないので温存し、実際にドキュメントが破棄される遷移 (persisted=false)
-  // でだけ disconnectObserver + revertAll + removeSvgFilter で teardownOrphan と同じ後始末。
   window.addEventListener("pagehide", (e) => {
     if (e.persisted) return;
     disconnectObserver();
@@ -431,8 +397,6 @@
     removeSvgFilter();
   });
 
-  // bfcache 凍結中の storage.onChanged は、Firefox では復帰後も配送されない。復帰時に読み直し、
-  // 「通知済み」の印を消してから取得する（取得中に届いた通知はそちらを優先する）。
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     updatedSettings.clear();

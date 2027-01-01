@@ -1,14 +1,5 @@
 "use strict";
 
-// amazon-ranking-jump.js（ランキング移動ボタン）と amazon-merchant-info.js（販売元・出荷元バッジ）。
-// ScanRunner は render / cleanup を直接呼ぶ偽物にし、CleanerCore は購読設定を捕まえる偽物にする。
-// セレクタは定数から引いて偽 DOM に登録するため、「セレクタが実 Amazon の HTML に当たるか」は未検証（実ブラウザ要）。
-// 押し下げ判定: 両 src は ScanRunner の render/cleanup が DOM を直接読み書きする IIFE 内の関数で、
-// 純粋部分は「リンク選択」「isInternal 判定」程度。いずれも DOM 取得と一体のため全テスト「残す（src は取り出し不可）」。
-// 取り出し候補: amazon-ranking-jump.js の移動先選択（最後の細分類リンク優先）、amazon-merchant-info.js の isInternal 判定。
-// 純粋関数（parseRank / categoryLabel / isAmazonDirectName / classify / AmazonProductBar）は末尾の describe で境界値を検証する。
-// 重複は無く、旧デザインの前提（role=button / aria-label / 絵文字 / 隣接挿入）のテストは新しい 1 行共有の設計に合わせて書き直した。
-
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions.js");
@@ -98,6 +89,30 @@ const failOnce = (node) => {
 const bars = (h) => h.document.documentElement.querySelectorAll(`.${BAR_ROOT}`);
 const buttons = (h) => h.document.documentElement.querySelectorAll(`.${RANKING_ROOT}`);
 const panels = (h) => h.document.documentElement.querySelectorAll(`.${MERCHANT_ROOT}`);
+
+describe("前の script の残骸", () => {
+  for (const [file, root] of [["amazon-ranking-jump.js", RANKING_ROOT], ["amazon-merchant-info.js", MERCHANT_ROOT]]) {
+    const leftover = () => {
+      const document = createFakeDocument();
+      const node = new FakeNode("div");
+      node.classList.add(root);
+      document.body.append(node);
+      return { document, node };
+    };
+
+    it(`${file} は起動時に外す`, () => {
+      const { document, node } = leftover();
+      createEnv(file, { document });
+      assert.strictEqual(node.parentElement, null);
+    });
+
+    it(`${file} は同じ文書の2回目の読込では、動いている方の表示を残す`, () => {
+      const { document, node } = leftover();
+      createEnv(file, { document, guard: true });
+      assert.strictEqual(node.parentElement, document.body);
+    });
+  }
+});
 
 describe("amazon-ranking-jump.js", () => {
   const rankingEnv = (options) => createEnv("amazon-ranking-jump.js", options);

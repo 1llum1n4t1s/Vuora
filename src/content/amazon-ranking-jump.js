@@ -31,14 +31,12 @@
 
   const ROOT = AmazonRankingJump.ROOT_CLASS;
 
-  // /rere B1-007/B2-I002/D-002 修正: rAF coalesce + observer guard + context invalidation guard を
-  // ScanRunner (src/lib/scan-runner.js) に集約。本ファイルは render / cleanup のみ残す。
   const runner = ScanRunner.create({
     render: scanAndRender,
     cleanup: removeButton,
   });
+  removeButton();
 
-  // ---------- 状態購読 ----------
   CleanerCore.subscribeBoolean({
     masterKey: StorageKeys.AMAZON_RANKING_JUMP_ENABLED,
     applyAction: Actions.APPLY_AMAZON_RANKING_JUMP_CS,
@@ -49,8 +47,6 @@
     if (enabled) runner.start();
     else runner.stop();
   }
-
-  // ---------- 検出 ----------
 
   /**
    * 商品詳細コンテナ内の売れ筋ランキングリンクを集め、移動先アンカーを 1 つ選ぶ。
@@ -75,18 +71,13 @@
   function scanAndRender() {
     const target = findTargetAnchor();
     if (!target) {
-      // 商品ページでない / ランキング欄が未出現 → ボタンは出さない（既存があれば撤去）。
-      // buttonEl が無い通常の非商品ページでは sweep を走らせず、busy ページの per-frame コストを抑える。
       if (buttonEl) removeButton();
       return;
     }
     const rawName = (target.textContent || "").trim();
-    // 順位は「カテゴリ名 - N位」の 1 行（リンクの親要素）から読む。取れなければ出さない。
     const rank = AmazonRankingJump.parseRank(target.parentElement ? target.parentElement.textContent : "", rawName);
     upsertButton(target.href, AmazonRankingJump.categoryLabel(rawName), rank);
   }
-
-  // ---------- レンダリング ----------
 
   function upsertButton(href, categoryName, rank) {
     if (!buttonEl) buttonEl = buildButton();
@@ -107,15 +98,12 @@
       catEl.classList.toggle("hidden", next.length === 0);
     }
 
-    // 長いカテゴリ名は省略表示になるため、全文を title に持たせる。
     const label = ScanRunner.safeMsg("amazonRankingJumpButton", "Best Sellers Rank");
     const full = [label, rankText, categoryName].filter(Boolean).join(" ");
     if (buttonEl.getAttribute("title") !== full) buttonEl.setAttribute("title", full);
   }
 
   function buildButton() {
-    // 同一オリジンの Amazon ランキングページへ同じタブで移動する本物のリンク（ブラウザ標準ナビゲーション）。
-    // role や aria-label は付けず、見える文字（ランキング・順位・カテゴリ）をそのままリンク名にする。
     const a = document.createElement("a");
     a.className = ROOT;
 
@@ -151,7 +139,6 @@
       try { buttonEl.remove(); } catch {}
       buttonEl = null;
     }
-    // 念のため DOM 上の残骸も掃除（多重ロード時の保険）
     document.querySelectorAll(`.${ROOT}`).forEach((el) => el.remove());
     AmazonProductBar.prune(document);
   }

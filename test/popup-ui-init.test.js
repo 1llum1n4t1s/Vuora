@@ -1,6 +1,4 @@
 "use strict";
-// popup.js の DOMContentLoaded の処理（起動の組み立て）を、偽の DOM・chrome・Localizer で最後まで動かして確かめる。
-// 画面の部品（actions-*.js）は本物、外へ出る依存は記録する偽物（_popup-ui-env.js）。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const G = require("./_load-actions");
@@ -41,29 +39,17 @@ describe("the language setup", () => {
 });
 
 describe("switching the display language", () => {
-  /** 起動し直して、言語選択に渡した onApplied を取り出し、NG ワードを未保存の状態にする。 */
-  const openWithDraft = async (setItem) => {
+  it("reloads through the shared entry, which keeps the unsaved NG words", async () => {
     const popup = await runPopup();
     let options;
     popup.context.Localizer.mountLanguageSelect = (_select, given) => { options = given; };
     await popup.document.listeners.find((l) => l.type === "DOMContentLoaded").fn();
     const log = [];
-    popup.context.sessionStorage.setItem = (key, value) => { setItem?.(); log.push(["keep", value]); };
-    popup.context.location = { reload: () => log.push(["reload"]) };
+    popup.context.sessionStorage.setItem = (key, value) => { log.push(["keep", value]); };
+    popup.context.reloadPopup = () => { popup.context.keepNgWordsDraft(); log.push(["reload"]); };
     byId(popup, "ngWordsInput").value = "draft word";
-    return { options, log };
-  };
-
-  it("keeps the unsaved NG words before reloading", async () => {
-    const { options, log } = await openWithDraft();
     await options.onApplied("de");
     assert.deepEqual(log, [["keep", "draft word"], ["reload"]]);
-  });
-
-  it("reloads even when the draft cannot be kept", async () => {
-    const { options, log } = await openWithDraft(() => { throw new Error("quota"); });
-    await options.onApplied("de");
-    assert.deepEqual(log, [["reload"]]);
   });
 });
 
@@ -141,8 +127,6 @@ describe("the push when the popup opens", () => {
     assert.deepEqual(gainMessages(popup).map((m) => [m.data.tabId, m.data.antiClip]), [[5, true]]);
   });
 
-  // 開いているタブの問い合わせは、最初のカテゴリではなく、音量の自動 push のために常に 1 回行う。
-  // 音量の送信はそれとは別で、ブースターが OFF・設定が中立のときは何も送らない。
   it("the booster off", async () => {
     const popup = await runPopup({ stored: { [K.VOLUME_BOOSTER_ANTI_CLIP_ENABLED]: true }, tabs: [audibleTab] });
     await flush();

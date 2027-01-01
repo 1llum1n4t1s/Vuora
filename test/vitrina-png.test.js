@@ -66,7 +66,6 @@ describe("unfilter (through toRgb24)", () => {
   }
 
   it("Paeth keeps the tie-breaking order (left, then up, then up-left) on low-contrast pixels", () => {
-    // 値の幅を 0〜3 に絞り、pa・pb・pc が同値になる場面を数多く作る。
     const width = 16;
     const height = 16;
     const lowContrast = Array.from({ length: width * height * 4 }, (_, i) => (i * 7 + (i >> 3) * 5 + (i >> 5)) % 4);
@@ -77,7 +76,6 @@ describe("unfilter (through toRgb24)", () => {
   });
 
   it("Paeth picks the up pixel when up and up-left are equally close (left 0, up 3, up-left 1)", () => {
-    // 2x2 の RGBA。R だけに値を置き、2 行目の右の画素で p = 2, pa = 2, pb = 1, pc = 1 になる。
     const px = [1, 0, 0, 255, 3, 0, 0, 255, 0, 0, 0, 255, 7, 0, 0, 255];
     const out = toRgb24(pixelPng({ width: 2, height: 2, colorType: 6, pixels: px, filters: [0, 4] }));
     assert.deepStrictEqual(decodeSubRgb(out, 2, 2), [1, 0, 0, 3, 0, 0, 0, 0, 0, 7, 0, 0]);

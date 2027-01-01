@@ -1,12 +1,4 @@
 "use strict";
-// 押し下げ判定: 全テストが search-fixer.js の IIFE 非公開関数を vm 上で入力（postMessage・storage・timer）から動かすため「残す（IIFE 非公開で押し下げ不可）」。
-// Cases 対応表: readSubsListCache=24h 境界/アカウント/壊れた JSON、fetchSubsList=成功/空/失敗の待ち 2s→4s/例外/取得中、
-// parseSubsListFromDom=重複・名前なし・複数行、配信中取得=一覧キャッシュ・配信中の取得 describe、ytInitialData=/feed/channels の describe。
-// 登録チャンネル拡張の leftnav 描画（guide 応答 → 自前コンテナ）。本番の search-fixer.js 全体を最小の偽 DOM で動かす。
-// cccc の cognitive が 5 以下で正規表現も持たない関数（applySubsLeftnavInjection / requestSubsGuide /
-// renderSubsLeftnav / paintSubsLeftnav / syncSubsEntryState など）は個別のテストを書かず、下の流れの中で通る。
-// 描画の判断は search-fixer.js の IIFE 内にあり公開されていない（search-fixer.js は別担当の所有で取り出せない）ため、
-// guide 応答・設定変更・遷移の通知を入力にして DOM の結果で確かめる。
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -14,13 +6,10 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { SearchFixer, StorageKeys, Actions, SenderCheck } = require("./_load-actions");
 
-// 本番ソースは 1 回だけ構文解析し、各テストの環境（vm context）では実行だけをやり直す（毎回の再解析がテスト時間の大半だった）。
 const SCRIPT = new vm.Script(fs.readFileSync(path.join(__dirname, "../src/content/search-fixer.js"), "utf8"),
   { filename: "search-fixer.js" });
-// 時刻は注入して固定する（キャッシュ TTL・待ち時間の境界を 1 ms 単位で確かめるため）。
 const NOW = 1_700_000_000_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// 外へ出る GET の宛先。回数ではなく宛先の並びで比べる。
 const CH = "/feed/channels";
 const LIVE = "/feed/subscriptions";
 const times = (url, n) => Array(n).fill(url);
@@ -93,7 +82,6 @@ class FakeNode {
   matches(selector) {
     return selector.split(",").some((part) => {
       const m = /^\s*([a-z][\w-]*)?(?:#([\w-]+))?((?:\.[\w-]+)*)\s*$/.exec(part);
-      // 他機能が使う複合セレクター（属性・子孫など）は何にも一致しない扱い。登録欄の描画が使うのは単純形だけ。
       if (!m) return false;
       return (!m[1] || m[1] === this.localName) && (!m[2] || this.attrs.get("id") === m[2])
         && m[3].split(".").filter(Boolean).every((c) => this.tokens().includes(c));
@@ -130,7 +118,6 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
   let timerId = 0;
   const fetchCalls = [];
   let changed;
-  // 登録欄の印は、直下のネイティブ項目のリンクが /@ か /channel/UC であること（実 DOM でも同じ）。
   const natives = [
     el("ytd-guide-entry-renderer", { id: "n1" }, [el("a", { href: nativeHref(1) })]),
     el("ytd-guide-entry-renderer", { id: "n2" }, [el("a", { href: nativeHref(2) })]),
@@ -138,8 +125,6 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
   const expander = el("ytd-guide-collapsible-entry-renderer");
   let header, items, subsSection, homeItems, body;
   if (newGuide) {
-    // 新しい guide（2026-12〜）: section は 1 つだけで、その #items にホームと折りたたみ欄（マイページ・登録チャンネル）が並ぶ。
-    // 登録欄の見出しは #header の中、項目は #section-items-wrapper > #section-items の中にある。
     const collapsible = (href, title, kids) => el("ytd-guide-collapsible-section-entry-renderer", {}, [
       el("div", { id: "header" }, [el("ytd-guide-entry-renderer", { id: "header-entry" }, [el("a", { href, title })])]),
       el("div", { id: "section-items-wrapper" }, [el("div", { id: "section-items" }, kids)]),
@@ -156,7 +141,6 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
     header = el("ytd-guide-collapsible-section-entry-renderer");
     items = el("div", { id: "items" }, [header, ...natives, expander]);
     subsSection = el("ytd-guide-section-renderer", {}, [items]);
-    // 先頭の欄（ホーム等）。登録チャンネルへのリンクは無く、/feed/subscriptions だけを持つ。
     homeItems = el("div", { id: "items" }, [el("ytd-guide-entry-renderer", {}, [el("a", { href: "/feed/subscriptions" })])]);
     body = el("body", {}, [el("ytd-guide-section-renderer", {}, [homeItems]), subsSection]);
   }
@@ -178,16 +162,13 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
   window.top = window;
   const context = vm.createContext({
     window, document, SearchFixer, StorageKeys, Actions, SenderCheck, URL, URLSearchParams, AbortController, AbortSignal, console,
-    // 時間の経過（TTL・STALE・読込からの経過）を進めて確かめるため、Date.now と performance.now をずらせるようにする。
     Date: class extends Date { static now() { return NOW + clock.offset; } },
-    // /feed/channels の応答本文を文書にする（fetch で得た文書の解析は、ここで渡した偽の文書を返す）。
     DOMParser: class { parseFromString() { return channelsDoc ?? { querySelectorAll: () => [] }; } },
     performance: { now: () => clock.perf },
     location: { pathname, search: "", origin: ORIGIN, href: ORIGIN + pathname },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++timerId).padStart(12, "0")}` },
     sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v),
       removeItem: (k) => { store.delete(k); } },
-    // /feed/channels は fetchCalls、/feed/subscriptions（配信中取得）は liveCalls に数える。
     fetch: async (url, init) => {
       if (url === "/feed/subscriptions") {
         liveCalls.push({ url, init });
@@ -225,7 +206,6 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
     box: () => items.children.find((c) => c.localName === "div" && c.tokens().includes("__cpa-sfx-subs-list")) || null,
     keys: () => (env.box()?.children || []).map((a) => a.getAttribute("data-cpa-key")),
     async boot(features = { subsLeftnavInjectAll: true }) {
-      // 初期取得の経路は例外を握りつぶすため、失敗を見えるようにストレージ変更通知で設定を入れる。
       await env.settings({ [StorageKeys.SEARCH_FIXER_ENABLED]: { newValue: true },
         [StorageKeys.SEARCH_FIXER_FEATURES]: { newValue: features } });
     },
@@ -233,7 +213,6 @@ const createEnv = ({ newGuide = false, pathname = "/", cache = null, fetchOk = f
     send(message, { source = window, origin = ORIGIN, raw } = {}) {
       for (const fn of listeners.get("message") || []) fn({ source, origin, data: raw ?? JSON.stringify(message) });
     },
-    // MAIN の available（再要求のきっかけ）を流してから、その要求 id へ応答する。
     async respond(entries, extra = {}) {
       env.send({ channel: CHANNEL, type: "available" });
       const id = env.requests().at(-1).id;
@@ -1053,7 +1032,6 @@ const shelf = (...ids) => ({ itemSectionRenderer: { contents: [{ shelfRenderer: 
   items: ids.map((n) => ({ channelRenderer: { channelId: uc(n), title: { simpleText: `e${n}` },
     navigationEndpoint: { commandMetadata: { webCommandMetadata: { url: `/@e${n}` } } },
     thumbnail: { thumbnails: [{ url: "https://yt3.example/t.jpg", width: 88 }] } } })) } } } }] } });
-// 実データの形: 最上位に endpoint は無く（responseContext, contents, header, ...）、印は tab と responseContext にある。
 const data = ({ tabEndpoint, browseId } = {}, ...shelves) => ({
   responseContext: { serviceTrackingParams: [{ service: "GFEEDBACK", params: browseId ? [{ key: "browse_id", value: browseId }] : [] }] },
   contents: { twoColumnBrowseResultsRenderer: { tabs: [
@@ -1128,7 +1106,6 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
       innertubeCommand: { browseEndpoint: { browseId: id, canonicalBaseUrl: `/${handle}` } } } } } } } } },
   } });
   const feedHtml = (...ids) => `<script>var ytInitialData = ${JSON.stringify({ items: ids.map((n) => lockup(uc(n), "@extra")) })};</script>`;
-  // 本物の応答と同じく、ログイン中のアカウントを示す ytcfg を含むページ。
   const livePage = (...ids) => `<script>${account("me")[0].textContent}</script>${feedHtml(...ids)}`;
   const options = (extra = {}) => ({ cache: EXTRA_CACHE(), liveHtml: livePage(9), ...extra });
   const deferred = () => {
@@ -1255,13 +1232,13 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 1));
     env.advance(2000);
-    await env.respond(GUIDE); // 2 回目の GET（失敗 2 回目）。次の待ちは 6 分
+    await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 2));
     env.advance(SearchFixer.SUBS_LIVE_TTL_MS * 2 - 1000);
     await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 2));
     env.advance(2000);
-    await env.respond(GUIDE); // 3 回目。次の待ちは上限の 10 分
+    await env.respond(GUIDE);
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 3));
     env.advance(SearchFixer.SUBS_LIVE_STALE_MS - 1000);
     await env.respond(GUIDE);
@@ -1294,7 +1271,6 @@ describe("配信中の取得（/feed/subscriptions の 1 ページ目）", () =>
     assert.deepEqual(env.liveCalls.map((c) => c.url), times(LIVE, 1));
     assert.deepEqual(env.keys(), [uc(2), uc(1), uc(3), uc(9)]);
     await env.settings(FEATURES(false));
-    // OFF で一覧キャッシュは消えるので、配信中を取りに行く条件（guide 外の登録）を戻す。
     env.store.set(CACHE_KEY, JSON.stringify(EXTRA_CACHE()));
     await env.settings(FEATURES(true));
     await env.respond(GUIDE);
@@ -1416,7 +1392,6 @@ describe("左メニュー全件表示が OFF の間の一覧キャッシュ", ()
 
 describe("bfcache から戻ったあと", () => {
   const restore = async (options = {}) => {
-    // 復帰後の読み直しは失敗させ、凍結前の設定のまま再開させる。
     const env = createEnv({ pathname: "/feed/channels", stored: async () => { throw new Error("storage"); }, ...options });
     env.scripts.push(script(data({ tabEndpoint: channelsTab }, shelf(11))));
     await env.boot();
