@@ -232,6 +232,19 @@ describe("x-cleaner.js のメディア欄", () => {
     assert.deepStrictEqual([ratio(["mediaExpand"]), ratio(["mediaExpand", "mediaAspectRatio"])], ["1.00000", "2.00000"]);
   });
 
+  for (const [name, total, expected] of [["4 枚とも並ぶ投稿は、両隣より後ろで 1 段にまとめる", 4, ["0", "2", "1"]], ["一部しか並ばない投稿は、まとめない", 5, ["0", "1", "5"]]]) {
+    it(name, () => {
+      const items = three();
+      for (const li of items) Object.assign(li.querySelector("img"), { naturalWidth: 100, naturalHeight: 200 });
+      const h = setup(items, { features: ["mediaExpand", "mediaAspectRatio"] });
+      const strips = photos("B1", "B2", "B3", "B4").map((photo) => ({ ...photo, total, width: 100, height: 200 }));
+      h.reply({ 10: photos("A"), 11: strips, 12: photos("C") });
+      assert.deepStrictEqual(h.items.map((li) => li.style.getPropertyValue("--cpa-x-media-order")), [expected[0], expected[1], expected[2]]);
+      h.config.onUpdate({ active: false, features: G.XCleaner.mergeFeatures({}) });
+      assert.deepStrictEqual(h.items.map((li) => li.style.getPropertyValue("--cpa-x-media-order")), ["", "", ""]);
+    });
+  }
+
   it("動画から始まる投稿の写真も並べ、全部は並ばないので複数枚の印を残す", () => {
     const h = setup([item(0, "10", { path: "/user/status/10/video/1" }), item(1, "11"), item(2, "12")]);
     h.reply({ 10: [{ ...photos("A1", "A2")[1], total: 3 }], 11: photos("B1", "B2"), 12: [] });

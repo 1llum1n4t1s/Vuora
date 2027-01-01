@@ -71,6 +71,7 @@ html.__cpa-x-replies [data-cpa-x-reply-list] {
 [data-cpa-x-media-row] > li[data-cpa-x-media] {
   flex: 0 0 calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-share) - 0.1px) !important;
   margin-inline-end: calc((100% - var(--cpa-x-media-gaps) * 4px) * var(--cpa-x-media-rest)) !important;
+  order: var(--cpa-x-media-order) !important;
   width: auto !important;
   min-width: 0 !important;
 }

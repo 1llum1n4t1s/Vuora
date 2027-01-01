@@ -1329,7 +1329,7 @@
     "message": "Alle Bilder eines Posts im Medien-Tab anzeigen"
   },
   "feat_x_mediaExpand_desc": {
-    "message": "Zeigt im Medien-Tab von Profilen bei Posts mit mehreren Bildern alle Bilder nebeneinander statt nur das erste. Bei mehr Bildern erhält die Zeile zusätzliche Reihen, und ein Klick öffnet das jeweilige Bild."
+    "message": "Zeigt im Medien-Tab von Profilen bei Posts mit mehreren Bildern alle Bilder nebeneinander statt nur das erste. Bei mehr Bildern erhält die Zeile zusätzliche Reihen, und ein Klick öffnet das jeweilige Bild. Sind auch die Originalproportionen aktiv, bleiben vier gleich geformte Fotos eines Beitrags zusammen: hohe in einer Zeile, breite untereinander (benachbarte Beiträge können den Platz tauschen)."
   },
   "feat_x_mediaAspectRatio_label": {
     "message": "Medien-Tab im Original-Seitenverhältnis anzeigen"

@@ -1329,7 +1329,7 @@
     "message": "Afficher toutes les photos d’un post dans Médias"
   },
   "feat_x_mediaExpand_desc": {
-    "message": "Dans l’onglet Médias des profils, les posts à plusieurs photos les affichent toutes côte à côte, et pas seulement la première. Les lignes plus fournies s’étendent sur plusieurs rangées, et un clic ouvre la photo choisie."
+    "message": "Dans l’onglet Médias des profils, les posts à plusieurs photos les affichent toutes côte à côte, et pas seulement la première. Les lignes plus fournies s’étendent sur plusieurs rangées, et un clic ouvre la photo choisie. Si les proportions d'origine sont aussi activées, les quatre photos de même forme d'un post restent ensemble : les verticales sur une ligne, les larges empilées (les posts voisins peuvent changer de place)."
   },
   "feat_x_mediaAspectRatio_label": {
     "message": "Afficher l’onglet Médias aux proportions d’origine"

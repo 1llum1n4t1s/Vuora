@@ -186,6 +186,55 @@ describe("XCleaner.mediaLayout", () => {
   it("1 枚だけの縦長は、右側を空けて縦横比を守る", () => {
     assert.deepEqual(layout([2 / 3]).map(({ share, ratio, rest }) => [share, ratio, rest].map((value) => value.toFixed(3))), [["0.444", "0.667", "0.556"]]);
   });
+  for (const [name, before, after] of [["単独", [], []], ["後ろに縦長 2 枚", [], [2 / 3, 2 / 3]], ["前に縦長 2 枚", [2 / 3, 2 / 3], []], ["四分割が続く", [], [2.5, 2.5, 2.5, 2.5]]]) {
+    it(`横長に四分割した 1 枚の絵は、幅いっぱいで縦に並べてつなげる（${name}）`, () => {
+      for (const ratio of [1.91, 2, 2.25, 2.5]) {
+        const cells = layout([...before, ...Array(4).fill(ratio), ...after]).slice(before.length, before.length + 4);
+        assert.deepEqual(cells.map(({ share, gaps, rest }) => [share.toFixed(6), gaps, rest.toFixed(6)]), Array(4).fill(["1.000000", 0, "0.000000"]));
+        assert.ok(cells.every((cell) => near(cell.ratio, ratio)));
+      }
+    });
+  }
+
+  describe("同じ形の 4 枚の投稿", () => {
+    const visible = (ratios, ...starts) => {
+      const cells = G.XCleaner.mediaLayout(ratios, 3, starts.map((start) => ({ start, size: 4 })))
+        .map((cell, index) => ({ ...cell, index })).sort((one, other) => one.order - other.order);
+      const lines = [];
+      for (let i = 0; i < cells.length; i += cells[i].gaps + 1) lines.push(cells.slice(i, i + cells[i].gaps + 1));
+      return lines;
+    };
+    const indexes = (lines) => lines.map((line) => line.map(({ index }) => index));
+    const tall = 2 / 3;
+
+    for (const ratio of [0.25, 4 / 9, 9 / 16, 2 / 3, 0.75, 0.76]) {
+      it(`縦長（${ratio.toFixed(2)}）は横 1 段に 4 枚並べる`, () => {
+        const lines = visible([...Array(4).fill(ratio), tall, tall], 0);
+        assert.deepEqual(indexes(lines), [[0, 1, 2, 3], [4, 5]]);
+        assert.ok(lines[0].every(({ share, rest }) => near(share, 0.25) && near(rest, 0)));
+      });
+    }
+
+    for (const ratio of [4 / 9, 2.5]) {
+      it(`両隣に 1 枚ずつあれば、先に両隣をまとめてから 4 枚を並べる（${ratio.toFixed(2)}）`, () => {
+        const set = ratio < 1 ? [[1, 2, 3, 4]] : [[1], [2], [3], [4]];
+        assert.deepEqual(indexes(visible([tall, ...Array(4).fill(ratio), tall], 1)), [[0, 5], ...set]);
+      });
+    }
+
+    it("4 枚組に挟まれて 1 枚だけ残る縦長は、切り抜かずに右側を空ける", () => {
+      const lines = visible([...Array(4).fill(0.5), tall, ...Array(4).fill(0.5)], 0, 5);
+      assert.deepEqual([indexes(lines), lines[1][0].ratio.toFixed(3), lines[1][0].rest > 0.5], [[[0, 1, 2, 3], [4], [5, 6, 7, 8]], "0.667", true]);
+    });
+
+    for (const [name, ratios] of [["形のそろわない 4 枚", [0.5, 0.6, 0.5, 0.5]], ["正方形の 4 枚", [1, 1, 1, 1]], ["16:9 の 4 枚", Array(4).fill(16 / 9)]]) {
+      it(`${name}は、まとめずに通常どおり並べる`, () => {
+        const row = [...ratios, tall, tall];
+        assert.deepEqual(G.XCleaner.mediaLayout(row, 3, [{ start: 0, size: 4 }]), G.XCleaner.mediaLayout(row, 3));
+      });
+    }
+  });
+
   it("画像が無いか、縦横比の分からない画像があれば null", () => {
     assert.deepEqual([layout([]), layout([1, 0, 1])], [null, null]);
   });

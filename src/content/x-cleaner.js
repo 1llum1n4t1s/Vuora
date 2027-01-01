@@ -356,6 +356,7 @@
   const MEDIA_SHARE_VAR = "--cpa-x-media-share";
   const MEDIA_GAPS_VAR = "--cpa-x-media-gaps";
   const MEDIA_REST_VAR = "--cpa-x-media-rest";
+  const MEDIA_ORDER_VAR = "--cpa-x-media-order";
   const MEDIA_CHANNEL = "__cpa_x_media_grid_v1";
   /** 一覧のリンク先。動画から始まる投稿は /video/1 になる */
   const MEDIA_LINK_PATH = /^(\/\w+\/status\/(\d+))\/(?:photo|video)\/(\d+)$/;
@@ -413,6 +414,7 @@
     item.style.removeProperty(MEDIA_SHARE_VAR);
     item.style.removeProperty(MEDIA_GAPS_VAR);
     item.style.removeProperty(MEDIA_REST_VAR);
+    item.style.removeProperty(MEDIA_ORDER_VAR);
   }
 
   /** @returns {number} 幅 / 高さ。まだ分からなければ 0 */
@@ -457,7 +459,7 @@
 
     const all = items.flatMap((item, index) =>
       [ratios[index], ...extras[index].map((photo) => (keepRatio ? photo.ratio : 1))]);
-    const cells = keepRatio || all.length > items.length ? XCleaner.mediaLayout(all, columns) : null;
+    const cells = keepRatio || all.length > items.length ? XCleaner.mediaLayout(all, columns, completePosts(extras)) : null;
     if (!cells) {
       if (row.hasAttribute(MEDIA_ROW_ATTR)) collapseMediaRow(row);
       return;
@@ -465,16 +467,28 @@
     expandMediaRow(row, items, extras).forEach((cell, index) => placeMediaCell(cell, cells[index]));
   }
 
-  function placeMediaCell(cell, { ratio, share, gaps, rest }) {
+  const isComplete = (photos) => photos.length > 0 && photos.length + 1 === photos[0].total;
+
+  function completePosts(extras) {
+    let start = 0;
+    return extras.flatMap((photos) => {
+      const post = { start, size: photos.length + 1 };
+      start += post.size;
+      return isComplete(photos) ? [post] : [];
+    });
+  }
+
+  function placeMediaCell(cell, { ratio, share, gaps, rest, order }) {
     setMediaVar(cell, MEDIA_RATIO_VAR, ratio);
     setMediaVar(cell, MEDIA_SHARE_VAR, share);
     setMediaVar(cell, MEDIA_GAPS_VAR, gaps);
     setMediaVar(cell, MEDIA_REST_VAR, rest);
+    setMediaVar(cell, MEDIA_ORDER_VAR, order, 0);
     if (!cell.hasAttribute(MEDIA_ATTR)) cell.setAttribute(MEDIA_ATTR, "");
   }
 
-  function setMediaVar(item, name, number) {
-    const value = number.toFixed(5);
+  function setMediaVar(item, name, number, digits = 5) {
+    const value = number.toFixed(digits);
     if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
   }
 
@@ -520,7 +534,7 @@
       for (const cell of current) cell.remove();
       items.forEach((item, index) => item.after(...extras[index].map((photo) => buildMediaExtra(photo, keyOf(photo)))));
     }
-    items.forEach((item, index) => item.toggleAttribute(MEDIA_EXPANDED_ATTR, extras[index].length > 0 && extras[index].length + 1 === extras[index][0].total));
+    items.forEach((item, index) => item.toggleAttribute(MEDIA_EXPANDED_ATTR, isComplete(extras[index])));
     if (!row.hasAttribute(MEDIA_ROW_ATTR)) row.setAttribute(MEDIA_ROW_ATTR, "");
     return [...row.children].filter((cell) => items.includes(cell) || cell.hasAttribute(MEDIA_EXTRA_ATTR));
   }

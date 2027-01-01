@@ -1329,7 +1329,7 @@
     "message": "Mostrar todas as fotos de um post na aba Mídia"
   },
   "feat_x_mediaExpand_desc": {
-    "message": "Na aba Mídia dos perfis, os posts com várias fotos mostram todas lado a lado, e não só a primeira. As linhas com mais fotos ganham novas fileiras, e clicar em uma foto abre essa mesma foto."
+    "message": "Na aba Mídia dos perfis, os posts com várias fotos mostram todas lado a lado, e não só a primeira. As linhas com mais fotos ganham novas fileiras, e clicar em uma foto abre essa mesma foto. Com as proporções originais também ativadas, as quatro fotos de mesmo formato de um post ficam juntas: as verticais em uma linha e as largas empilhadas (posts vizinhos podem trocar de lugar)."
   },
   "feat_x_mediaAspectRatio_label": {
     "message": "Mostrar a aba Mídia na proporção original"

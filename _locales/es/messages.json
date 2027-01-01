@@ -1329,7 +1329,7 @@
     "message": "Mostrar todas las fotos de un post en Multimedia"
   },
   "feat_x_mediaExpand_desc": {
-    "message": "En la pestaña Multimedia de los perfiles, los posts con varias fotos las muestran todas seguidas, no solo la primera. Las filas con más fotos ocupan más líneas y, al hacer clic en una foto, se abre esa misma foto."
+    "message": "En la pestaña Multimedia de los perfiles, los posts con varias fotos las muestran todas seguidas, no solo la primera. Las filas con más fotos ocupan más líneas y, al hacer clic en una foto, se abre esa misma foto. Si también están activadas las proporciones originales, las cuatro fotos de igual forma de una publicación se mantienen juntas: las verticales en una línea y las anchas apiladas (las publicaciones cercanas pueden cambiar de lugar)."
   },
   "feat_x_mediaAspectRatio_label": {
     "message": "Mostrar la pestaña Multimedia en su proporción original"

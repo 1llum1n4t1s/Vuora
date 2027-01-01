@@ -1651,6 +1651,41 @@ function mediaLine(ratios, unit, mayGap) {
   return mayGap && plain.cost < filled.cost ? plain : filled;
 }
 
+function mediaBlocks(ratios, columns, posts) {
+  const blocks = [];
+  for (let index = 0; index < ratios.length;) {
+    const size = posts.find(({ start }) => start === index)?.size ?? 1;
+    const post = ratios.slice(index, index + size);
+    const isSameShape = size === 4 && Math.max(...post) < Math.min(...post) * 1.03;
+    const fitsAcross = Math.max(...post) * size <= columns * 1.02;
+    const cells = (values, start) => values.map((ratio, offset) => ({ ratio, index: start + offset }));
+    if (isSameShape && fitsAcross) blocks.push({ isSet: true, cells: cells(post.map((ratio) => Math.min(ratio, columns / size)), index) });
+    else if (isSameShape && Math.min(...post) > 1.85) blocks.push(...cells(post, index).map((cell) => ({ isSet: true, cells: [cell] })));
+    else blocks.push(...cells(post, index).map((cell) => ({ isSet: false, cells: [cell] })));
+    index += size;
+  }
+  return blocks;
+}
+
+function mediaLines(blocks, columns, count) {
+  const best = [{ cost: 0, lines: [] }];
+  const hasSet = blocks.some(({ isSet }) => isSet);
+  for (let end = 1; end <= blocks.length; end++) {
+    best[end] = { cost: Infinity, lines: [] };
+    for (let start = 0; start < end; start++) {
+      const used = blocks.slice(start, end);
+      if (used.length > 1 && used.some(({ isSet }) => isSet)) continue;
+      const cells = used.flatMap((block) => block.cells);
+      const line = mediaLine(cells.map(({ ratio }) => ratio), 1 / columns, count < columns || (hasSet && !used[0].isSet && cells.length === 1));
+      const cost = best[start].cost + line.cost;
+      if (cost < best[end].cost - 1e-9) {
+        best[end] = { cost, lines: [...best[start].lines, line.cells.map((cell, offset) => ({ ...cell, index: cells[offset].index }))] };
+      }
+    }
+  }
+  return best[blocks.length];
+}
+
 const XCleaner = Object.freeze({
   FEATURES: XCleanerFeatures,
 
@@ -1735,27 +1770,26 @@ const XCleaner = Object.freeze({
    * どの段も右端まで埋める。高さは X の標準の正方形（行の幅 ÷ 列数）以上、正方形 2 つ分以下にし、
    * 幅は縦横比に合わせる。縦長は正方形より細くなるが、正方形に全体を収めた大きさより小さくはしない。
    * 縦横比が 2.5 を超える横長は切り抜き、0.5 未満の縦長は切り抜かない。そのうえで、切り抜き・縮小・段の数が少ない分け方を選ぶ。
-   * 右側を空けるのは、画像が列数より少ない行と、極端な縦長だけで幅が足りない段だけ。
+   * 右側を空けるのは、画像が列数より少ない行、極端な縦長だけで幅が足りない段、4 枚組の隣に残った縦長 1 枚の段だけ。
    *
    * @param {number[]} ratios 各画像の 幅 / 高さ
    * @param {number} columns 一覧の列数
-   * @returns {{share: number, gaps: number, ratio: number, rest: number}[] | null}
+   * @param {{start: number, size: number}[]} posts 写真が全部並ぶ複数枚の投稿の範囲。同じ形の 4 枚は、縦長なら横 1 段、横長なら縦に 4 段でまとめる
+   * @returns {{share: number, gaps: number, ratio: number, rest: number, order: number}[] | null}
    *   段の幅に対する割合、その段のすき間の数、表示する枠の縦横比、右側に空ける割合（段の最後の画像だけ）。
    *   縦横比の分からない画像があれば null
    */
-  mediaLayout(ratios, columns) {
+  mediaLayout(ratios, columns, posts = []) {
     if (ratios.length === 0 || !ratios.every((ratio) => ratio > 0)) return null;
     const wanted = ratios.map((ratio) => Math.min(2.5, ratio));
-    const best = [{ cost: 0, cells: [] }];
-    for (let end = 1; end <= wanted.length; end++) {
-      best[end] = { cost: Infinity, cells: [] };
-      for (let start = 0; start < end; start++) {
-        const line = mediaLine(wanted.slice(start, end), 1 / columns, wanted.length < columns);
-        const cost = best[start].cost + line.cost;
-        if (cost < best[end].cost - 1e-9) best[end] = { cost, cells: [...best[start].cells, ...line.cells] };
-      }
-    }
-    return best[wanted.length].cells;
+    const blocks = mediaBlocks(wanted, columns, posts);
+    const others = blocks.filter(({ isSet }) => !isSet);
+    const sets = blocks.filter(({ isSet }) => isSet);
+    const inOrder = mediaLines(blocks, columns, wanted.length);
+    const setsLast = sets.length > 0 ? mediaLines([...others, ...sets], columns, wanted.length) : inOrder;
+    const { lines } = setsLast.cost < inOrder.cost - 1e-9 ? setsLast : inOrder;
+    return lines.flat().map((cell, order) => ({ ...cell, order })).sort((one, other) => one.index - other.index)
+      .map(({ index: _index, ...cell }) => cell);
   },
 
   mergeFeatures(stored) {
