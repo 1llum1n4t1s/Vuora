@@ -165,6 +165,30 @@ describe("collectUrls", () => {
     assert.deepEqual(env.fns.collectUrls("channel"), [urlOf(idOf(2))]);
   });
 
+  it("a listing page skips cards hidden by NG words until they are shown again", () => {
+    const env = loadNotebookLm();
+    let hidden = true;
+    const card = (id, isHidden) => ({
+      getAttribute: () => `/watch?v=${id}`,
+      closest: (selector) => (selector === ".__cpa-yt-ngw-hidden" && isHidden() ? {} : null),
+    });
+    env.cards = [card(idOf(1), () => hidden), card(idOf(2), () => false)];
+    const before = env.fns.collectUrls("results");
+    hidden = false;
+    assert.deepEqual([before, env.fns.collectUrls("results")], [[urlOf(idOf(2))], [urlOf(idOf(1)), urlOf(idOf(2))]]);
+  });
+
+  it("the count follows a change of the cards hidden by NG words", () => {
+    const { env } = activeResults();
+    env.setCards(idOf(1));
+    env.now += 1000;
+    env.fireDocument("__cpa-yt-ngw-change");
+    env.rafs.at(-1)();
+    const label = env.fns.btnEl.textContent;
+    env.deactivate();
+    assert.deepEqual([label, env.documentListeners.get("__cpa-yt-ngw-change")], ["📓 Gemini Notebook (1)", []]);
+  });
+
   it("a listing page only looks inside the search, browse and playlist columns", () => {
     const env = loadNotebookLm();
     env.fns.collectUrls("results");

@@ -98,7 +98,7 @@ Firefox の音量ブースターは、旧 content script sandbox が即時 clean
 | 依存先 | 失敗時の挙動 | mitigation |
 |---|---|---|
 | YouTube `/feed/channels` | subs グリッドのチャンネルリスト取得失敗 | exponential backoff 2s→60s（`subsListFetchBackoffMs`） |
-| YouTube channel HTML (videoId 抽出) | 該当チャンネルのサムネが mqdefault.jpg にフォールバック → 全失敗で空 | sessionStorage 24h cache でヒット時はネット不要 |
+| YouTube channel HTML (videoId 抽出) | 該当チャンネルのサムネが灰色の枠のまま。30 秒後・その 60 秒後に取り直し、それでも失敗したらページの再読み込みまで空（mqdefault.jpg への切替は、選んだ画像の読み込みに失敗したときだけ） | sessionStorage 24h cache でヒット時はネット不要 |
 | Google フォトの内部窓口の変更 | 「この版では読み取れない」と表示して中止（写真は変更しない） | `google-photos-core.js` の parse 関数と `google-photos-api.js` の rpcid を実際の応答と照合 |
 | Amazon DOM 変更 | 配送ごとの合計が表示されない（silent fail） | F-003 余地（DOM mismatch 検知未実装） |
 | Instagram DOM 変更 | 該当機能だけ silent fail | Elements パネルでセレクターと DOM を照合 |

@@ -23,7 +23,10 @@
       url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `vuora-settings-${new Date().toISOString().slice(0, 10)}.json`;
+      // toISOString は UTC なので、日本では朝 9 時まで前日の日付になる
+      const now = new Date();
+      const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      a.download = `vuora-settings-${date}.json`;
       document.body.append(a);
       a.click();
       a.remove();

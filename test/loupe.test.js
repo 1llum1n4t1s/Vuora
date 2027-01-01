@@ -32,7 +32,8 @@ class FakeElement {
     });
     this.style = style; this.children = []; this.id = ""; this.className = ""; this.attributes = {}; this.textContent = ""; this.parent = null; this.shadow = null; }
   attachShadow() { this.shadow = new FakeElement(); return this.shadow; }
-  appendChild(child) { child.parent = this; this.children.push(child); return child; }
+  get isConnected() { let top = this; while (top.parent) top = top.parent; return top.isBody === true; }
+  appendChild(child) { child.remove(); child.parent = this; this.children.push(child); return child; }
   setAttribute(name, value) { this.attributes[name] = value; }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
 }
@@ -45,6 +46,7 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
   const storage = { ...stored };
   const writes = [];
   const body = new FakeElement();
+  body.isBody = true;
   const documentListeners = new Map();
   const windowListeners = new Map();
   const observers = [];
@@ -81,7 +83,7 @@ const loadLoupe = async ({ stored = { [K.LOUPE_ENABLED]: true }, hidden = false,
     window, document, console: { ...console, warn: (...args) => warnings.push(args) },
     Loupe: G.Loupe, StorageKeys: K, Actions: G.Actions,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
-    MutationObserver: class { constructor(fn) { this.fn = fn; observers.push(this); this.connected = false; } observe() { this.connected = true; } disconnect() { this.connected = false; } },
+    MutationObserver: class { constructor(fn) { this.fn = fn; observers.push(this); this.connected = false; } observe(target) { this.target = target; this.connected = true; } disconnect() { this.connected = false; } },
     requestAnimationFrame: (fn) => { const id = ++timerId; frames.set(id, fn); return id; },
     cancelAnimationFrame: (id) => { frames.delete(id); },
     setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
@@ -438,6 +440,45 @@ describe("入力と環境変化", () => {
       { left: h.lens().style.left, top: h.lens().style.top, position: h.surface().style.backgroundPosition },
       { left: `${position.left}px`, top: `${position.top}px`, position: `${background.bgX}px ${background.bgY}px` },
     );
+  });
+
+  const moved = (h) => { h.documentListeners.get("mousemove")({ clientX: 500, clientY: 400 }); h.runFrames(); };
+  const watched = (h) => h.observers.filter((observer) => observer.connected).map((observer) => observer.target);
+
+  it("a replaced body gets the lens back, is watched and captured again", async () => {
+    const h = await loadLoupe();
+    const lens = h.lens();
+    const before = h.timers.size;
+    const next = new FakeElement();
+    h.body.isBody = false;
+    next.isBody = true;
+    h.document.body = next;
+    moved(h);
+    moved(h);
+    assert.ok(next.children.length === 1 && next.children[0] === lens);
+    assert.ok(watched(h).length === 1 && watched(h)[0] === next);
+    assert.deepStrictEqual([h.body.children.length, h.timers.size - before], [0, 1]);
+  });
+
+  it("a lens removed by the page comes back to the same body", async () => {
+    const h = await loadLoupe();
+    const lens = h.lens();
+    lens.remove();
+    moved(h);
+    assert.ok(h.lens() === lens);
+    assert.equal(watched(h).length, 1);
+  });
+
+  it("a move while the page has no body waits for the next one", async () => {
+    const h = await loadLoupe();
+    const lens = h.lens();
+    lens.remove();
+    h.document.body = null;
+    moved(h);
+    assert.equal(lens.isConnected, false);
+    h.document.body = h.body;
+    moved(h);
+    assert.equal(lens.isConnected, true);
   });
 
   it("a left click turns the loupe off, stops the click and writes the setting back", async () => {

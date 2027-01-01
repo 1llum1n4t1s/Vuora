@@ -47,6 +47,19 @@ describe("APPLY_SETTINGS", () => {
     assert.deepStrictEqual(h.writes, [{ [K.LOUPE_ENABLED]: true }, { [K.LOUPE_ENABLED]: true }]);
   });
 
+  it("a tab that never answers does not hold back later saves", async () => {
+    const h = await loadBackground({ tabs: { ...activeTab("https://example.com/").tabs, sendMessage: () => new Promise(() => {}) } });
+    const results = [
+      h.send(apply({ loupeEnabled: true }), senders.popup()),
+      h.send(apply({ videoCropEnabled: true }), senders.popup()),
+    ];
+    await settle();
+    const loupe = h.calls.tabsSend.filter((call) => call.message.action === A.APPLY_LOUPE_CS);
+    const crop = h.calls.tabsSend.filter((call) => call.message.action === A.APPLY_VIDEO_CROP_CS).map((call) => call.message.data.enabled);
+    assert.deepStrictEqual([h.writes, loupe.length, crop], [[{ [K.LOUPE_ENABLED]: true }, { [K.VIDEO_CROP_ENABLED]: true }], 2, [false, true]]);
+    assert.deepStrictEqual((await Promise.all(results)).map((r) => r.responses), [[{ ok: true }], [{ ok: true }]]);
+  });
+
   it("a change after a failed write is saved", async () => {
     let failing = true;
     const h = await loadBackground({ failSet: () => (failing ? new Error("quota exceeded") : undefined) });

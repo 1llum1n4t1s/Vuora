@@ -26,6 +26,13 @@
   // Instagram の埋め込み iframe では機能しないので top frame のみ
   if (window !== window.top) return;
 
+  /** 件数の表記。桁区切り（1,234）と省略の単位（12K・1.2万）を含む。 */
+  const COUNT = String.raw`\d[\d,.]*\s*(?:[kmb]|千|万|億)?`;
+  const VIEW_COMMENTS_RE = new RegExp(String.raw`view\s+(?:all\s+)?${COUNT}\s+(?:comment|repl)`, "i");
+  const COMMENT_COUNT_RE = new RegExp(String.raw`^${COUNT}\s+comments?$`, "i");
+  const REPLIES_JA_RE = new RegExp(String.raw`^返信(?:を表示|を見る|${COUNT}\s*件)`, "i");
+  const COMMENT_COUNT_JA_RE = new RegExp(String.raw`^${COUNT}\s*件のコメント`, "i");
+
   /** @type {boolean} master トグル */
   let active = false;
   /** @type {Record<string, boolean>} 個別機能フラグ（定数定義からマージ済み） */
@@ -449,6 +456,47 @@
     return false;
   }
 
+  function isCommentViewLink(a) {
+    // コメント一覧ページへのリンクは言語に依存せず href で判定できる（アイコンだけのリンクも含む）。
+    if (/^\/(?:[\w.]{1,30}\/)?(?:p|reels?|tv)\/[^/?#]+\/comments\/?$/i.test(a.getAttribute("href") ?? "")) return true;
+    // 画像/動画ラッパなど子要素が多い <a> は除外（leaf-text な link のみ）
+    if (a.children.length > 3) return false;
+    const text = (a.textContent ?? "").trim();
+    if (text.length === 0 || text.length > 60) return false;
+    return VIEW_COMMENTS_RE.test(text) ||
+      COMMENT_COUNT_RE.test(text) ||
+      /^see\s+(all|more)\s+comments?/i.test(text) ||
+      /^view\s+previous\s+comments?/i.test(text) ||
+      /コメント.{0,8}件.{0,8}(見る|表示)/.test(text) ||
+      REPLIES_JA_RE.test(text) ||
+      COMMENT_COUNT_JA_RE.test(text);
+  }
+
+  const isCommentTextarea = (textarea) => /comment|コメント/i.test(
+    (textarea.getAttribute("aria-label") ?? "") + " " + (textarea.getAttribute("placeholder") ?? ""));
+
+  /**
+   * 要素が別の内容に使い回され、コメントでなくなったものの印を外す。
+   * 描画の途中（中身が空）や、コメント以外の項目が加わっただけのリストは隠したままにする。
+   */
+  function clearStaleCommentMarks() {
+    const { COMMENT_VIEW_CLASS, COMMENT_LIST_CLASS, COMMENT_INPUT_CLASS } = InstagramCleaner;
+    for (const a of document.querySelectorAll("." + COMMENT_VIEW_CLASS)) {
+      if ((a.textContent ?? "").trim() && !isCommentViewLink(a)) a.classList.remove(COMMENT_VIEW_CLASS);
+    }
+    for (const list of document.querySelectorAll("." + COMMENT_LIST_CLASS)) {
+      const items = [...list.children];
+      if (items.length > 0 && !items.some((item) => isConfirmedCommentItem(item) || isEmptyCommentLoader(item))) {
+        list.classList.remove(COMMENT_LIST_CLASS);
+      }
+    }
+    for (const form of document.querySelectorAll("." + COMMENT_INPUT_CLASS)) {
+      if (form.children.length > 0 && ![...form.querySelectorAll("textarea")].some(isCommentTextarea)) {
+        form.classList.remove(COMMENT_INPUT_CLASS);
+      }
+    }
+  }
+
   function clearPublicCommentContainers() {
     for (const container of publicCommentContainers) {
       container.classList.remove(InstagramCleaner.COMMENT_LIST_CLASS);
@@ -492,12 +540,10 @@
     try {
       // 前回の公開領域をいったん戻し、本文への差し替え・URL 変更・切断後は保持しない。
       clearPublicCommentContainers();
+      clearStaleCommentMarks();
       // 1. コメント入力フォーム
       document.querySelectorAll("textarea[aria-label], textarea[placeholder]").forEach((textarea) => {
-        const label =
-          ((textarea.getAttribute("aria-label") ?? "") + " " +
-           (textarea.getAttribute("placeholder") ?? "")).toLowerCase();
-        if (!/comment|コメント/.test(label)) return;
+        if (!isCommentTextarea(textarea)) return;
         const form = textarea.closest("form");
         if (form && !form.classList.contains(InstagramCleaner.COMMENT_INPUT_CLASS)) {
           form.classList.add(InstagramCleaner.COMMENT_INPUT_CLASS);
@@ -508,26 +554,7 @@
       document
         .querySelectorAll("article a:not(." + InstagramCleaner.COMMENT_VIEW_CLASS + ")")
         .forEach((a) => {
-          // コメント一覧ページへのリンクは言語に依存せず href で判定できる（アイコンだけのリンクも含む）。
-          if (/^\/(?:[\w.]{1,30}\/)?(?:p|reels?|tv)\/[^/?#]+\/comments\/?$/i.test(a.getAttribute("href") ?? "")) {
-            a.classList.add(InstagramCleaner.COMMENT_VIEW_CLASS);
-            return;
-          }
-          // 画像/動画ラッパなど子要素が多い <a> は除外（leaf-text な link のみ）
-          if (a.children.length > 3) return;
-          const text = (a.textContent ?? "").trim();
-          if (text.length === 0 || text.length > 60) return;
-          if (
-            /view\s+(all\s+)?\d+\s+(comment|repl)/i.test(text) ||
-            /^\d+\s+comments?$/i.test(text) ||
-            /^see\s+(all|more)\s+comments?/i.test(text) ||
-            /^view\s+previous\s+comments?/i.test(text) ||
-            /コメント.{0,8}件.{0,8}(見る|表示)/.test(text) ||
-            /^返信(を表示|を見る|\d+件)/.test(text) ||
-            /^(\d+)件のコメント/.test(text)
-          ) {
-            a.classList.add(InstagramCleaner.COMMENT_VIEW_CLASS);
-          }
+          if (isCommentViewLink(a)) a.classList.add(InstagramCleaner.COMMENT_VIEW_CLASS);
         });
 
       // 3. コメントリスト UL（article スコープ・厳格条件 / ホームフィード用）
@@ -725,8 +752,9 @@
       // Instagram は最近 `<a>` の href 属性を空にしたため CSS の attribute セレクタが効かず、
       // テキストパターンで識別する必要がある。`<header>` スコープ限定で誤マッチを避ける。
       // 例: "フォロワー7億人" / "フォロー中175人" / "1.2M followers" / "175 following" / "投稿8425件" / "8,425 posts"
-      const headerEl = document.querySelector("header");
-      if (headerEl) {
+      // ページ内の別の header が先にあっても、プロフィールの header を見落とさない。投稿（article）の header は除く。
+      for (const headerEl of document.querySelectorAll("header")) {
+        if (headerEl.closest("article")) continue;
         // 英語は数字と単語の間の区切りを必須にする（post.malone・365posts などのユーザー名を消さないため）。
         const prefixRe = /^(?:(?:フォロワー|フォロー中|フォロー|投稿)[\s・]*[\d,.]|(?:followers?|following|posts?)[\s・]+\d)/i;
         const suffixRe = /^[\d,.\s]+(?:k|m|b|億|万|千)?(?:\s*(?:件|人)|\s+(?:followers?|following|posts?))$/i;

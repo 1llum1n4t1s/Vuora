@@ -63,9 +63,21 @@ const withButtons = (buttons, extra = {}) => fakeDocument({ findAll: [["button",
 const pending = (env, kind) => env.timers.filter((timer) => !timer.cancelled && (!kind || timer.kind === kind));
 
 describe("findLiveChatPanelCloseButton", () => {
-  it("ytd-live-chat-frame が無ければ動画下のボタンを返す", () => {
+  const panels = (id) => ["ytd-engagement-panel-section-list-renderer", [fakeNode({ getAttribute: () => id })]];
+
+  it("frame が無くてもチャット用の panel があれば動画下のボタンを返す", () => {
     const button = panelButton();
-    assert.equal(setup({ document: withButtons([button]) }).fns.findLiveChatPanelCloseButton(), button);
+    const document = fakeDocument({ findAll: [["button", [button]], panels("engagement-panel-live-chat")] });
+    assert.equal(setup({ document }).fns.findLiveChatPanelCloseButton(), button);
+  });
+
+  it("チャットの無い動画ではボタンを調べない", () => {
+    const document = fakeDocument({ findAll: [["button", [panelButton()]], panels("engagement-panel-comments")] });
+    const env = setup({ document });
+    const searched = [];
+    const original = document.querySelectorAll;
+    document.querySelectorAll = (selector) => { searched.push(selector); return original.call(document, selector); };
+    assert.deepEqual([env.fns.findLiveChatPanelCloseButton(), searched.includes("button")], [null, false]);
   });
 
   it("frame に iframe が無ければ動画下のボタンへ進む", () => {
@@ -85,7 +97,8 @@ describe("findLiveChatPanelCloseButton", () => {
 
   it("textContent が null のボタンは文言なしとして飛ばす", () => {
     const blank = panelButton({ textContent: null });
-    assert.equal(setup({ document: withButtons([blank]) }).fns.findLiveChatPanelCloseButton(), null);
+    const document = withButtons([blank], { find: [["ytd-live-chat-frame", fakeNode()]] });
+    assert.equal(setup({ document }).fns.findLiveChatPanelCloseButton(), null);
   });
 
   it("どの経路にも候補が無ければ null を返す", () => {

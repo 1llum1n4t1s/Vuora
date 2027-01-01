@@ -101,6 +101,20 @@ describe("一覧と終了画面のカード", () => {
     assert.equal(shorts.card.classList.contains(HIDDEN), false);
   });
 
+  it("隠す対象が変わったときと OFF にしたときだけ、他の機能へ知らせる", () => {
+    const h = setup();
+    let notices = 0;
+    h.document.addEventListener("__cpa-yt-ngw-change", () => { notices += 1; });
+    const { unit } = addCard(h, 1, { title: "apex", channel: "x" });
+    h.apply(["apex"]);
+    const afterHide = notices;
+    h.document.keyed.set(`.${HIDDEN}`, [unit]);
+    h.navigate();
+    const afterRescan = notices;
+    h.apply([]);
+    assert.deepEqual([afterHide, afterRescan, notices], [1, 1, 2]);
+  });
+
   it("lockup は 1 行目のリンク、無ければ 1 行目の文字列をチャンネル名として照合する", () => {
     const h = setup();
     const linked = element({ 'a[href^="/@"], a[href^="/channel/"]': "APEX 公式" });

@@ -230,6 +230,8 @@ describe("fetchSubsList", () => {
 });
 
 describe("applySubsAllShortcut", () => {
+  /** 本番は localName で項目を見分ける（FakeElement は localName を持たないため足す）。 */
+  const guideChild = (tag) => Object.assign(element(tag), { localName: tag });
   const withGuide = ({ withItems = true, channels = 1, ...options } = {}) => {
     const env = setup({ pathname: "/", features: { subsAllShortcut: true }, ...options });
     env.document.createElementNS = (_ns, tag) => element(tag);
@@ -241,9 +243,8 @@ describe("applySubsAllShortcut", () => {
     header.append(link);
     section.append(header);
     const items = element("div", "items");
-    const first = channels > 0 ? element("ytd-guide-entry-renderer") : null;
+    const first = channels > 0 ? guideChild("ytd-guide-entry-renderer") : null;
     if (first) items.append(first);
-    items.querySelector = (selector) => (selector.includes(":not(#header-entry)") ? first : null);
     if (withItems) section.append(items);
     env.document.body.append(section);
     return { ...env, section, items, first };
@@ -255,6 +256,15 @@ describe("applySubsAllShortcut", () => {
     env.chrome.runtime.id = undefined;
     env.fns.applySubsAllShortcut();
     assert.equal(shortcutIn(env), null);
+  });
+
+  it("channels only inside the expander: the shortcut goes right before the expander", () => {
+    const env = withGuide({ channels: 0 });
+    const expander = guideChild("ytd-guide-collapsible-entry-renderer");
+    expander.append(guideChild("ytd-guide-entry-renderer"));
+    env.items.append(expander);
+    env.fns.applySubsAllShortcut();
+    assert.ok(env.items.children.length === 2 && env.items.children[0] === shortcutIn(env));
   });
 
   it("the feature on, with a channel entry", () => {
@@ -328,9 +338,8 @@ describe("applySubsAllShortcut", () => {
     const headerBox = element("div", "header");
     headerBox.append(header);
     const sectionItems = element("div", "section-items");
-    const first = element("ytd-guide-entry-renderer");
+    const first = guideChild("ytd-guide-entry-renderer");
     sectionItems.append(first);
-    sectionItems.querySelector = (selector) => (selector.includes(":not(#header-entry)") ? first : null);
     const wrapper = element("div", "section-items-wrapper");
     wrapper.append(sectionItems);
     const collapsible = element("ytd-guide-collapsible-section-entry-renderer");

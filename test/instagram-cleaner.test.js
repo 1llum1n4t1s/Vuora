@@ -583,15 +583,19 @@ describe("markCommentElements", () => {
     for (const text of [
       "View all 12 comments", "View 3 replies", "12 comments", "See all comments", "View previous comments",
       "コメント12件をすべて表示", "返信を表示", "12件のコメント",
+      "View all 1,234 comments", "View all 12K comments", "View 1,234 replies", "1,234 comments", "1.2M comments",
+      "返信1,234件", "1,234件のコメント", "1.2万件のコメント",
     ]) {
       it(`the link text "${text}"`, () => {
         assert.equal(marks(text), true);
       });
     }
 
-    it("a link with unrelated text", () => {
-      assert.equal(marks("Follow"), false);
-    });
+    for (const text of ["Follow", "12K", "1,234 likes", "1.2万件のいいね"]) {
+      it(`the unrelated link text "${text}"`, () => {
+        assert.equal(marks(text), false);
+      });
+    }
 
     it("a link with empty text", () => {
       assert.equal(marks(""), false);
@@ -617,6 +621,48 @@ describe("markCommentElements", () => {
       const a = link("/p/SC/comments/", [], "View all 12 comments");
       run(a);
       assert.equal(a.classList.contains(C.COMMENT_VIEW_CLASS), false);
+    });
+  });
+
+  describe("marks on elements reused for other content", () => {
+    const refill = (parent, ...nodes) => { for (const child of [...parent.children]) child.remove(); parent.append(...nodes); };
+
+    it("a view-all link that became a profile link is shown again", () => {
+      const a = link("/p/SC/", [], "View all 12 comments");
+      const env = run(articleWith(a));
+      a.textContent = "someuser";
+      env.markCommentElements();
+      assert.equal(a.classList.contains(C.COMMENT_VIEW_CLASS), false);
+    });
+
+    it("a view-all link that is empty while rendering stays hidden", () => {
+      const a = link("/p/SC/", [], "View all 12 comments");
+      const env = run(articleWith(a));
+      a.textContent = "";
+      env.markCommentElements();
+      assert.equal(a.classList.contains(C.COMMENT_VIEW_CLASS), true);
+    });
+
+    it("a comment list follows its items: kept with one comment left, shown with none", () => {
+      const list = tree("ul", {}, [commentItem("alice", { tag: "li" }), commentItem("bob", { tag: "li" })]);
+      const env = run(articleWith(list));
+      const states = [isMarked(list)];
+      refill(list, commentItem("carol", { tag: "li" }), tree("li", {}, [], "Load more"));
+      env.markCommentElements();
+      states.push(isMarked(list));
+      refill(list, tree("li", {}, [], "Post text"));
+      env.markCommentElements();
+      states.push(isMarked(list));
+      assert.deepStrictEqual(states, [true, true, false]);
+    });
+
+    it("a form that no longer holds a comment box is shown again", () => {
+      const form = tree("form", {}, [commentInput()]);
+      const env = run(form);
+      const before = form.classList.contains(C.COMMENT_INPUT_CLASS);
+      refill(form, tree("textarea", { "aria-label": "Message" }));
+      env.markCommentElements();
+      assert.deepStrictEqual([before, form.classList.contains(C.COMMENT_INPUT_CLASS)], [true, false]);
     });
   });
 
@@ -1005,6 +1051,18 @@ describe("markCounterButtons", () => {
       span.append(tree("b"), tree("i"));
       env.markCounterButtons();
       assert.equal(isHidden(span), false);
+    });
+
+    it("a profile header that follows an unrelated header", () => {
+      const a = link("", [], "175 following");
+      run(header(tree("span", {}, [], "Instagram")), header(a));
+      assert.equal(isHidden(a), true);
+    });
+
+    it("a counter-like link in a post header", () => {
+      const a = link("", [], "175 following");
+      run(articleWith(header(a)));
+      assert.equal(isHidden(a), false);
     });
 
     it("a counter link outside any header", () => {

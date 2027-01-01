@@ -96,6 +96,8 @@ html[dark] .__cpa-nlm-root {
   width: 320px;
   max-height: 60vh;
   overflow-y: auto;
+  /* 端まで送った後のスクロールがページへ伝わると、パネルが閉じる */
+  overscroll-behavior: contain;
   padding: 8px;
   font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
   background: linear-gradient(180deg, rgba(20, 22, 26, 0.98), rgba(12, 14, 18, 0.98));

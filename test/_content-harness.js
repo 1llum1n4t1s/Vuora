@@ -126,6 +126,7 @@ const createFakeDocument = () => {
     },
     addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) ?? []), listener]); },
     removeEventListener(type, listener) { listeners.set(type, (listeners.get(type) ?? []).filter((item) => item !== listener)); },
+    dispatchEvent(event) { for (const listener of listeners.get(event.type) ?? []) listener(event); return true; },
     listeners,
   };
   return document;

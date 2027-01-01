@@ -1208,7 +1208,7 @@ const APPLY_SETTINGS_KEYS = Object.freeze(SettingsSchema.map((entry) => entry.st
 // 短時間に操作すると handleApplySettings が並行起動する。各呼び出しは独立した
 // storage.set → notifyContentScripts の非同期チェーンで、両者の完了順序が独立に前後すると
 // 「storage の値」と「content script への最終適用」が一時的に食い違う経路があった。
-// 呼び出しを promise チェーンで直列化し、常に受理順に set → notify を完了させる。
+// 呼び出しを promise チェーンで直列化し、常に受理順に set → notify（送信まで。応答は待たない）を行う。
 let applySettingsChain = Promise.resolve();
 
 async function handleApplySettings(settings, syncGeneration) {
@@ -1326,8 +1326,8 @@ async function notifyContentScripts(s) {
   // video-gamma は `all_frames: true` で全フレーム必要なので意図的に frameId 指定なし。
   const TOP_FRAME = { frameId: 0 };
 
-  // /opop PF-1 + CL-6: 各 sendMessage は独立 (受信側 cs は別 isolated world)、5〜8 RTT を
-  // 直列 await ではなく Promise.all で並列発射して apply 経路全体のレイテンシを max(各 RTT) に圧縮。
+  // /opop PF-1 + CL-6: 各 sendMessage は独立 (受信側 cs は別 isolated world) なので、応答を待たずに順に送る。
+  // 待つと、応答しないタブで保存の書込キューが止まる。
   // 受信側不在 reject (chrome:// / about: / 非マッチタブ) は expected なので safeSendMessage で silent skip。
   const messages = [
     // 動画ガンマ補正: all_frames: true (iframe 内 <video> も対象)
@@ -1408,7 +1408,8 @@ async function notifyContentScripts(s) {
       features: s.xCleanerFeatures,
     } }, TOP_FRAME]);
   }
-  await Promise.all(messages.map(([msg, opts]) => safeSendMessage(tab.id, msg, opts)));
+  // 応答は待たない。ダイアログ表示中などで応答しないタブがあると、保存の直列キューが止まるため。
+  for (const [msg, opts] of messages) void safeSendMessage(tab.id, msg, opts);
 }
 
 /**

@@ -57,6 +57,20 @@ describe("i18n", () => {
   });
 });
 
+describe("buildOkMessage", () => {
+  const message = (...on) => {
+    const toggles = Object.fromEntries(["searchFixer", "amazonDelivery", "amazonRankingJump", "amazonMerchantInfo", "googlePhotosCleanup",
+      "instagramCleaner", "tiktokCleaner", "xCleaner", "videoGamma", "videoFill", "videoCrop", "videoTools", "videoRotate",
+      "imageGamma", "imageRotate", "loupe", "volumeBooster"].map((name) => [`$${name}Toggle`, { checked: on.includes(name) }]));
+    return loadPopupFunctions(["buildOkMessage"], {
+      ...toggles, i18n: (key) => key, document: { getElementById: () => ({ checked: false }) },
+    }).buildOkMessage();
+  };
+
+  it("every feature off", () => assert.equal(message(), "applyOkAllStopped"));
+  it("only the volume booster on", () => assert.equal(message("volumeBooster"), "volumeBoosterMaster"));
+});
+
 describe("apply", () => {
   const setup = ({ send = async () => ({ ok: true }), get = async () => ({}), stored = {} } = {}) => {
     const log = { messages: [], statuses: [], restored: [], reads: [] };

@@ -24,6 +24,34 @@ const openedPanel = async () => {
 
 const keyed = (env, key) => env.fns.panelEl.find((el) => el.dataset.nlmFocusKey === key);
 
+describe("scrolling with the panel open", () => {
+  const panelKinds = {
+    "the notebook panel": openedPanel,
+    "the notebook link panel": async () => {
+      const env = await openedPanel();
+      env.openResult = null;
+      env.handlers[Actions.NOTEBOOK_LM_SEND] = () => ({ ok: true, opened: false, url: "https://example.com/n1" });
+      keyed(env, "new").click();
+      await env.settle();
+      return env;
+    },
+  };
+  for (const [name, open] of Object.entries(panelKinds)) {
+    it(`${name} stays open while its own list scrolls`, async () => {
+      const env = await open();
+      const panel = env.fns.panelEl;
+      env.fireWindow("scroll", panel);
+      assert.deepEqual([panel !== null, env.fns.panelEl === panel], [true, true]);
+    });
+
+    for (const target of ["document", "window"]) it(`${name} closes when the ${target} scrolls`, async () => {
+      const env = await open();
+      env.fireWindow("scroll", env[target]);
+      assert.deepEqual([env.fns.panelEl, env.windowListeners.get("scroll")], [null, []]);
+    });
+  }
+});
+
 describe("renderPanelShell", () => {
   it("no open panel", () => {
     const env = loadNotebookLm();

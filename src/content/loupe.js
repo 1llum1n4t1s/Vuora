@@ -187,6 +187,7 @@
   function applyLensPosition() {
     rafId = null;
     if (!lensHostEl || !lensEl || !isActive) return;
+    if (!lensHostEl.isConnected) reattachLens();
 
     const r = currentSize / 2;
     const pos = Loupe.computeLensPosition(lastMouseX, lastMouseY, currentSize);
@@ -195,6 +196,18 @@
     lensHostEl.style.left = `${pos.left}px`;
     lensHostEl.style.top = `${pos.top}px`;
     lensEl.style.backgroundPosition = `${bg.bgX}px ${bg.bgY}px`;
+  }
+
+  /**
+   * ページが body や中身を丸ごと差し替えて外れたレンズを、今の body へ付け直す。
+   * マウス移動のときだけ行う（監視の通知で行うと、消し続けるページと付け外しを繰り返すため）。
+   */
+  function reattachLens() {
+    if (!document.body) return;
+    domObserver?.disconnect();
+    document.body.appendChild(lensHostEl);
+    observeBody();
+    scheduleRecapture();
   }
 
   function destroyLensDOM() {
@@ -411,10 +424,13 @@
 
     // body 直下の childList 変化のみ監視（subtree:true は SPA で過剰発火するため避ける）。
     // SPA top-level navigation / モーダル追加等の「大きな構造変化」を捉えるのに十分。
-    if (document.body) {
-      domObserver = new MutationObserver(onDomMutation);
-      domObserver.observe(document.body, { childList: true, subtree: false });
-    }
+    observeBody();
+  }
+
+  function observeBody() {
+    if (!document.body) return;
+    domObserver = new MutationObserver(onDomMutation);
+    domObserver.observe(document.body, { childList: true, subtree: false });
   }
 
   function detachEventListeners() {

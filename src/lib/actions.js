@@ -515,6 +515,16 @@ const SearchFixer = Object.freeze({
     return m ? m[1] : null;
   },
 
+  /** NG ワードで隠した要素のクラス（youtube-ng-words.css と一致させる）。 */
+  NG_WORD_HIDDEN_CLASS: "__cpa-yt-ngw-hidden",
+  /** NG ワードで隠す対象が変わったことを、他の content script へ知らせる document のイベント。 */
+  NG_WORD_HIDDEN_EVENT: "__cpa-yt-ngw-change",
+
+  /** NG ワードで隠した要素か、その配下かどうか。 */
+  isNgWordHidden(el) {
+    return Boolean(el?.closest?.(`.${SearchFixer.NG_WORD_HIDDEN_CLASS}`));
+  },
+
   /**
    * YouTube の SPA 遷移で hidden のまま残る、別ページの要素（検索・一覧・視聴・ショート）の配下かどうか。
    * 見るのはページ要素の hidden だけ（カード自身の hidden は検索絞り込みで付く）。ページ要素が無ければ false。
@@ -945,6 +955,10 @@ const SearchFixer = Object.freeze({
   SUBS_FETCH_TIMEOUT_MS: 15000,
   /** 登録チャンネルカードのサムネ取得同時実行数。 */
   SUBS_THUMB_FETCH_CONCURRENCY: 2,
+  /** サムネ取得に失敗したチャンネルを取り直すまでの時間（回数に比例して延ばす）。 */
+  SUBS_THUMB_RETRY_MS: 30000,
+  /** 同じチャンネルのサムネを取り直す上限。 */
+  SUBS_THUMB_RETRY_MAX: 2,
   /** /feed/subscriptions 1 ページ目から拾った配信中情報を新鮮とみなす期間（3 分）。 */
   SUBS_LIVE_TTL_MS: 180000,
   /** 配信中情報の再取得に失敗しても古い値を使い続ける上限（10 分）。 */
@@ -1929,6 +1943,8 @@ const ImageDownloader = Object.freeze({
       // 防ぐため、上の 2 段パターン（fna.fbcdn.net 系）に加えてこの 1 段パターンも
       // `scontent-` 限定にする（過剰許可で外部追跡経路化するのを遮断）。
       /^scontent-[a-z0-9-]+\.fbcdn\.net$/,
+      // 回線事業者内の配信拠点は instagram.{POP}-{NUM}.fna.fbcdn.net も使う。拠点の形まで固定する。
+      /^instagram\.[a-z]+\d+-\d+\.fna\.fbcdn\.net$/,
     ]),
     tiktok: Object.freeze([
       /^p\d*-sign[a-z0-9-]*\.tiktokcdn(-us|-eu)?\.com$/,

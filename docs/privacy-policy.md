@@ -2,7 +2,7 @@
 
 > [English version](privacy-policy.en.md) is also available.
 
-最終更新日: 2026年12月31日
+最終更新日: 2027年1月1日
 
 ## はじめに
 
@@ -106,7 +106,7 @@ YouTube 機能拡張の「ゲーム画面拡大ボタンを表示」（`gameCrop
 
 ### 例外 1: 画像ダウンロード（Instagram / TikTok / X クリーナーのサブ機能）
 
-Instagram / TikTok / X クリーナーのマスターとサブ機能「画像にダウンロードボタンを表示」（X では「画像と動画にダウンロードボタンを表示」。オプトイン・デフォルト OFF）を両方有効化した場合、ユーザーがダウンロードボタンをクリックした瞬間にのみ、各サイトの正規 CDN（Instagram: `cdninstagram.com` / `fbcdn.net` 配下の `scontent` で始まるホスト、TikTok: `tiktokcdn.com` / `tiktokcdn-us.com` / `tiktokcdn-eu.com` 配下の `p<数字>`・`p<数字>-*`・`p-sign*`・`p-pu*` のホスト、X: HTTPS の `pbs.twimg.com/media/`、動画は `video.twimg.com` の MP4）に対して画像・動画の GET を発行します。X では投稿画像 URL に由来する画像ファイルパスと、オリジナル画質を要求する `name=orig`・画像形式等の取得に必要な情報、および IP アドレスが X の画像 CDN に伝わります。X の動画は、投稿者がダウンロードを許可したものだけが対象で、動画のファイルパスと配信用の番号（`tag`）、IP アドレスが X の動画 CDN に伝わります。許可の有無と動画の URL は、X がページの表示のために取得済みの投稿データから端末内で読み取り、拡張機能から X の API へは問い合わせません。`credentials: "omit"` で Cookie を送信せず、`redirect: "manual"` でリダイレクトを拒否し、`referrerPolicy: "no-referrer"` でリファラも送信しません。許可外のホストや、X の `/media/` の画像と上記の動画以外への代理 fetch は拒否します（YouTube では本機能は提供されません）。ダウンロードした画像・動画は Blob URL + `<a download>` 経由でローカルに保存されます。開発者のサーバーへの送信や、ダウンロードボタンを押す前の保存用の画像・動画の取得は行いません。
+Instagram / TikTok / X クリーナーのマスターとサブ機能「画像にダウンロードボタンを表示」（X では「画像と動画にダウンロードボタンを表示」。オプトイン・デフォルト OFF）を両方有効化した場合、ユーザーがダウンロードボタンをクリックした瞬間にのみ、各サイトの正規 CDN（Instagram: `cdninstagram.com` / `fbcdn.net` 配下の `scontent` で始まるホストと、`instagram.<拠点>-<番号>.fna.fbcdn.net` の形のホスト、TikTok: `tiktokcdn.com` / `tiktokcdn-us.com` / `tiktokcdn-eu.com` 配下の `p<数字>`・`p<数字>-*`・`p-sign*`・`p-pu*` のホスト、X: HTTPS の `pbs.twimg.com/media/`、動画は `video.twimg.com` の MP4）に対して画像・動画の GET を発行します。X では投稿画像 URL に由来する画像ファイルパスと、オリジナル画質を要求する `name=orig`・画像形式等の取得に必要な情報、および IP アドレスが X の画像 CDN に伝わります。X の動画は、投稿者がダウンロードを許可したものだけが対象で、動画のファイルパスと配信用の番号（`tag`）、IP アドレスが X の動画 CDN に伝わります。許可の有無と動画の URL は、X がページの表示のために取得済みの投稿データから端末内で読み取り、拡張機能から X の API へは問い合わせません。`credentials: "omit"` で Cookie を送信せず、`redirect: "manual"` でリダイレクトを拒否し、`referrerPolicy: "no-referrer"` でリファラも送信しません。許可外のホストや、X の `/media/` の画像と上記の動画以外への代理 fetch は拒否します（YouTube では本機能は提供されません）。ダウンロードした画像・動画は Blob URL + `<a download>` 経由でローカルに保存されます。開発者のサーバーへの送信や、ダウンロードボタンを押す前の保存用の画像・動画の取得は行いません。
 
 X クリーナーのマスターとサブ機能「メディア欄に複数枚の画像を全部並べる」（オプトイン・デフォルト OFF）を両方有効化した場合は、プロフィールのメディア欄を開いている間、画像を複数枚付けた投稿の 2 枚目以降の画像を、X の画像 CDN（HTTPS の `pbs.twimg.com/media/`）から表示用のサイズ（`name=small`）で読み込みます。伝わるのは、画像ファイルパス・画像形式・サイズの指定と IP アドレスです。Cookie とリファラは送信しません。どの画像があるかは、X がページの表示のために取得済みの投稿データから端末内で読み取り、拡張機能から X の API へは問い合わせません。読み取った内容は保存せず、開発者のサーバーへも送信しません。
 
@@ -203,7 +203,7 @@ YouTube 機能拡張のマスターと各サブ機能が ON の場合だけ、�
 
 v1.0.x の旧バージョンが提供していた「右クリック解除 / テキスト選択解除 / 強制ペースト / 強制コピー / カスタム右クリック許可リスト」を含む「制限解除」機能は全て削除されました。それに伴い、`enabled` / `contextMenuAllowDomains` / `volumeBoosterEnabled` のストレージキーおよび `clipboardRead` / `clipboardWrite` / `contextMenus` / `scripting` 権限も削除されています。これら旧キーは自動アップデート時に Chrome の `chrome.storage.local.remove` で取り除かれます。
 
-Instagram クリーナー機能（`instagramCleanerEnabled` / `instagramCleanerFeatures`）も同時に追加されました。いずれもデフォルト OFF（オプトイン）であり、ユーザーが有効化しない限り Instagram の表示には一切影響しません。Instagram クリーナーの動作はクライアント側の DOM 操作・CSS 適用のみで、外部サーバーへの送信は一切行いません。Reels・Explore の URL リダイレクトでは、ホームへ戻す直前の機能名と元のパスを最大 30 秒、「今回だけ開く」を押したときはその元のパスを 10 分だけ、そのタブの `sessionStorage` に保持します（タブを閉じると消え、外部へ送らず、設定同期にも含めません）。
+Instagram クリーナー機能（`instagramCleanerEnabled` / `instagramCleanerFeatures`）も同時に追加されました。いずれもデフォルト OFF（オプトイン）であり、ユーザーが有効化しない限り Instagram の表示には一切影響しません。Instagram クリーナーの動作は、画像ダウンロード（例外 1）を除き、クライアント側の DOM 操作・CSS 適用のみで、外部サーバーへの送信は一切行いません。Reels・Explore の URL リダイレクトでは、ホームへ戻す直前の機能名と元のパスを最大 30 秒、「今回だけ開く」を押したときはその元のパスを 10 分だけ、そのタブの `sessionStorage` に保持します（タブを閉じると消え、外部へ送らず、設定同期にも含めません）。
 
 YouTube Shorts 削除機能は YouTube 機能拡張のサブ機能 `searchFixerFeatures.removeShorts` として統合されました。これに伴い旧 `ytShortsRemovalEnabled` ストレージキーも削除されています。アップデート時、旧キーが `true` だったユーザーは `searchFixerFeatures.removeShorts = true` および `searchFixerEnabled = true` に自動転写されてから旧キーが削除されるため、Shorts 削除動作は継続されます。
 

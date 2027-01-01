@@ -143,6 +143,8 @@
     for (const a of anchors) {
       // SPA 遷移後も残る非表示の前ページの動画は送らない
       if (SearchFixer.isInHiddenPage(a)) continue;
+      // NG ワードで隠した動画は、画面に見えていないので送らない
+      if (SearchFixer.isNgWordHidden(a)) continue;
       const url = NotebookLm.normalizeWatchUrl(a.getAttribute("href"));
       if (!url || seen.has(url)) continue;
       seen.add(url);
@@ -177,6 +179,8 @@
     // 一括系は「描画済みカードのうち何件が対象か」を示す（0 件でもボタン自体は出す設計）
     return kind === "watch" ? label : `${label} (${count})`;
   }
+
+  const sendingLabel = () => `📓 ${i18n("nlmSending", "Sending…")}`;
 
   // ---------- UI ----------
 
@@ -332,6 +336,9 @@
     if (!sending && resultHoldTimer === null) {
       const label = `📓 ${buildButtonLabel(kind, count)}`;
       if (btnEl.textContent !== label) btnEl.textContent = label;
+    } else if (sending && btnEl.textContent === "") {
+      // 送信中に OFF→ON で作り直したボタンは文字を持たない
+      btnEl.textContent = sendingLabel();
     }
     // ボタンが実際に置けた = このページで送信しうる状態。ここで送信先候補を取りに行き、
     // 初回クリック時にアカウントセレクタが番号表示のまま待たされるのを消す。
@@ -396,7 +403,7 @@
     document.addEventListener("click", onOutsideClick, true);
     document.addEventListener("keydown", onPanelKeydown, true);
     // スクロール / リサイズでアンカーがずれるため、追従させずに閉じる（YouTube のメニューと同じ挙動）
-    window.addEventListener("scroll", closePanel, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", closePanel, true);
     if (accountNotice) {
       void showAccountNotice(accountNotice);
@@ -432,9 +439,15 @@
     try {
       document.removeEventListener("click", onOutsideClick, true);
       document.removeEventListener("keydown", onPanelKeydown, true);
-      window.removeEventListener("scroll", closePanel, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", closePanel, true);
     } catch {}
+  }
+
+  function onScroll(ev) {
+    // パネル自身のスクロール（長い一覧）ではアンカーがずれないので閉じない
+    if (ev.target === panelEl) return;
+    closePanel();
   }
 
   function onOutsideClick(ev) {
@@ -817,7 +830,7 @@
     clearResultHold();
     let resultShown = false;
     closePanel();
-    if (btnEl) btnEl.textContent = `📓 ${i18n("nlmSending", "Sending…")}`;
+    if (btnEl) btnEl.textContent = sendingLabel();
     try {
       const res = await chrome.runtime.sendMessage({
         action: Actions.NOTEBOOK_LM_SEND,
@@ -912,7 +925,7 @@
     positionPanel();
     document.addEventListener("click", onOutsideClick, true);
     document.addEventListener("keydown", onPanelKeydown, true);
-    window.addEventListener("scroll", closePanel, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", closePanel, true);
   }
 
@@ -968,6 +981,7 @@
     });
     mutationObserver.observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener("yt-navigate-finish", onYtNavigateFinish, true);
+    document.addEventListener(SearchFixer.NG_WORD_HIDDEN_EVENT, scheduleRescan);
   }
 
   function deactivate() {
@@ -985,6 +999,7 @@
     try { mutationObserver?.disconnect(); } catch {}
     mutationObserver = null;
     try { document.removeEventListener("yt-navigate-finish", onYtNavigateFinish, true); } catch {}
+    try { document.removeEventListener(SearchFixer.NG_WORD_HIDDEN_EVENT, scheduleRescan); } catch {}
     clearTrailingCountTimer();
     clearResultHold();
     removeUi();

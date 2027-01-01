@@ -37,8 +37,28 @@ const setup = ({ send = () => Promise.resolve({ ok: true }), getMessage = (key) 
     els.settingsImportFile.files = [{ size, text: () => Promise.resolve(body) }];
     await handlers["settingsImportFile:change"]();
   };
-  return { els, sent, choose, handlers, reloads: () => reloads, stored };
+  return { context, els, sent, choose, handlers, reloads: () => reloads, stored };
 };
+
+describe("the settings export", () => {
+  it("the file name uses the local date", async () => {
+    const link = { click() {}, remove() {} };
+    const { context, handlers } = setup();
+    // 日本時間 2027-01-05 08:00（UTC では前日）
+    context.Date = class {
+      getFullYear() { return 2027; }
+      getMonth() { return 0; }
+      getDate() { return 5; }
+      toISOString() { return "2027-01-04T23:00:00.000Z"; }
+    };
+    context.chrome.storage = { local: { get: () => Promise.resolve({}) } };
+    context.chrome.runtime.getManifest = () => ({ version: "1.0.0" });
+    Object.assign(context.document, { createElement: () => link, body: { append() {} } });
+    Object.assign(context, { Blob, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, setTimeout() {} });
+    await handlers["settingsExport:click"]();
+    assert.equal(link.download, "vuora-settings-2027-01-05.json");
+  });
+});
 
 describe("the settings import confirmation", () => {
   const valid = file({ [G.StorageKeys.SEARCH_FIXER_FEATURES]: { connectionMonitor: true } });

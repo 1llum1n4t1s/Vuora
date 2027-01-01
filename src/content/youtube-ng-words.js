@@ -16,7 +16,7 @@
   window.__cpaYtNgWordsRunning = true;
   if (window !== window.top || location.hostname === "m.youtube.com") return;
 
-  const HIDDEN_CLASS = "__cpa-yt-ngw-hidden";
+  const HIDDEN_CLASS = SearchFixer.NG_WORD_HIDDEN_CLASS;
   const SCAN_DEBOUNCE_MS = 150;
   // Shorts で URL が変わってから、前の動画と同じ表示を新しい動画の値とみなすまでの時間
   const SHORTS_SETTLE_MS = 1500;
@@ -164,11 +164,24 @@
         if (entry.hit) hide.add((surface.unit && card.closest(surface.unit)) || card);
       }
     }
+    let changed = false;
     // 差し替わった枠にクラスが残らないよう、今回の対象以外からは外す
     for (const node of document.querySelectorAll(`.${HIDDEN_CLASS}`)) {
-      if (!hide.has(node)) node.classList.remove(HIDDEN_CLASS);
+      if (hide.has(node)) continue;
+      node.classList.remove(HIDDEN_CLASS);
+      changed = true;
     }
-    for (const node of hide) node.classList.add(HIDDEN_CLASS);
+    for (const node of hide) {
+      if (node.classList.contains(HIDDEN_CLASS)) continue;
+      node.classList.add(HIDDEN_CLASS);
+      changed = true;
+    }
+    if (changed) notifyHiddenChange();
+  }
+
+  /** クラスの付け外しは childList に出ないため、件数を数える側（Gemini Notebook 送信）へ知らせる。 */
+  function notifyHiddenChange() {
+    document.dispatchEvent(new Event(SearchFixer.NG_WORD_HIDDEN_EVENT));
   }
 
   // ---------- 自動再生 ----------
@@ -381,7 +394,9 @@
     rescanTimers.clear();
     resetShorts();
     cancelledKey = "";
-    for (const node of document.querySelectorAll(`.${HIDDEN_CLASS}`)) node.classList.remove(HIDDEN_CLASS);
+    const hidden = document.querySelectorAll(`.${HIDDEN_CLASS}`);
+    for (const node of hidden) node.classList.remove(HIDDEN_CLASS);
+    if (hidden.length > 0) notifyHiddenChange();
   }
 
   CleanerCore.subscribeStored({

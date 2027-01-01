@@ -79,6 +79,7 @@ hideLiveChat は **iframe 内 close button の公式 click 1 つ** に責務を�
 
 採用パターン (要約):
 - `findLiveChatPanelCloseButton` → `iframe.contentDocument` 経由で `yt-live-chat-header-renderer #close-button button` を取得
+- 動画下のボタン・engagement panel の予備の経路は、チャットの frame か panel があるときだけ調べる（チャットの無い動画で、DOM の変化のたびに全ボタンを読まないため）
 - `fireUserLikeClick` で iframe の window から取った `PointerEvent`/`MouseEvent` で full sequence 発火
 - `iframe.addEventListener("load", ...)` の idempotent hook で load 後 50ms に再評価
 - **CSS 先制非表示で体感ラグ消滅** — `youtube-early.js` (document_start) が `<html>` に `__cpa-sfx-hide-live-chat-pre` を付与 → CSS で `ytd-live-chat-frame { display: none !important }` → click 成功で frame に `collapsed` 属性が付くまで rAF polling してから pre クラス剥がし → YouTube 公式 collapsed bar 表示。リトライ上限到達 / detach / OFF 切替の 3 経路で fail-safe に pre クラス剥がし（永久に隠れたままを防ぐ）
@@ -211,7 +212,7 @@ video element に視覚エフェクト (filter / transform) を inline style で
 画像ダウンロード機能が許可する CDN ホストは `actions.js` の `ImageDownloader.ALLOWED_HOSTS` で regex 配列として宣言する。**任意サブドメインを通す広いパターンは禁止** (`evil.{cdn}.com` を allowlist 通過させて代理 fetch 攻撃面を作る)。
 
 **採用パターン**:
-- **Instagram fbcdn** は `scontent-` prefix 限定 (`/^scontent-[a-z0-9-]+\.fna\.fbcdn\.net$/` 等) — `evil.fbcdn.net` 等を通さない設計
+- **Instagram fbcdn** は `scontent` で始まるホストと、`instagram.<拠点>-<番号>.fna.fbcdn.net` の形だけに限定 (`/^scontent-[a-z0-9-]+\.fna\.fbcdn\.net$/`、`/^instagram\.[a-z]+\d+-\d+\.fna\.fbcdn\.net$/` 等) — `evil.fbcdn.net` 等を通さない設計
 - **TikTok** は `p\d+` プレフィックス必須 (`/^p\d+(-[a-z0-9-]+)?\.tiktokcdn(-us|-eu)?\.com$/`) — `evil.tiktokcdn.com` / `tracking.tiktokcdn-us.com` / `static.tiktokcdn.com` を全部拒否 (/rere レビュー A2-SC-1 で確立)
 - 新サブドメインを追加する場合は **prefix 必須化** を守ること (実 prefix が「p<数字>」「scontent-」のような構造プレフィックスを持っている場合のみ許可)
 

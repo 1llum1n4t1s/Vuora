@@ -585,6 +585,67 @@ describe("drainSubsThumbnailFetchQueue", () => {
     assert.deepEqual([calls.filter((url) => url.endsWith("/videos")), env.fns.subsThumbFetchActive, env.fns.subsThumbFetchQueue.length], [["/@ch0/videos", "/@ch1/videos", "/@ch2/videos"], 0, 0]);
   });
 
+  describe("a card whose thumbnail could not be fetched", () => {
+    /** 取得を 1 回失敗させ、再試行のタイマーを取り出せる状態にする。 */
+    const failed = async (response = () => Promise.resolve({ ok: false })) => {
+      const calls = [];
+      const env = setup({ state: true, fetch: recordingFetch(calls, (url) => response(url)) });
+      const card = makeCard({ handle: "@alice", parent: env.document.body });
+      env.fns.scheduleSubsGridScan();
+      const io = env.fns.subsGridState.observer;
+      const show = async () => { io.callback([{ isIntersecting: true, target: card }]); await settle(); };
+      const pending = () => env.timers.filter((timer) => timer.ms >= 30000 && !timer.cancelled && !timer.done);
+      const fire = () => { const [timer] = pending(); timer.done = true; timer.fn(); };
+      const videos = () => calls.filter((url) => url.endsWith("/videos")).length;
+      const observed = () => io.observed.length;
+      await show();
+      return { env, card, show, pending, fire, videos, observed };
+    };
+
+    it("is observed again after a growing wait, at most twice", async () => {
+      const t = await failed();
+      const waits = [];
+      while (t.pending().length > 0 && waits.length < 5) {
+        waits.push([t.pending()[0].ms, t.videos(), t.observed()]);
+        t.fire();
+        await t.show();
+      }
+      assert.deepEqual([waits, t.videos(), t.observed()], [[[30000, 1, 1], [60000, 2, 2]], 3, 3]);
+    });
+
+    it("is not retried after the grid is left", async () => {
+      const t = await failed();
+      t.env.fns.abortSubsThumbnailFetches();
+      assert.deepEqual(t.pending(), []);
+    });
+
+    it("is not observed after it was removed from the page", async () => {
+      const t = await failed();
+      t.card.remove();
+      t.fire();
+      assert.equal(t.observed(), 1);
+    });
+
+    it("is retried when the image checks fail", async () => {
+      const t = await failed((url) => (url.startsWith("/")
+        ? Promise.resolve({ ok: true, text: async () => `{"videoId":"${vid(1)}"}` })
+        : Promise.reject(new Error("offline"))));
+      assert.equal(t.pending().length, 1);
+    });
+
+    it("is not retried when the channel has no videos", async () => {
+      const t = await failed(() => Promise.resolve({ ok: true, text: async () => "<html></html>" }));
+      assert.deepEqual(t.pending(), []);
+    });
+
+    it("is not retried when every thumbnail is confirmed missing", async () => {
+      const t = await failed((url) => Promise.resolve(url.startsWith("/")
+        ? { ok: true, text: async () => `{"videoId":"${vid(1)}"}` }
+        : { ok: false, status: 404, headers: { get: () => null } }));
+      assert.deepEqual(t.pending(), []);
+    });
+  });
+
   it("the handles of finished cards", async () => {
     const env = setup({ state: true, fetch: recordingFetch([], () => Promise.resolve({ ok: false })) });
     queued(env, 3);

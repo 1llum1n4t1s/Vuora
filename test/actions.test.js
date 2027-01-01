@@ -1081,6 +1081,7 @@ describe("ImageDownloader constants", () => {
       instagram: [
         "/^scontent(-[a-z0-9]+)?(-[a-z0-9]+)?\\.cdninstagram\\.com$/", "/^scontent-[a-z0-9-]+\\.cdninstagram\\.com$/",
         "/^scontent\\.[a-z]+\\d+-\\d+\\.fna\\.fbcdn\\.net$/", "/^scontent-[a-z0-9-]+\\.fna\\.fbcdn\\.net$/", "/^scontent-[a-z0-9-]+\\.fbcdn\\.net$/",
+        "/^instagram\\.[a-z]+\\d+-\\d+\\.fna\\.fbcdn\\.net$/",
       ],
       tiktok: [
         "/^p\\d*-sign[a-z0-9-]*\\.tiktokcdn(-us|-eu)?\\.com$/", "/^p\\d*-pu[a-z0-9-]*\\.tiktokcdn(-us|-eu)?\\.com$/", "/^p\\d+(-[a-z0-9-]+)?\\.tiktokcdn(-us|-eu)?\\.com$/",

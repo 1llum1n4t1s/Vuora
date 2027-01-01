@@ -115,6 +115,13 @@ describe("ImageDownloader.isAllowedFetchUrl", () => {
 
     it("拒否: 無関係な CDN", () => { assert.equal(allow("instagram", "https://i.ytimg.com/foo.jpg"), false); });
     it("拒否: 攻撃者のドメイン", () => { assert.equal(allow("instagram", "https://attacker.com/log"), false); });
+    it("許可: instagram.<pop>-<n>.fna.fbcdn.net", () => { assert.equal(allow("instagram", "https://instagram.fnrt1-2.fna.fbcdn.net/v/foo.jpg"), true); });
+    for (const hostname of [
+      "instagram.fna.fbcdn.net", "instagram.evil.fna.fbcdn.net", "instagram.a.fnrt1-2.fna.fbcdn.net",
+      "instagram.fnrt1-2.fbcdn.net", "instagram.fnrt1-2.fna.fbcdn.net.evil.com", "evil-instagram.fnrt1-2.fna.fbcdn.net",
+    ]) {
+      it(`拒否: 拠点の形でない ${hostname}`, () => { assert.equal(allow("instagram", `https://${hostname}/x.jpg`), false); });
+    }
     it("拒否: cdninstagram.com の任意サブドメイン", () => { assert.equal(allow("instagram", "https://tracker.cdninstagram.com/log"), false); });
     it("拒否: cdninstagram.com の認証用サブドメイン", () => { assert.equal(allow("instagram", "https://auth.cdninstagram.com/oauth"), false); });
     it("拒否: cdninstagram.com の攻撃者用サブドメイン", () => { assert.equal(allow("instagram", "https://attacker.cdninstagram.com/exfil"), false); });

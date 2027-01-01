@@ -26,6 +26,22 @@ const readyWatch = async () => {
   return env;
 };
 
+describe("送信中の OFF→ON", () => {
+  it("the recreated button keeps the sending label, then returns to the normal one", async () => {
+    const env = await readyWatch();
+    const reply = defer();
+    env.handlers[SEND] = () => reply.promise;
+    env.fns.send("n1");
+    env.deactivate();
+    env.activate();
+    const during = env.fns.btnEl.textContent;
+    reply.resolve({ ok: true, opened: true });
+    await env.settle();
+    env.fns.syncButton();
+    assert.deepEqual([during, env.fns.btnEl.textContent], ["📓 Sending…", "📓 Gemini Notebook"]);
+  });
+});
+
 describe("ページ側の合成操作", () => {
   const focusKey = (env, key) => env.fns.panelEl.find((e) => e.dataset.nlmFocusKey === key);
 

@@ -218,6 +218,8 @@ const loadNotebookLm = ({ pathname = "/", search = "", title = "", top = true, r
   env.onStored = (stored) => env.subscription.onStored(stored);
   env.activate = () => env.onStored(ACTIVE_STORED);
   env.deactivate = () => env.onStored({});
+  env.fireWindow = (type, target) => { for (const fn of [...(windowListeners.get(type) ?? [])]) fn({ type, target }); };
+  env.fireDocument = (type) => { for (const fn of [...(documentListeners.get(type) ?? [])]) fn({ type }); };
   /** 記録済みの未取消タイマーを idx 番目から実行する。 */
   env.runTimer = (index) => { const t = timers[index]; if (!t.cancelled) t.fn(); };
   env.pendingTimers = (ms) => timers.filter((t) => !t.cancelled && (ms === undefined || t.ms === ms));

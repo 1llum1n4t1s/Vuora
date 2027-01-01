@@ -2417,6 +2417,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       [$imageGammaToggle, "applyOkImageGamma"],
       [$imageRotateToggle, "applyOkImageRotate"],
       [$loupeToggle, "applyOkLoupe"],
+      [$volumeBoosterToggle, "volumeBoosterMaster"],
     ]) {
       if (checkbox.checked) parts.push(i18n(messageKey));
     }

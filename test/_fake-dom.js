@@ -122,6 +122,7 @@ class FakeElement {
   append(...nodes) { for (const n of nodes) this.insertBefore(n, null); }
   prepend(...nodes) { nodes.reverse().forEach((n) => this.insertBefore(n, this.children[0] ?? null)); }
   insertBefore(node, ref) {
+    if (ref && !this.children.includes(ref)) throw new Error("NotFoundError: ref is not a child of this node");
     node.remove?.();
     const index = ref ? this.children.indexOf(ref) : -1;
     if (index < 0) this.children.push(node); else this.children.splice(index, 0, node);

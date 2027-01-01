@@ -761,6 +761,10 @@
       }
     }
 
+    // チャットの無い動画では、DOM の変化のたびに全ボタンを読まない
+    if (!chatFrame && ![...document.querySelectorAll("ytd-engagement-panel-section-list-renderer")]
+      .some((panel) => isLiveChatPanelId(panel.getAttribute("target-id")))) return null;
+
     // 戦略 2（フォールバック）: 動画下の「パネルを閉じる」 button (textContent ベース)
     const allBtns = document.querySelectorAll("button");
     for (const btn of allBtns) {
@@ -2238,6 +2242,8 @@
   const subsThumbFetchQueue = [];
   // 取得中に差し替わった同じハンドルのカード。取得の完了後に 1 回だけ再投入する。
   const subsThumbWaitingCards = new Map();
+  /** 取得に失敗したチャンネル。key → { card, attempts, timer }（待っていなければ timer は 0）。 */
+  const subsThumbRetries = new Map();
   let subsThumbFetchActive = 0;
   let subsThumbFetchAbort = null;
   // 初回の候補抽出時だけ生成し、matchAll が元の lastIndex を変更しない性質で共有する。
@@ -3384,14 +3390,10 @@
     labelSpan.textContent = allSubsLabel;
     entry.appendChild(iconSpan);
     entry.appendChild(labelSpan);
-    const firstChannel = itemsDiv.querySelector(
-      "ytd-guide-entry-renderer:not(#header-entry)"
-    );
-    if (firstChannel) {
-      itemsDiv.insertBefore(entry, firstChannel);
-    } else {
-      itemsDiv.appendChild(entry);
-    }
+    // insertBefore は直下の子しか受け付けないので、「もっと見る」の中の項目は選ばない
+    const before = [...itemsDiv.children].find((c) => c.localName === "ytd-guide-entry-renderer" && c.id !== "header-entry")
+      ?? [...itemsDiv.children].find((c) => c.localName === "ytd-guide-collapsible-entry-renderer") ?? null;
+    itemsDiv.insertBefore(entry, before);
   }
 
   // ----- C: /feed/channels グリッド化 + 検索 + ソート + lazy fetch -----
@@ -4318,6 +4320,7 @@
    * 旧 v5 ロジックは「HTML 内最初の `videoId`」を盲信して削除済み動画の灰色プレースホルダー画像
    * (maxres 404 / 1097B、hq < 16KB) を表示してしまう問題があった (2026-05-13 ユロさん指摘で発覚)。
    * 旧 Stage2 (`/feeds/videos.xml?channel_id=...`) は YouTube が 2026-05 までに 404 化したため撤去。
+   * @returns {Promise<boolean>} 通信の失敗で判定できず、取り直す価値があるとき true
    */
   async function fetchAndInjectThumbnail(card) {
     if (!f("subsChannelsGrid")) return;
@@ -4327,6 +4330,7 @@
     const path = key.startsWith("@") ? `/${key}` : `/channel/${key}`;
     const cached = readSubsThumbCache(key);
     let thumbUrl;
+    let unresolved = false;
     if (cached) {
       thumbUrl = cached.thumbUrl;
     } else {
@@ -4375,7 +4379,7 @@
         const videosHtml = await fetch(`${path}/videos`, { credentials: "same-origin", redirect: "manual", signal })
           .then((r) => (r.ok ? r.text() : null))
           .catch(() => null);
-        if (signal.aborted) return;
+        if (signal.aborted) return true;
         // 軽量 LIVE 検出: バッジの完全一致文字列で早期判定
         const liveDetectedInVideos =
           videosHtml != null &&
@@ -4385,9 +4389,10 @@
           streamsHtml = await fetch(`${path}/streams`, { credentials: "same-origin", redirect: "manual", signal })
             .then((r) => (r.ok ? r.text() : null))
             .catch(() => null);
-          if (signal.aborted) return;
+          if (signal.aborted) return true;
         }
-        if (!videosHtml && !streamsHtml) return;
+        if (videosHtml === null && streamsHtml === null) return true;
+        const pageFailed = videosHtml === null || (!liveDetectedInVideos && streamsHtml === null);
 
         // バッジ抽出正規表現 (v7)
         //   - LIVE: badgeStyle が SOMETHING_LIVE の 400 文字以内に animationActivationTargetId
@@ -4436,7 +4441,7 @@
             }).then((r) => ({ vid, status: r.status }))
           )
         );
-        if (signal.aborted) return;
+        if (signal.aborted) return true;
         let validVideoId = null;
         let thumbVariant = "maxresdefault";
         let confirmedMissing = false;
@@ -4466,7 +4471,7 @@
               })
             )
           );
-          if (signal.aborted) return;
+          if (signal.aborted) return true;
           for (let i = 0; i < candidateIds.length; i++) {
             const c = hqChecks[i];
             if (c.status === "fulfilled" && c.value.status === 200 && c.value.len > 30000) {
@@ -4484,15 +4489,17 @@
         thumbUrl = validVideoId
           ? `https://i.ytimg.com/vi/${validVideoId}/${thumbVariant}.jpg`
           : null;
-        if (signal.aborted) return;
+        if (signal.aborted) return true;
         if (thumbUrl || confirmedMissing) {
           writeSubsThumbCache(key, { thumbUrl, ts: Date.now() });
         }
+        // 動画の無いチャンネルは取り直しても同じなので、ページか画像の確認に失敗したときだけにする
+        unresolved = !thumbUrl && !confirmedMissing && (pageFailed || candidateIds.length > 0);
       } catch {
-        return;
+        return true;
       }
     }
-    if (!thumbUrl) return;
+    if (!thumbUrl) return unresolved;
     // post-await guard: detach / 離脱 / 重複 inject / **カード DOM 再利用** を fence する。
     // YouTube の native sort/re-hydration で `ytd-channel-renderer` が物理移動だけで並び替わる
     // ケースがあり、`#main-link` の href が別チャンネルに書き換わった card に古いチャンネルの
@@ -4551,7 +4558,11 @@
       const task = subsThumbFetchQueue.shift();
       subsThumbFetchActive++;
       const { signal } = subsThumbFetchAbort;
-      fetchAndInjectThumbnail(task.card).finally(() => {
+      fetchAndInjectThumbnail(task.card).then((failed) => {
+        if (signal.aborted) return;
+        if (failed) scheduleSubsThumbRetry(task);
+        else clearSubsThumbRetry(task.key);
+      }).finally(() => {
         subsThumbFetchingHandles.delete(task.key);
         subsThumbFetchActive--;
         // 中止された取得は、中止後に積まれた待ちカードに触れない
@@ -4559,6 +4570,26 @@
         drainSubsThumbnailFetchQueue();
       });
     }
+  }
+
+  function clearSubsThumbRetry(key) {
+    clearTimeout(subsThumbRetries.get(key)?.timer);
+    subsThumbRetries.delete(key);
+  }
+
+  /** 失敗したカードを、時間を空けて observer に戻す（画面外なら見えるまで取得しない）。 */
+  function scheduleSubsThumbRetry({ card, key }) {
+    const retry = subsThumbRetries.get(key) ?? { card, attempts: 0, timer: 0 };
+    subsThumbRetries.set(key, retry);
+    retry.card = card;
+    if (retry.timer || retry.attempts >= SearchFixer.SUBS_THUMB_RETRY_MAX) return;
+    retry.attempts++;
+    retry.timer = setTimeout(() => {
+      retry.timer = 0;
+      if (!chrome.runtime?.id) { cleanupAllSearchFixerStateForOrphan(); return; }
+      if (!retry.card.isConnected) return;
+      subsGridState?.observer?.observe(retry.card);
+    }, SearchFixer.SUBS_THUMB_RETRY_MS * retry.attempts);
   }
 
   function requeueSubsThumbnailCard(task) {
@@ -4572,6 +4603,7 @@
 
   function abortSubsThumbnailFetches() {
     subsThumbWaitingCards.clear();
+    for (const key of [...subsThumbRetries.keys()]) clearSubsThumbRetry(key);
     for (const task of subsThumbFetchQueue.splice(0)) subsThumbFetchingHandles.delete(task.key);
     try { subsThumbFetchAbort?.abort(); } catch {}
     subsThumbFetchAbort = null;
