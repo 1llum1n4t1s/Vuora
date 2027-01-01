@@ -194,8 +194,8 @@ popup の「動画ガンマ補正」「動画の回転」は動画上に操作�
 ### 画像ガンマ補正・画像の回転 (`src/content/image-adjust.js` + `image-adjust.css`)
 全 http(s) ページに `all_frames: true` で注入される content script（video-gamma と同 manifest エントリ）。`imageGammaEnabled` / `imageRotateEnabled`（どちらも既定 OFF の独立マスター）と `imageGammaValue`（0.3〜3.0、初期 1.0。動画の値とは別）で管理する。設定は `APPLY_IMAGE_ADJUST_CS` 1 本で届く。
 
-- **操作**: 幅 160px・高さ 100px 以上の画像の上でポインターが 200ms 止まると、左下にチップを出す（左上は画像ダウンロードのボタンが使う）。動画や不透明な要素の下にある画像には出さない。モーダルやポップオーバーの中の画像では、その中へポップオーバーとして置く。部品は `__cpaVideoAdjust`、見た目と土台は `__cpaOverlayChip`（[操作チップの共有部品](../docs/design/overlay-chip.md)）を共有する。
-- **ガンマ補正**: 値が 1.0 以外のときだけ、縦横とも 100px 以上の `<img>` に `data-cpa-image-gamma` を付け、CSS が SVG filter を当てる。大きさは ResizeObserver、追加は MutationObserver で追う。サイト自身の filter（ぼかし・反転など）がある画像ではそちらが残り、補正はかからない。優先度は、Chrome では最も弱いレイヤーの `:where()`、Firefox では manifest の `css_origin: "user"` で下げる（Firefox は拡張の CSS をサイトの CSS より後ろに置くため、レイヤーだけではサイトのレイヤー内の filter に勝ってしまう）。編集中の本文（contenteditable）の画像は対象外。
+- **操作**: 幅 160px・高さ 100px 以上の画像の上でポインターが 200ms 止まると、左下にチップを出す（左上は画像ダウンロードのボタンが使う）。動画や不透明な要素の下にある画像には出さない。X の新しい画面のように、`inert` の枠に入れてリンクで覆った画像は `elementsFromPoint` に出ないので、覆いの親から探す。モーダルやポップオーバーの中の画像では、その中へポップオーバーとして置く。部品は `__cpaVideoAdjust`、見た目と土台は `__cpaOverlayChip`（[操作チップの共有部品](../docs/design/overlay-chip.md)）を共有する。
+- **ガンマ補正**: 値が 1.0 以外のときだけ、縦横とも 100px 以上の `<img>` に `data-cpa-image-gamma` を付け、CSS が SVG filter を当てる。大きさは ResizeObserver、追加は MutationObserver で追う。サイト自身の filter（X の `brightness(1)`、ぼかし・反転など）がある画像では CSS が負けるので、その filter の後ろへ補正を足した値を Web Animations で当て、1 秒ごとに読み直す（Chrome は `url()` を `composite: "add"` で重ねられないため、値を組み立てる）。サイトの `!important` には勝てず、補正はかからない。CSS の優先度は、Chrome では最も弱いレイヤーの `:where()`、Firefox では manifest の `css_origin: "user"` で下げる（Firefox は拡張の CSS をサイトの CSS より後ろに置くため、レイヤーだけではサイトのレイヤー内の filter に勝ってしまう）。編集中の本文（contenteditable）の画像は対象外。
 - **背景の相方**: X のように、透明な `<img>` の直前の要素が、同じ位置と大きさで `background-image` の絵を描く場合は、その要素も一緒に補正・回転する。
 - **回転**: 対象の画像だけに inline の `rotate` / `scale` を当て、枠に収める（`VideoRotate.fitScale`）。元の inline 値は退避して戻す。大きさ・画質・形式を表すクエリ以外の URL が変わったら、別の画像とみなして元に戻す。
 - **保存**: `IMAGE_GAMMA_SET_VALUE` を、動画と同じ検証（送信元・有限の数値・マスター ON）を通して background が保存する。

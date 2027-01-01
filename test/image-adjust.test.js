@@ -19,7 +19,9 @@ const makeElement = (tag = "div", size = [0, 0]) => {
   const inline = new Map();
   const el = { tagName: tag.toUpperCase(), children: [], listeners: {}, attrs: new Map(), parentNode: null, isConnected: true, inline,
     offsetWidth: size[0], offsetHeight: size[1], naturalWidth: size[0], naturalHeight: size[1], previousElementSibling: null, offsetParent: null, offsetLeft: 0, offsetTop: 0,
-    isContentEditable: false, closest: () => null, checkVisibility: () => true, matches: () => false, hasAttribute: (k) => el.attrs.has(k), background: "rgba(0, 0, 0, 0)",
+    isContentEditable: false, querySelector: () => null, siteFilter: "none", animation: null,
+    animate: (frames, options) => (el.animation = { id: options.id, filter: frames.filter[0], active: false, finish() { this.active = true; }, cancel() { this.active = false; },
+      effect: { setKeyframes: (next) => { el.animation.filter = next.filter[0]; } } }), closest: () => null, checkVisibility: () => true, matches: () => false, hasAttribute: (k) => el.attrs.has(k), background: "rgba(0, 0, 0, 0)",
     style: { backgroundImage: "", setProperty: (k, v, p = "") => inline.set(k, [v, p]), removeProperty: (k) => inline.delete(k),
       getPropertyValue: (k) => inline.get(k)?.[0] ?? "", getPropertyPriority: (k) => inline.get(k)?.[1] ?? "" },
     append(...nodes) { for (const node of nodes) { node.parentNode = el; el.children.push(node); } },
@@ -38,10 +40,14 @@ const withBackdrop = (image) => {
   return image;
 };
 
+/** 実際に見える filter。CSS の補正は、サイト自身の filter（none 以外）があると負ける。 */
+const OWN = 'url("#__cpa-image-gamma")';
+const shownFilter = (el) => (el.animation?.active ? el.animation.filter : el.siteFilter !== "none" || !el.attrs.has(MARK) ? el.siteFilter : OWN);
+
 const load = async ({ stored = {}, images = [makeImage()], under = images, save = async () => ({ ok: true }) } = {}) => {
   const root = makeElement("html"), body = makeElement("body");
   const docListeners = {}, winListeners = {}, changed = [], timers = new Map(), sent = [], sizeObservers = [];
-  let message, timerId = 0, mutate = null;
+  let message, timerId = 0, mutate = null, tick = null;
   const document = { documentElement: root, body, fullscreenElement: null, createElement: makeElement,
     getElementsByTagName: () => images, elementsFromPoint: () => under,
     getElementById: (id) => body.children.find((c) => c.id === id) ?? null,
@@ -53,7 +59,8 @@ const load = async ({ stored = {}, images = [makeImage()], under = images, save 
   const context = vm.createContext({ window, document, Actions, StorageKeys: K, VideoGamma, VideoRotate,
     SenderCheck: { isFromBackground: (sender) => sender?.fromBackground === true },
     chrome: { runtime, i18n: { getMessage: () => "" }, storage: { local: { get: async () => ({ ...stored }) }, onChanged: { addListener: (fn) => changed.push(fn) } } },
-    getComputedStyle: (el) => ({ objectFit: "fill", opacity: "1", backgroundColor: el.background }), requestAnimationFrame: (fn) => { fn(); return 0; }, cancelAnimationFrame() {},
+    getComputedStyle: (el) => ({ filter: shownFilter(el), objectFit: "fill", opacity: "1", backgroundColor: el.background }), requestAnimationFrame: (fn) => { fn(); return 0; }, cancelAnimationFrame() {},
+    setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; },
     setTimeout: (fn) => { timers.set(++timerId, fn); return timerId; }, clearTimeout: (id) => timers.delete(id),
     MutationObserver: class { constructor(fn) { mutate = fn; } observe() {} disconnect() { mutate = null; } },
     ResizeObserver: class { constructor(fn) { this.fn = fn; this.targets = new Set(); sizeObservers.push(this); }
@@ -72,7 +79,7 @@ const load = async ({ stored = {}, images = [makeImage()], under = images, save 
     marks: () => images.map((img) => img.attrs.has(MARK)),
     exponent: () => body.children[0]?.children[0].exponent ?? null,
     resize: (el, width, height) => { el.offsetWidth = width; el.offsetHeight = height; for (const o of sizeObservers) if (o.targets.has(el)) o.fn([{ target: el }]); },
-    mutate: () => mutate?.([]),
+    mutate: () => mutate?.([]), tick: () => tick?.(),
     change: (patch) => changed.forEach((fn) => fn(Object.fromEntries(Object.entries(patch).map(([k, newValue]) => [k, { newValue }])), "local")),
     send: (data, sender = { fromBackground: true }) => message({ action: Actions.APPLY_IMAGE_ADJUST_CS, data }, sender) };
   return env;
@@ -133,6 +140,27 @@ describe("画像ガンマ補正の対象", () => {
   it("編集中の本文にある画像には付けない", async () => {
     const env = await load({ stored: GAMMA, images: [Object.assign(makeImage(), { isContentEditable: true })] });
     assert.deepEqual(env.marks(), [false]);
+  });
+
+  it("サイト自身の filter がある要素では、それを残して補正を足し、OFF で外す", async () => {
+    const image = withBackdrop(makeImage());
+    image.previousElementSibling.siteFilter = "brightness(1)";
+    const env = await load({ stored: GAMMA, images: [image] });
+    const shown = () => [image, image.previousElementSibling].map(shownFilter);
+    assert.deepEqual(shown(), [OWN, "brightness(1) " + OWN]);
+    env.change({ [K.IMAGE_GAMMA_ENABLED]: false });
+    assert.deepEqual(shown(), ["none", "brightness(1)"]);
+  });
+
+  it("サイトが filter を後から変えたら、新しい値に足し直す", async () => {
+    const env = await load({ stored: GAMMA });
+    const [image] = env.images;
+    const seen = ["blur(2px)", "brightness(0.9)", "none"].map((filter) => {
+      image.siteFilter = filter;
+      env.tick();
+      return shownFilter(image);
+    });
+    assert.deepEqual(seen, ["blur(2px) " + OWN, "brightness(0.9) " + OWN, OWN]);
   });
 
   it("ページが filter を消したら作り直す", async () => {
@@ -274,6 +302,22 @@ describe("チップ", () => {
   ]) {
     it(title, async () => {
       const env = await load(options);
+      env.hover();
+      assert.deepEqual(env.shown(), expected);
+    });
+  }
+
+  for (const [title, outer, hasVideo, expected] of [
+    ["inert の枠に入れてリンクで覆った画像にも出す", [600, 400], false, ["none", "flex"]],
+    ["モーダルの後ろで inert になったページの画像には出さない", [1280, 4000], false, null],
+    ["inert の枠に動画もある画像には出さない", [600, 400], true, null],
+  ]) {
+    it(title, async () => {
+      const image = makeImage(), region = makeElement(), parent = makeElement("div", outer);
+      region.querySelector = () => (hasVideo ? makeElement("video") : null);
+      image.closest = (selector) => (selector === "[inert]" ? region : null);
+      parent.querySelector = () => image;
+      const env = await load({ stored: ROTATE, images: [image], under: [makeElement("a", [600, 400]), parent] });
       env.hover();
       assert.deepEqual(env.shown(), expected);
     });

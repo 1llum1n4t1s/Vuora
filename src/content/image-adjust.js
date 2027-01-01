@@ -5,7 +5,8 @@
  *
  * 画像の上でポインターを止めると、画像の左下に操作チップが出る（しばらく動かさないと消える）。
  *   - ガンマ: 値は全タブ共通で保存し、動画のガンマ値とは別に持つ。1.0 以外のときだけ、一定以上の大きさの画像へ印を付け、
- *     image-adjust.css が SVG filter を当てる（印だけなので、サイトの inline style には触らない）。
+ *     image-adjust.css が SVG filter を当てる（印だけなので、サイトの inline style には触らない）。サイト自身の filter がある画像は
+ *     CSS が負けるので、その filter の後ろへ補正を足した値を Web Animations で当てる。
  *   - 回転: ポインターを置いた画像だけを 90 度ずつ回し、画像の枠に収める。保存せず、別の画像へ差し替わったら戻す。
  *
  * X のように、透明な img の直前の要素へ背景として画像を描くサイトのため、その要素（背景の相方）も一緒に扱う。
@@ -56,6 +57,11 @@
 
   /** 印を付けた画像 → 印を付けた要素。DOM から外れた画像は大きさ 0 の通知で外れる。 */
   const marked = new Map();
+  /** サイト自身の filter がある要素 → それに補正を足したアニメーション。 */
+  const layered = new Map();
+  /** サイトの filter が後から変わる（ホバーで明るさを変えるなど）ので、読み直す間隔（ミリ秒）。 */
+  const REFRESH_MS = 1000;
+  let refreshTimer = 0;
   let sizeObserver = null;
   let watched = null;
   let treeObserver = null;
@@ -63,8 +69,39 @@
   let filterValue = null;
 
   function unmark(img) {
-    for (const part of marked.get(img) ?? []) part.removeAttribute(MARK);
+    for (const part of marked.get(img) ?? []) {
+      part.removeAttribute(MARK);
+      layered.get(part)?.cancel();
+      layered.delete(part);
+    }
     marked.delete(img);
+  }
+
+  /** サイト自身の filter に CSS が負けている要素へ、その filter を残したまま補正を足す。サイトの !important には勝てない。 */
+  function layer(parts) {
+    // 自分の分を全部外してから、まとめて読んでまとめて当てる（要素ごとに計算し直させない）。
+    for (const part of parts) layered.get(part)?.cancel();
+    const filters = parts.map((part) => getComputedStyle(part).filter);
+    parts.forEach((part, i) => {
+      const site = filters[i];
+      if (!site || site.includes(FILTER_ID)) {
+        layered.delete(part);
+        return;
+      }
+      const value = `${site === "none" ? "" : `${site} `}url("#${FILTER_ID}")`;
+      let animation = layered.get(part);
+      if (animation) animation.effect.setKeyframes({ filter: [value, value] });
+      else {
+        animation = part.animate({ filter: [value, value] }, { id: FILTER_ID, duration: 1, fill: "both" });
+        layered.set(part, animation);
+      }
+      animation.finish();
+    });
+  }
+
+  function refresh() {
+    if (!chrome.runtime?.id) stop();
+    else if (!document.hidden) layer([...marked.values()].flat());
   }
 
   function mark(img) {
@@ -79,6 +116,7 @@
     unmark(img);
     for (const part of parts) part.setAttribute(MARK, "");
     marked.set(img, parts);
+    layer(parts);
   }
 
   function ensureFilter() {
@@ -131,6 +169,7 @@
       });
       treeObserver = new MutationObserver(scheduleScan);
       treeObserver.observe(document.documentElement, { childList: true, subtree: true });
+      refreshTimer = setInterval(refresh, REFRESH_MS);
     }
     scan();
   }
@@ -139,6 +178,7 @@
     treeObserver?.disconnect();
     sizeObserver?.disconnect();
     treeObserver = sizeObserver = watched = null;
+    clearInterval(refreshTimer);
     if (scanFrame) cancelAnimationFrame(scanFrame);
     scanFrame = 0;
     for (const img of [...marked.keys()]) unmark(img);
@@ -370,17 +410,37 @@
     return Number(opacity) === 1 && color !== "transparent" && !color.startsWith("rgba(") && !color.includes("/");
   }
 
+  function isLargeEnough(box) {
+    return box.width >= MIN_CHIP_WIDTH && box.height >= MIN_SIDE;
+  }
+
+  /**
+   * X の新しい画面のように、画像を inert の枠に入れ、隣のリンクで覆うサイトの画像。inert の中は elementsFromPoint に出ない。
+   * モーダルの後ろで inert になったページ全体の画像を拾わないよう、親の枠をほぼ埋める画像だけにする。
+   */
+  function inertImageIn(parent) {
+    if (parent === document.body || parent === document.documentElement) return null;
+    const img = parent.querySelector(":scope > [inert] img");
+    if (!img || img.closest("[inert]").querySelector("video")) return null;
+    const box = frameOf(img);
+    const outer = parent.getBoundingClientRect();
+    const inside = pointer.x >= box.left && pointer.x <= box.left + box.width && pointer.y >= box.top && pointer.y <= box.top + box.height;
+    return inside && isLargeEnough(box) && box.width >= outer.width * 0.9 && box.height >= outer.height * 0.9 ? img : null;
+  }
+
   /** ポインターの下の、十分な大きさの画像。動画の下にある画像（ポスターなど）には出さない。 */
   function imageUnderPointer() {
     for (const element of document.elementsFromPoint(pointer.x, pointer.y)) {
       if (element.tagName === "VIDEO") return null;
       if (element.tagName !== "IMG") {
+        // 中の画像は、この要素自身の背景より手前にある。
+        const inner = inertImageIn(element);
+        if (inner) return inner;
         if (hides(element)) return null;
         continue;
       }
       if (element.isContentEditable) return null;
-      const box = frameOf(element);
-      if (box.width >= MIN_CHIP_WIDTH && box.height >= MIN_SIDE) return element;
+      if (isLargeEnough(frameOf(element))) return element;
     }
     return null;
   }
