@@ -11,6 +11,8 @@
   → DOM / CSS / video 要素へ適用
 ```
 
+`APPLY_SETTINGS` は受理順に直列で保存し、`APPLY_*_CS` 通知は送るだけで応答を待ちません。ダイアログ表示中などで応答しないタブを待つと、以後の保存が止まるためです。
+
 音量の詳細設定やルーペの倍率・サイズなどは popup が `SAVE_POPUP_STORAGE` で background へ渡し、保存キューを通して `storage.local` へ保存し、各設定の購読先へ反映します。
 
 動画・画像の上のガンマスライダーは、操作中はそのフレームで試し、確定時に `VIDEO_GAMMA_SET_VALUE` / `IMAGE_GAMMA_SET_VALUE` で background へ渡します。全タブ共通の値をページ側の操作で書き換えないよう、信頼されたイベントだけを送り、background は content script からの要求でガンマ補正が ON のときだけ保存します。回転の角度は保存しません。後から足した `videoRotateEnabled` / `videoCropEnabled` / `videoToolsEnabled` / `imageGammaEnabled` / `imageGammaValue` / `imageRotateEnabled` / `googlePhotosCleanupEnabled` / `wikipediaEnabled` と `wikipediaAppearance` は、インストール・更新時に補完しません。後から更新した端末の補完値が新しい編集として同期され、他端末の ON や外観を消すためです。未設定は読み取り側が OFF / 既定値として扱います。
