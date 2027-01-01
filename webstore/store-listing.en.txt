@@ -76,7 +76,7 @@ Vuora brings 15 everyday browsing aids together in one popup. Thirteen of them c
   Buttons on the video rotate it 90° to the left or right at a time (on YouTube in the player's row of chips, on other sites when you hover the video). Reloading the page or turning the feature off restores it.
 
 · 🖼️ Image Gamma & image rotation (both OFF by default)
-  Adjusts the brightness of images on the page with the same kind of slider as videos (a separate value, shared by all tabs), and rotates an image 90° to the left or right at a time. The controls appear at the bottom left when you rest the pointer on an image.
+  Adjusts the brightness of images on the page with the same kind of slider as videos (a separate value, shared by all tabs), and rotates an image 90° to the left or right at a time. The controls appear at the bottom left when you hover over an image.
 
 · 🎮 Game-screen zoom on videos (non-YouTube) (OFF by default)
   When you hover a video on a site other than YouTube, a "Game screen" button appears at the top right. Select the game area to zoom just that part to fill the whole player. Adjust the selection before confirming with the corner and edge handles, or by dragging inside it. The area is kept in memory only until the page is reloaded and is never saved. YouTube's own game-screen zoom (saved on your device per channel) remains a separate setting.

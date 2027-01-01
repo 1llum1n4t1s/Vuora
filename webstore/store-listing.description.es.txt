@@ -62,7 +62,7 @@ Vuora es una extensión que reúne en una sola ventana emergente 15 funciones pa
   Con botones sobre el video, gira el video en reproducción de 90 grados en 90 grados, a la izquierda o a la derecha (en YouTube, en la fila de chips del reproductor; en otros sitios, al pasar el puntero sobre el video).
 
 ・🖼️ Gamma y giro de imágenes
-  Aclara u oscurece las imágenes con un control deslizante (valor propio) y las gira de 90 en 90 grados. Los controles aparecen abajo a la izquierda al detener el puntero sobre una imagen.
+  Aclara u oscurece las imágenes con un control deslizante (valor propio) y las gira de 90 en 90 grados. Los controles aparecen abajo a la izquierda al colocar el puntero sobre una imagen.
 
 ・🎮 Zoom de pantalla de juego en videos (excepto YouTube)
   Al pasar el puntero sobre un video de un sitio que no sea YouTube, aparece arriba a la derecha el botón «Pantalla de juego». Rodee la zona del juego y solo esa área se amplía hasta ocupar todo el reproductor. La zona se conserva solo en memoria hasta que se recarga la página y no se guarda.

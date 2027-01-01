@@ -62,7 +62,7 @@ Vuora ist eine Erweiterung, die 15 Funktionen für ein angenehmeres tägliches S
   Über Schaltflächen auf dem Video drehen Sie das laufende Video jeweils um 90 Grad nach links oder rechts (bei YouTube in der Chip-Zeile des Players, auf anderen Websites, wenn Sie mit dem Mauszeiger über das Video fahren). Nach dem Neuladen der Seite oder dem Ausschalten ist wieder der Originalzustand hergestellt.
 
 ・🖼️ Bildgamma und Bilddrehung
-  Hellt Bilder per Schieberegler auf oder dunkelt sie ab (eigener Wert) und dreht sie in 90-Grad-Schritten. Die Bedienung erscheint unten links, wenn der Mauszeiger auf einem Bild ruht.
+  Hellt Bilder per Schieberegler auf oder dunkelt sie ab (eigener Wert) und dreht sie in 90-Grad-Schritten. Die Bedienung erscheint unten links, wenn der Mauszeiger auf ein Bild bewegt wird.
 
 ・🎮 Spielbild-Zoom für Videos (außer YouTube)
   Fahren Sie bei einem Video auf einer anderen Website als YouTube mit dem Mauszeiger darüber, erscheint oben rechts die Schaltfläche „Spielbild“. Umranden Sie den Spielbereich, und nur dieser Ausschnitt wird auf den gesamten Player vergrößert. Der Bereich wird nur bis zum Neuladen der Seite im Arbeitsspeicher gehalten und nicht gespeichert.

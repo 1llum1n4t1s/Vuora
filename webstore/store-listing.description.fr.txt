@@ -62,7 +62,7 @@ Vuora est une extension qui réunit dans une seule fenêtre contextuelle 15 fonc
   Des boutons sur la vidéo la font pivoter de 90 degrés à gauche ou à droite (sur YouTube, dans la rangée de puces du lecteur ; sur les autres sites, au survol de la vidéo). Recharger la page ou désactiver la fonction rétablit l’état d’origine.
 
 ・🖼️ Gamma et rotation des images
-  Éclaircit ou assombrit les images avec un curseur (valeur distincte) et les fait pivoter par pas de 90 degrés. Les commandes apparaissent en bas à gauche lorsque le pointeur s’arrête sur une image.
+  Éclaircit ou assombrit les images avec un curseur (valeur distincte) et les fait pivoter par pas de 90 degrés. Les commandes apparaissent en bas à gauche lorsque le pointeur passe sur une image.
 
 ・🎮 Zoom sur l’écran de jeu des vidéos (hors YouTube)
   Lorsque vous survolez une vidéo d’un site autre que YouTube, un bouton « Écran de jeu » apparaît en haut à droite. Entourez la zone de jeu pour n’agrandir que cette partie jusqu’à remplir tout le lecteur. La zone n’est pas enregistrée.
